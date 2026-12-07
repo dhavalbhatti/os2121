@@ -1,0 +1,9 @@
+Package: os2121-feedback
+Version: 0.1.0-1
+Architecture: all
+Section: utils
+Priority: optional
+Maintainer: OS2121 Project <noreply@github.com>
+Depends: python3, python3-gi, gir1.2-gtk-3.0, ca-certificates
+Description: Private feedback drafts and delivery for Magnesium
+ Compose a report, keep a local copy and submit to the configured recipient service.

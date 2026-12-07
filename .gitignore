@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+*.iso
+*.qcow2
+*.vmdk
+/build/
+/out/

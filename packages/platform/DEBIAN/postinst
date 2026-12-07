@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    if [ -z "${2:-}" ] && command -v plymouth-set-default-theme >/dev/null 2>&1; then
+        plymouth-set-default-theme magnesium
+    fi
+    if command -v update-initramfs >/dev/null 2>&1; then
+        # Accumulate the standard trigger across the APT transaction.
+        dpkg-trigger --no-await update-initramfs
+    fi
+    if [ -e /boot/grub/grub.cfg ] && command -v update-grub >/dev/null 2>&1; then
+        update-grub
+    fi
+fi

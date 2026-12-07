@@ -1,0 +1,162 @@
+#!/usr/bin/python3
+"""Run only the system-owned Magnesium shell in a WebKit view with local capabilities."""
+import concurrent.futures
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import traceback
+import gi
+gi.require_version('Gtk','3.0')
+gi.require_version('WebKit2','4.1')
+from gi.repository import Gdk, GLib, Gtk, WebKit2
+from common import database
+from display import configure
+from native import dispatch
+
+ENTRY=Path('/usr/share/os2121/shell/index.html')
+BRIDGE="""(() => {
+    const pending = new Map(); let seq = 0;
+    Object.defineProperty(window, "os2121", {value: Object.freeze({
+        call(action, params={}) {
+            const id = ++seq;
+            return new Promise((resolve,reject) => {
+                pending.set(id,{resolve,reject});
+                try { window.webkit.messageHandlers.magnesium.postMessage(JSON.stringify({id,action,params})); }
+                catch(e) { pending.delete(id); reject(e); }
+            });
+        }
+    })});
+    Object.defineProperty(window,"__mgReply",{value:(id,result) => {
+        const p = pending.get(id); if(!p) return; pending.delete(id);
+        if(result.ok) p.resolve(result.value); else p.reject(new Error(result.message));
+    }});
+})();"""
+
+class Host:
+    def __init__(self):
+        if not ENTRY.is_file(): raise RuntimeError('The os2121-shell package is missing its desktop page.')
+        self.url=ENTRY.as_uri()
+        self.uri_guard=lambda web: web.get_uri() and web.get_uri().split('#',1)[0]==self.url
+        manager=WebKit2.UserContentManager()
+        manager.connect('script-message-received::magnesium',self.on_message)
+        if not manager.register_script_message_handler('magnesium'): raise RuntimeError('Cannot register desktop channel.')
+        manager.add_script(WebKit2.UserScript.new(BRIDGE,WebKit2.UserContentInjectedFrames.TOP_FRAME,
+            WebKit2.UserScriptInjectionTime.START,[self.url],None))
+        self.web=WebKit2.WebView.new_with_user_content_manager(manager)
+        settings=self.web.get_settings()
+        settings.set_property('enable-developer-extras',False)
+        settings.set_property('javascript-can-open-windows-automatically',False)
+        self.web.connect('decide-policy',self.policy)
+        self.web.connect('context-menu',lambda *args: True)
+        self.web.connect('permission-request',lambda view,request: (request.deny(), True)[1])
+        self.web.connect('web-process-terminated',self.process_terminated)
+        self.window=Gtk.Window(title='OS2121 Magnesium Desktop')
+        self.window.set_wmclass('os2121-shell','OS2121-Shell')
+        self.window.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
+        self.window.set_keep_below(True)
+        self.window.set_skip_taskbar_hint(True)
+        self.window.set_skip_pager_hint(True)
+        self.window.set_decorated(False)
+        self.window.add(self.web)
+        self.window.connect('destroy',Gtk.main_quit)
+        self.pending_resize=0
+        self.requests=concurrent.futures.ThreadPoolExecutor(max_workers=4)
+        self.screen=self.window.get_screen()
+        self.screen.connect('size-changed',self.screen_changed)
+        self.screen.connect('monitors-changed',self.screen_changed)
+        self.geometry()
+        self.window.show_all()
+        self.web.load_uri(self.url)
+        self.crashes=0
+
+    def process_terminated(self,web,reason):
+        self.crashes+=1
+        if self.crashes<=2: web.reload()
+        else: self.window.destroy()
+
+    def policy(self,web,decision,kind):
+        if kind in (WebKit2.PolicyDecisionType.NAVIGATION_ACTION,WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION):
+            uri=decision.get_navigation_action().get_request().get_uri()
+            if kind==WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION or uri.split('#',1)[0]!=self.url:
+                decision.ignore();return True
+        return False
+
+    def geometry(self):
+        info=configure()
+        # Toolkit DPI affects external clients. The shell applies its own single zoom.
+        Gtk.Settings.get_default().set_property('gtk-xft-dpi',96*1024)
+        self.web.set_zoom_level(float(info['resolvedScale']))
+        self.window.move(0,0)
+        self.window.resize(self.screen.get_width(),self.screen.get_height())
+        self.pending_resize=0
+        return False
+
+    def screen_changed(self,*_):
+        if self.pending_resize: GLib.source_remove(self.pending_resize)
+        self.pending_resize=GLib.timeout_add(180,self.geometry)
+
+    def ask(self,kind,title,extra=None):
+        result=concurrent.futures.Future()
+        def show():
+            dialog=None
+            try:
+                if kind=='confirm':
+                    dialog=Gtk.MessageDialog(transient_for=self.window,modal=True,message_type=Gtk.MessageType.QUESTION,
+                        buttons=Gtk.ButtonsType.OK_CANCEL,text=title)
+                    dialog.format_secondary_text(extra or '')
+                    dialog.set_default_response(Gtk.ResponseType.CANCEL)
+                    result.set_result(dialog.run()==Gtk.ResponseType.OK)
+                else:
+                    mode=Gtk.FileChooserAction.OPEN if kind=='open' else Gtk.FileChooserAction.SAVE
+                    dialog=Gtk.FileChooserDialog(title=title,transient_for=self.window,modal=True,action=mode)
+                    dialog.add_buttons('Cancel',Gtk.ResponseType.CANCEL,'Open' if kind=='open' else 'Save',Gtk.ResponseType.OK)
+                    if kind=='save':
+                        dialog.set_do_overwrite_confirmation(True); dialog.set_current_name(extra or 'Document')
+                    result.set_result(dialog.get_filename() if dialog.run()==Gtk.ResponseType.OK else None)
+            except Exception as e:result.set_exception(e)
+            finally:
+                if dialog:dialog.destroy()
+            return False
+        GLib.idle_add(show)
+        return result.result()
+
+    def work(self,action,params):
+        con=database()
+        try:
+            with con: return dispatch(con,action,params,self.ask)
+        finally: con.close()
+
+    def on_message(self,manager,message):
+        if not self.uri_guard(self.web): return
+        try:
+            raw=message.get_js_value().to_string()
+            if not raw or len(raw)>3_000_000: return
+            req=json.loads(raw)
+            ident=req.get('id'); action=req.get('action')
+            if type(ident)!=int or not 0<ident<2**53 or not isinstance(action,str) or not re.fullmatch(r'[a-z]+\.[a-zA-Z]+',action): return
+            result=self.requests.submit(self.work,action,req.get('params',{}))
+            def done(future):
+                try: reply=dict(ok=True,value=future.result())
+                except Exception as e:reply=dict(ok=False,message=str(e)[:500])
+                def respond():
+                    if self.uri_guard(self.web):
+                        if action=='settings.set' and req.get('params',{}).get('key')=='scale' and reply['ok']: self.geometry()
+                        script='window.__mgReply?.('+str(ident)+','+json.dumps(reply,ensure_ascii=True,allow_nan=False)+');'
+                        self.web.run_javascript(script,None,None,None)
+                    return False
+                GLib.idle_add(respond)
+            result.add_done_callback(done)
+        except (ValueError,TypeError,AttributeError):
+            return
+
+def main():
+    os.umask(0o077)
+    Gtk.init(None)
+    host=Host()
+    Gtk.main()
+    host.requests.shutdown(wait=False,cancel_futures=True)
+
+if __name__=='__main__':
+    main()

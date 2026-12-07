@@ -1,0 +1,20 @@
+OS2121 Magnesium desktop session
+
+LightDM offers the magnesium session. The session uses Openbox/X11 for the
+VMware desktop guest service. Check the guest tools status in Display.
+For a Retina Mac enable the Fusion VM's full-resolution Retina display and
+guest autofit options, then change the VM window size. A guest cannot change
+these host preferences. The guest screen's current size should follow the
+window. Auto scaling uses the primary display's pixel width in VMware and
+physical density on monitors with reliable EDID. The display scale override
+persists per local user. External applications may need to reopen to pick up
+new DPI. Super+Space shows Magnesium; Alt+Tab selects a running window.
+
+Notes, application preferences and activity live in the regular user's data
+directory under os2121. Deleting a note retains its contents in deleted_notes
+inside the desktop database. Files are in ~/OS2121 and ~/Downloads. Provider
+sign-in occurs exclusively in a separate browser process.
+
+Display scale is session-wide in this X11 implementation. A single VM screen
+is the release target. Mixed-density multi-monitor layouts and physical
+drivers require separate hardware verification.

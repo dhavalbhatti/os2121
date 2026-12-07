@@ -1,0 +1,52 @@
+OS2121 provider workspaces
+
+os2121-agent open chatgpt|claude|gemini [feature]
+  Opens the provider's genuine website. Each signed-in Linux user has one
+  persistent Chromium profile for each provider. For features selected inside
+  the provider (for example Gemini Canvas), use the tool picker on its website.
+  The provider controls available features and may ask you to sign in again.
+
+os2121-agent assistant chatgpt|claude|gemini
+  Opens Codex CLI, Claude Code, or Google Antigravity CLI in a terminal.
+  The first time, the terminal offers that provider's own HTTPS installer and
+  shows its URL. Nothing is downloaded until you accept. The installer runs
+  without root inside the provider's private workspace. Select your personal
+  account/subscription when signing in. Availability and usage limits depend
+  on your provider and plan. Browser sign-in and agent sign-in are separate.
+  If automatic account sign-in does not open a browser, use the sign-in link
+  shown by the provider in the terminal. A numeric code is entered only into
+  the provider's own UI. OS2121 does not read session tokens or store passwords.
+
+  To analyze a file, ask the client to use share_selected_text. Pick a CSV,
+  Markdown, or text file (up to 32 KiB) and review the exact text before
+  choosing to send it to the active provider.
+
+  Try: "Save a Markdown draft called Meeting Notes with these three points
+  in Files → Generated." The official client calls the Magnesium tool, the
+  desktop shows the requested text, and you choose Save draft or Cancel.
+  "Set the desktop output volume to 45 percent" asks for a separate native
+  confirmation. You can keep using native files and previously saved notes
+  when the network is unavailable. Online workspaces require connectivity.
+
+  Browser and CLI storage are separate under ~/.local/share/os2121/providers/.
+  Each private CLI home persists. Its working directory starts fresh per
+  launch. The hosted provider sees what you type in its official client.
+  Save a finished draft through Magnesium before closing that client.
+
+  OS2121's account launcher, confirmation dialogs, and local MCP actions use
+  no API keys. Each provider controls eligibility, overage options and usage
+  metering on its own account. Check its plan settings if you want a hard cap.
+  If an official client automatically updates itself, those files stay in its
+  private home. OS2121 updates the local launcher and desktop action adapter
+  through its Debian package.
+
+os2121-agent status
+  Prints local client installation and Chromium availability by provider.
+  Neither is an authorization or subscription check.
+
+Vendor references:
+  https://github.com/openai/codex
+  https://code.claude.com/docs/en/setup
+  https://code.claude.com/docs/en/legal-and-compliance
+  https://antigravity.google/download
+  https://antigravity.google/docs/mcp/

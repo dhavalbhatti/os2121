@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Build root-owned Debian packages without incorporating runtime cache files."""
+import argparse
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("output", type=Path)
+output = parser.parse_args().output.resolve()
+output.mkdir(parents=True, exist_ok=True)
+packages = Path(__file__).resolve().parents[1] / "packages"
+with tempfile.TemporaryDirectory(prefix="os2121-packages-") as work:
+    for package in sorted(packages.iterdir()):
+        if not (package / "DEBIAN/control").is_file():
+            raise SystemExit("Missing Debian control file in " + str(package))
+        staged = Path(work) / package.name
+        shutil.copytree(package, staged, symlinks=True,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "*~"))
+        if package.name == "updates":
+            public_key = packages.parent / "release/archive-verification-public.asc"
+            target = staged / "usr/share/keyrings/os2121-archive-keyring.gpg"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            decoded = subprocess.check_output(["gpg", "--batch", "--dearmor"], input=public_key.read_bytes())
+            if hashlib.sha256(decoded).hexdigest() != "2ef83804d7f49bc7d0a773c2414e6c468ef588f44b352e25c220bbfced29241d":
+                raise SystemExit("Release verification certificate mismatch")
+            target.write_bytes(decoded)
+        subprocess.run(["dpkg-deb", "--root-owner-group", "--build", staged, output], check=True)

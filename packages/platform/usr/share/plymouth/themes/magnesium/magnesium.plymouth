@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=OS2121 Magnesium
+Description=Magnesium system start
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/magnesium
+ScriptFile=/usr/share/plymouth/themes/magnesium/magnesium.script

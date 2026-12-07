@@ -1,0 +1,30 @@
+Window.SetBackgroundTopColor(0.13,0.13,0.13);
+Window.SetBackgroundBottomColor(0.13,0.13,0.13);
+sw = Window.GetWidth();
+sh = Window.GetHeight();
+art = Image("wallpaper.png");
+factor = sw / art.GetWidth();
+if (sh / art.GetHeight() > factor) factor = sh / art.GetHeight();
+art = art.Scale(art.GetWidth() * factor, art.GetHeight() * factor);
+back = Sprite(art);
+back.SetPosition((sw - art.GetWidth()) / 2, (sh - art.GetHeight()) / 2, -20);
+brand = Sprite(Image.Text("OS2121 Magnesium", 0.95, 0.95, 0.92));
+brand.SetPosition(sw * 0.08, sh * 0.35, 0);
+field = Sprite();
+field.SetPosition(sw * 0.08, sh * 0.7, 2);
+fun label(text) {
+    global.field.SetImage(Image.Text(text,0.94,0.94,0.91));
+}
+fun normal() { label("Starting system"); }
+fun password(prompt, bullets) {
+    mask = "";
+    for (i = 0; i < bullets; i++) mask += "*";
+    label(prompt + "  " + mask);
+}
+fun question(prompt, entry) { label(prompt + "  " + entry); }
+fun message(text) { label(text); }
+normal();
+Plymouth.SetDisplayNormalFunction(normal);
+Plymouth.SetDisplayPasswordFunction(password);
+Plymouth.SetDisplayQuestionFunction(question);
+Plymouth.SetDisplayMessageFunction(message);

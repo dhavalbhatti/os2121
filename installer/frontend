@@ -1,0 +1,8 @@
+# Sourced by the Debian Installer before starting cdebconf's interactive frontend.
+# Use its supported high-contrast neutral palette without changing pending desktop tasks.
+if [ "${DEBIAN_FRONTEND:-}" = newt ]; then
+    export FRONTEND_BACKGROUND=dark
+fi
+if [ "${MENU:-}" = /usr/bin/main-menu ]; then
+    export MENU=/os2121/menu
+fi

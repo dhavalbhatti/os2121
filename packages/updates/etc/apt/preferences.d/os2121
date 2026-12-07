@@ -1,0 +1,7 @@
+Package: os2121-*
+Pin: release o=OS2121
+Pin-Priority: 500
+
+Package: *
+Pin: release o=OS2121
+Pin-Priority: -1

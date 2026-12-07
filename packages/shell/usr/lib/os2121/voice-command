@@ -1,0 +1,86 @@
+#!/usr/bin/python3
+"""Recognize a short, locally captured English desktop command."""
+import array
+import json
+import os
+import selectors
+import subprocess
+import sys
+import tempfile
+import time
+import wave
+from pathlib import Path
+
+RATE = 16000
+SECONDS = 4
+MODEL = Path('/usr/share/pocketsphinx/model/en-us')
+GRAMMAR = Path('/usr/share/os2121/shell/commands.gram')
+COMMANDS = {
+    'open files', 'open notes', 'open settings', 'open calculator', 'open browser',
+    'open updates', 'open agent', 'open workspace', 'show desktop', 'show windows',
+    'start focus', 'stop focus', 'tile notes and files', 'help'
+}
+
+def record():
+    capture = subprocess.Popen(['parec', '--raw', '--rate=16000', '--format=s16le',
+                                '--channels=1', '--latency-msec=60'], stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    limit = RATE * SECONDS * 2
+    data = bytearray()
+    until = time.monotonic() + SECONDS + 1.5
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(capture.stdout, selectors.EVENT_READ)
+            while len(data) < limit:
+                remaining = until - time.monotonic()
+                if remaining <= 0 or not selector.select(remaining):
+                    break
+                part = os.read(capture.stdout.fileno(), min(16384,limit-len(data)))
+                if not part:
+                    break
+                data.extend(part)
+    finally:
+        if capture.poll() is None:
+            capture.terminate()
+            try:
+                capture.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                capture.kill()
+                capture.wait()
+        capture.stdout.close()
+    if len(data) < RATE:
+        raise RuntimeError('No microphone input is available. Select an input device in Sound settings.')
+    samples = array.array('h')
+    samples.frombytes(data[:len(data)//2*2])
+    if sys.byteorder != 'little':
+        samples.byteswap()
+    if max((abs(v) for v in samples), default=0) < 400:
+        return None
+    return data
+
+def recognize(data):
+    if data is None:
+        return ''
+    with tempfile.TemporaryDirectory(prefix='os2121-speech-') as tmp:
+        path = Path(tmp) / 'command.wav'
+        with wave.open(str(path),'wb') as wav:
+            wav.setparams((1,2,RATE,0,'NONE','not compressed'))
+            wav.writeframes(data)
+        result = subprocess.run(['pocketsphinx_continuous','-infile',str(path),'-hmm',str(MODEL/'en-us'),
+                                '-dict',str(MODEL/'cmudict-en-us.dict'),'-jsgf',str(GRAMMAR),
+                                '-samprate',str(RATE),'-logfn','/dev/null'],
+                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=7)
+        if result.returncode:
+            raise RuntimeError('The speech recognizer could not process this recording.')
+    for line in reversed(result.stdout.lower().splitlines()):
+        candidate = line.strip()
+        if candidate in COMMANDS:
+            return candidate
+    return ''
+
+if __name__ == '__main__':
+    try:
+        print(json.dumps({'command': recognize(record())}))
+    except (OSError,RuntimeError,subprocess.TimeoutExpired) as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)

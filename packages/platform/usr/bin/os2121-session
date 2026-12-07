@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+umask 077
+export XDG_CURRENT_DESKTOP=OS2121
+export XDG_SESSION_DESKTOP=magnesium
+export XDG_SESSION_TYPE=x11
+export GDK_BACKEND=x11
+export GDK_SCALE=1
+runtime="${XDG_RUNTIME_DIR:?A running login session is required}/os2121"
+mkdir -p "$runtime"
+dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE >/dev/null 2>&1 || true
+/usr/lib/os2121/mg-display prepare
+openbox --config-file "$runtime/rc.xml" &
+wm=$!
+trap 'kill "$wm" 2>/dev/null || true' EXIT
+light-locker &
+for agent in /usr/bin/lxpolkit /usr/libexec/lxpolkit /usr/lib/*/lxpolkit /usr/lib/lxpolkit/lxpolkit; do
+    if [ -x "$agent" ] && [ ! -d "$agent" ]; then "$agent" & break; fi
+done
+if [ "$(systemd-detect-virt --vm 2>/dev/null || true)" = vmware ]; then
+    /usr/bin/vmware-user-suid-wrapper &
+fi
+if [ -x /usr/bin/nm-applet ]; then nm-applet --indicator >/dev/null 2>&1 & fi
+xsettingsd -c "$runtime/xsettings.conf" &
+echo "$!" > "$runtime/xsettings.pid"
+tries=0
+while [ "$tries" -lt 3 ]; do
+    if /usr/bin/os2121-shell; then exit 0; fi
+    tries=$((tries + 1))
+    if [ "$tries" -lt 3 ]; then sleep 1; fi
+done
+zenity --error --title='OS2121 Magnesium' --text='Magnesium could not open. Sign in again or choose Openbox from the login screen to repair this installation.'
+exit 1

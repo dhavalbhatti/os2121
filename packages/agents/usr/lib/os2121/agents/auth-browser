@@ -1,0 +1,16 @@
+#!/usr/bin/python3 -I
+"""Invoke the desktop's vendor-only authorization browser."""
+import json
+import socket
+import sys
+if len(sys.argv) != 2:
+    sys.exit(2)
+try:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.connect('/run/os2121/desktop')
+        f = s.makefile('rwb')
+        f.write((json.dumps({'op': 'auth_browser', 'arguments': {'url': sys.argv[1]}}) + '\n').encode())
+        f.flush()
+        sys.exit(0 if json.loads(f.readline(8192)).get('ok') else 1)
+except (OSError, ValueError):
+    sys.exit(1)

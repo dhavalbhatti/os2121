@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=OS2121 Magnesium
+Comment=OS2121 desktop
+Exec=/usr/bin/os2121-session
+TryExec=/usr/bin/os2121-session
+Type=Application
+DesktopNames=OS2121

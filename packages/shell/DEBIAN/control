@@ -1,0 +1,9 @@
+Package: os2121-shell
+Version: 0.1.0-1
+Architecture: all
+Section: x11
+Priority: optional
+Maintainer: OS2121 Project <packages@os2121.com>
+Depends: python3, pocketsphinx, pocketsphinx-en-us, pulseaudio-utils
+Description: Magnesium desktop surfaces and English voice shortcuts for OS2121
+ Local desktop, files, notes, provider workspaces and audio controls.

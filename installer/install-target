@@ -1,0 +1,33 @@
+#!/bin/sh
+# Runs in Debian Installer, after the chosen disk and user account have been configured.
+set -eu
+stage=/target/var/tmp/os2121-install
+mkdir -p "$stage" /target/var/log/installer
+for name in desktop shell platform agents updates feedback; do
+    set -- "/os2121/debs/os2121-${name}"_*.deb
+    if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+        echo "Missing or ambiguous OS2121 package: $name" >&2
+        exit 1
+    fi
+    cp "$1" "$stage/"
+done
+in-target /bin/sh -ec '
+    export DEBIAN_FRONTEND=noninteractive
+    cd /var/tmp/os2121-install
+    apt-get -o Acquire::Retries=3 update
+    apt-get -o Acquire::Retries=3 -y --no-install-recommends install ./*.deb
+    for component in desktop shell platform agents updates feedback; do
+        status=$(dpkg-query -W -f="\${db:Status-Status}" "os2121-$component")
+        test "$status" = installed
+    done
+    test "$(dpkg --print-architecture)" = arm64
+    systemctl set-default graphical.target
+    update-grub
+' > /target/var/log/installer/os2121-install.log 2>&1 || {
+    tail -n 30 /target/var/log/installer/os2121-install.log >&2
+    logger -t os2121 "Magnesium installation failed; see /target/var/log/installer/os2121-install.log."
+    exit 1
+}
+rm -f "$stage"/os2121-*.deb
+rmdir "$stage"
+logger -t os2121 "Magnesium packages installed successfully."

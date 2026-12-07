@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Build the VMware Fusion ARM64 internet installer from verified Debian media."""
+import argparse
+import gzip
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+INSTALLER = ROOT / "installer"
+DEBIAN_MINI = (
+    "https://deb.debian.org/debian/dists/trixie/main/installer-arm64/"
+    "20250803+deb13u8/images/netboot/mini.iso"
+)
+DEBIAN_ARCHIVE = "https://snapshot.debian.org/file/dffad28664c97727f2e2c9ba09bbdb07d81fb920/mini.iso"
+# Pinned using Debian's signed trixie InRelease -> installer SHA256SUMS -> netboot/mini.iso.
+DEBIAN_SHA256 = "d0da530b8ef7dd9217173bfcc2d771c7efb3f74193cffe28ea56bd41c0c6dba9"
+COMPONENTS = ("desktop", "shell", "platform", "agents", "updates", "feedback")
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def sha256(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def extract_media(base, tree, work):
+    grub = tree / "boot/grub"
+    run("xorriso", "-osirrox", "on", "-indev", base,
+        "-extract", "/boot/grub", grub,
+        "-extract", "/linux", tree / "linux",
+        "-extract", "/initrd.gz", tree / "initrd.gz",
+        "-extract", "/EFI/debian/grub.cfg", tree / "EFI/debian/grub.cfg",
+        stdout=subprocess.DEVNULL)
+    for directory, _, _ in os.walk(tree):
+        Path(directory).chmod(0o755)
+    efi = work / "efi.img"
+    original = grub / "efi.img"
+    # Reuse the official signed ARM64 shim + GRUB binaries. Firmware on Fusion supplies ACPI.
+    # The stock EFI image also carries physical board DTBs which this VM image does not need.
+    with efi.open("wb") as disk:
+        disk.truncate(8 * 1024 * 1024)
+    run("mformat", "-i", efi, "-v", "OS2121EFI", "::")
+    run("mmd", "-i", efi, "::/EFI", "::/EFI/BOOT", "::/EFI/debian")
+    for name in ("bootaa64.efi", "grubaa64.efi"):
+        run("mcopy", "-i", original, "::/efi/boot/" + name, work / name)
+        run("mcopy", "-i", efi, work / name, "::/EFI/BOOT/" + name)
+    run("mcopy", "-i", efi, tree / "EFI/debian/grub.cfg", "::/EFI/debian/grub.cfg")
+    original.unlink()
+    grub_cfg = grub / "grub.cfg"
+    grub_cfg.unlink()
+    shutil.copyfile(INSTALLER / "grub.cfg", grub_cfg)
+    shutil.copytree(INSTALLER / "theme", grub / "themes/os2121")
+    (tree / ".disk").mkdir()
+    (tree / ".disk/info").write_text("OS2121 Magnesium 0.1.0 ARM64 internet installer\n")
+    return efi
+
+
+def compose_overlay(directory, packages, work, output):
+    for folder in ("os2121/debs", "usr/lib/debian-installer.d", "var/lib/dpkg/info", "etc"):
+        (directory / folder).mkdir(parents=True)
+    shutil.copyfile(INSTALLER / "preseed.cfg", directory / "preseed.cfg")
+    shutil.copyfile(INSTALLER / "frontend", directory / "usr/lib/debian-installer.d/S68magnesium")
+    shutil.copy2(INSTALLER / "install-target", directory / "os2121/install-target")
+    shutil.copy2(INSTALLER / "menu", directory / "os2121/menu")
+    shutil.copyfile(INSTALLER / "branding.templates", directory / "var/lib/dpkg/info/os2121.templates")
+    shutil.copyfile(INSTALLER / "lsb-release", directory / "etc/lsb-release")
+    for component in COMPONENTS:
+        name = "os2121-" + component
+        files = list(packages.glob(name + "_*.deb"))
+        if len(files) != 1:
+            raise SystemExit(f"Expected one {name} package in {packages}, found {len(files)}")
+        file = files[0]
+        pkg_name = subprocess.check_output(["dpkg-deb", "-f", file, "Package"], text=True).strip()
+        arch = subprocess.check_output(["dpkg-deb", "-f", file, "Architecture"], text=True).strip()
+        if pkg_name != name or arch not in ("all", "arm64"):
+            raise SystemExit(f"Unexpected package identity: {file.name}, {pkg_name}, {arch}")
+        shutil.copyfile(file, directory / "os2121/debs" / file.name)
+    # rootskel selects a single preferred console for preseeded installs. On ARM a
+    # firmware serial console can win even when GRUB is showing the graphical menu.
+    # Patch the pinned original at build time so the normal menu reliably keeps
+    # the installer on its active Linux virtual terminal. The serial path is stock.
+    with subprocess.Popen(["gzip", "-dc", output.parent / "initrd.gz"], stdout=subprocess.PIPE) as stream:
+        run("cpio", "-idm", "--quiet", "usr/sbin/reopen-console", stdin=stream.stdout, cwd=directory)
+        if stream.wait() != 0:
+            raise SystemExit("Unable to read the upstream installer initrd")
+    console = directory / "usr/sbin/reopen-console"
+    script = console.read_text()
+    insertion = "if [ $PRESEEDING = 1 ]; then"
+    if script.count(insertion) != 1:
+        raise SystemExit("Review the console selection logic in this upstream rootskel release")
+    screen_preference = (
+        'if grep -qw "os2121.display=screen" /proc/cmdline && [ -c /dev/tty1 ]; then\n'
+        '    preferred=tty1\n'
+        '    consoles=tty1\n'
+        '    log "OS2121 installer selected the graphical console."\n'
+        'fi\n'
+    )
+    console.write_text(script.replace(insertion, screen_preference + insertion))
+    # Keep the base initrd intact for the rescue entry. Linux unpacks the second cpio in order.
+    entries = [".", *[p.relative_to(directory).as_posix() for p in sorted(directory.rglob("*"))]]
+    epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "1795262400"))
+    for entry in entries:
+        os.utime(directory / entry, (epoch, epoch))
+    raw = work / "overlay.cpio"
+    with raw.open("wb") as out:
+        run("cpio", "--null", "--quiet", "--reproducible", "--owner=0:0", "-o", "-H", "newc",
+            input=("\0".join(entries) + "\0").encode(), stdout=out, cwd=directory)
+    with raw.open("rb") as source, output.open("wb") as dest:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=dest, mtime=0) as compressed:
+            shutil.copyfileobj(source, compressed)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base-iso", type=Path, help="Debian 13.8 ARM64 netboot/mini.iso")
+    parser.add_argument("--debs", type=Path, required=True, help="Folder containing OS2121 Debian packages")
+    parser.add_argument("--output", type=Path, required=True, help="Destination ISO path")
+    args = parser.parse_args()
+    dest = args.output.resolve()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="os2121-iso-", dir=dest.parent) as scratch:
+        work = Path(scratch)
+        base = args.base_iso.resolve() if args.base_iso else work / "mini.iso"
+        if not args.base_iso:
+            download = ["curl", "--fail", "--location", "--retry", "2", "--output", base]
+            if subprocess.run([*download, DEBIAN_MINI]).returncode:
+                run(*download, DEBIAN_ARCHIVE)
+        if sha256(base) != DEBIAN_SHA256:
+            raise SystemExit("Source ISO SHA-256 does not match the pinned Debian installer.")
+        tree = work / "tree"
+        tree.mkdir()
+        efi = extract_media(base, tree, work)
+        compose_overlay(work / "overlay", args.debs.resolve(), work, tree / "os2121.cpio.gz")
+        result = work / "system.iso"
+        # Reference the appended EFI system partition from the optical boot catalog too.
+        run("xorriso", "-as", "mkisofs", "-quiet", "-r", "-J", "-iso-level", "3",
+            "-V", "OS2121_MAGNESIUM", "-o", result,
+            "-append_partition", "2", "0xef", efi, "-appended_part_as_gpt",
+            "-e", "--interval:appended_partition_2:all::", "-no-emul-boot",
+            "-c", "boot/catalog", tree)
+        os.replace(result, dest)
+    print(f"{sha256(dest)}  {dest.name}")
+
+
+if __name__ == "__main__":
+    main()

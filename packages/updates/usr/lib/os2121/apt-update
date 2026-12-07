@@ -1,0 +1,76 @@
+#!/usr/bin/python3 -I
+"""Privilege boundary for the two actions shown in Magnesium Updates."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+APT = "/usr/bin/apt-get"
+ENV = {
+    "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
+    "HOME": "/root",
+    "LC_ALL": "C",
+    "DEBIAN_FRONTEND": "noninteractive",
+    "NEEDRESTART_MODE": "l",
+}
+OPTIONS = ["-o", "DPkg::Lock::Timeout=45"]
+UPGRADE = ["--with-new-pkgs", "--no-remove", "upgrade"]
+
+
+def run(args):
+    with tempfile.TemporaryFile() as output:
+        done = subprocess.run([APT, *OPTIONS, *args], cwd="/", env=ENV,
+                              stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
+        if done.returncode:
+            output.seek(max(0, output.tell() - 2400))
+            raise RuntimeError(output.read().decode(errors="replace").strip() or "APT failed.")
+        output.seek(0)
+        return output.read().decode(errors="replace")
+
+
+def plan():
+    output = run(["--simulate", *UPGRADE])
+    packages = []
+    for line in output.splitlines():
+        if not line.startswith("Inst "):
+            continue
+        match = re.match(r"Inst (\S+)(?: \[([^]]+)\])? \((\S+)", line)
+        if not match:
+            raise RuntimeError("Could not read the package versions proposed by APT.")
+        packages.append({"name": match[1], "installed": match[2], "candidate": match[3].rstrip(")")})
+    packages.sort(key=lambda item: item["name"])
+    digest = hashlib.sha256(json.dumps(packages, sort_keys=True).encode()).hexdigest()
+    return packages, digest
+
+
+def main(args):
+    if os.geteuid() != 0:
+        raise RuntimeError("Administrator authorization is required.")
+    if args == ["check"]:
+        run(["-o", "APT::Update::Error-Mode=any", "update"])
+        items, digest = plan()
+        return {"packages": items, "plan": digest,
+                "restart": Path("/run/reboot-required").exists()}
+    if len(args) != 2 or args[0] != "apply" or not re.fullmatch("[0-9a-f]{64}", args[1]):
+        raise RuntimeError("Expected check or apply with a verified package plan.")
+    items, digest = plan()
+    if digest != args[1]:
+        raise RuntimeError("The available updates changed. Check again before installing.")
+    if items:
+        run(["-y", "-o", "Dpkg::Options::=--force-confold", *UPGRADE])
+    names = [item["name"].split(":")[0] for item in items]
+    return {"installed": len(items), "session": any(name.startswith("os2121-") for name in names),
+            "restart": Path("/run/reboot-required").exists() or
+                       any(name.startswith(("linux-image-", "linux-base", "firmware-")) for name in names)}
+
+
+if __name__ == "__main__":
+    try:
+        print(json.dumps(main(sys.argv[1:])))
+    except (OSError, RuntimeError) as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)

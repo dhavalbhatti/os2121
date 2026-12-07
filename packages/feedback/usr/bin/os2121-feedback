@@ -1,0 +1,168 @@
+#!/usr/bin/python3
+import datetime
+import json
+import os
+from pathlib import Path
+import threading
+import uuid
+from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
+
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk
+
+VERSION = "0.1.0"
+DIRECTORY = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "os2121/feedback"
+CONFIG = Path("/etc/os2121/feedback-url")
+
+
+def endpoint():
+    if not CONFIG.is_file():
+        return None
+    text = CONFIG.read_text().strip()
+    parts = urlsplit(text)
+    return text if parts.scheme == "https" and parts.hostname and not parts.username and not parts.password else None
+
+
+def save(report):
+    DIRECTORY.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = DIRECTORY / (report["id"] + ".json")
+    tmp = DIRECTORY / (str(uuid.uuid4()) + ".tmp")
+    try:
+        with tmp.open("x", encoding="utf-8") as handle:
+            os.fchmod(handle.fileno(), 0o600)
+            json.dump(report, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+class Feedback(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Feedback · OS2121")
+        self.set_default_size(560, 440)
+        self.set_border_width(20)
+        self.connect("destroy", Gtk.main_quit)
+        self.current = None
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.add(self.box)
+        self.previous = Gtk.ComboBoxText()
+        self.previous.append("", "New report")
+        if DIRECTORY.exists():
+            for path in sorted(DIRECTORY.glob("*.json"), key=lambda p:p.stat().st_mtime, reverse=True):
+                try:
+                    item = json.loads(path.read_text())
+                    title = item["kind"] + " · " + item["message"].splitlines()[0][:60]
+                    self.previous.append(path.stem, title)
+                except (ValueError, OSError, KeyError, IndexError):
+                    continue
+        self.previous.set_active(0)
+        self.box.pack_start(self.previous, False, False, 0)
+        self.kind = Gtk.ComboBoxText()
+        for label in ("Bug report", "Suggestion"):
+            self.kind.append_text(label)
+        self.kind.set_active(0)
+        self.box.pack_start(self.kind, False, False, 0)
+        self.body = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        self.body.set_left_margin(8)
+        self.body.set_right_margin(8)
+        self.body.set_top_margin(8)
+        scroll = Gtk.ScrolledWindow()
+        scroll.add(self.body)
+        self.box.pack_start(scroll, True, True, 0)
+        self.status = Gtk.Label(xalign=0)
+        self.status.set_line_wrap(True)
+        self.url = endpoint()
+        self.label("Only your message and the OS2121 version are included." if self.url else
+                   "Reports are saved on this device. Online delivery is awaiting configuration.")
+        self.box.pack_start(self.status, False, False, 0)
+        self.actions = Gtk.ButtonBox(orientation=Gtk.Orientation.HORIZONTAL)
+        self.actions.set_layout(Gtk.ButtonBoxStyle.END)
+        local = Gtk.Button(label="Save on device")
+        local.connect("clicked", self.submit, False)
+        self.actions.add(local)
+        self.send = Gtk.Button(label="Send feedback")
+        self.send.set_sensitive(bool(self.url))
+        self.send.connect("clicked", self.submit, True)
+        self.actions.add(self.send)
+        self.box.pack_start(self.actions, False, False, 0)
+        self.previous.connect("changed", self.load_saved)
+
+    def label(self, text):
+        self.status.set_text(text)
+
+    def load_saved(self, picker):
+        key = picker.get_active_id()
+        if not key:
+            self.current = None
+            self.body.get_buffer().set_text("")
+            self.send.set_sensitive(bool(self.url))
+            return
+        try:
+            self.current = json.loads((DIRECTORY / (str(uuid.UUID(key)) + ".json")).read_text())
+        except (OSError, ValueError):
+            self.label("This saved report could not be opened.")
+            return
+        self.kind.set_active(int(self.current.get("kind") == "Suggestion"))
+        self.body.get_buffer().set_text(self.current.get("message", ""))
+        self.send.set_sensitive(bool(self.url) and not self.current.get("delivered"))
+        self.label("Receipt saved." if self.current.get("delivered") else "Saved on this device.")
+
+    def submit(self, _button, transmit):
+        buf = self.body.get_buffer()
+        message = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True).strip()
+        if not 3 <= len(message) <= 5000:
+            self.label("Enter a message between 3 and 5,000 characters.")
+            return
+        kind = self.kind.get_active_text()
+        old = self.current or {}
+        same = old.get("message") == message and old.get("kind") == kind
+        key = old.get("id") if same else str(uuid.uuid4())
+        if same and old.get("delivered"):
+            self.label("A delivery receipt is already saved.")
+            return
+        record = dict(id=key, kind=kind, message=message, version=VERSION,
+                      created=old.get("created") if same else datetime.datetime.now(datetime.timezone.utc).isoformat())
+        try:
+            save(record)
+        except OSError as error:
+            self.label("Save failed: " + str(error))
+            return
+        self.current = record
+        if not same:
+            self.previous.append(key, kind + " · " + message.splitlines()[0][:60])
+            self.previous.set_active_id(key)
+        self.label("Saved on this device.")
+        if transmit and self.url:
+            self.label("Sending feedback…")
+            self.box.set_sensitive(False)
+            threading.Thread(target=self.deliver, args=(record.copy(),), daemon=True).start()
+
+    def deliver(self, record):
+        try:
+            request = Request(self.url, data=json.dumps(record).encode(), headers={"Content-Type":"application/json"})
+            with urlopen(request, timeout=18) as response:
+                result = json.loads(response.read(2048))
+            if result.get("received") is not True or result.get("id") != record["id"]:
+                raise ValueError("Receipt missing")
+            record["delivered"] = True
+            save(record)
+            GLib.idle_add(self.finished, record, "Feedback delivered. Receipt saved.")
+        except (OSError, ValueError, TypeError, AttributeError):
+            GLib.idle_add(self.finished, record, "Delivery was not confirmed. Your report is saved for retry.")
+
+    def finished(self, record, message):
+        self.box.set_sensitive(True)
+        self.current = record
+        self.send.set_sensitive(bool(self.url) and not record.get("delivered"))
+        self.label(message)
+        return False
+
+
+if __name__ == "__main__":
+    window = Feedback()
+    window.show_all()
+    Gtk.main()

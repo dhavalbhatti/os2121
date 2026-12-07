@@ -1,0 +1,7 @@
+Template: os2121/banner
+Type: text
+Description: OS2121 Magnesium | Installation
+
+Template: debian-installer/main-menu-title
+Type: text
+Description: OS2121 Magnesium installation
