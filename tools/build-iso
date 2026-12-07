@@ -58,7 +58,7 @@ def extract_media(base, tree, work):
     shutil.copyfile(INSTALLER / "grub.cfg", grub_cfg)
     shutil.copytree(INSTALLER / "theme", grub / "themes/os2121")
     (tree / ".disk").mkdir()
-    (tree / ".disk/info").write_text("OS2121 Magnesium 0.1.1 ARM64 internet installer\n")
+    (tree / ".disk/info").write_text("OS2121 Magnesium 0.1.2 ARM64 internet installer\n")
     return efi
 
 

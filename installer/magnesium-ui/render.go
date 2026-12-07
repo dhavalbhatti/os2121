@@ -432,10 +432,111 @@ func (c *canvas) hint(text string) {
 	c.text(text, x, y, 13, mutedInk)
 }
 
+// Keep the answer and actions beside the Debian text so lengthy questions
+// cannot push a required response below the display.
+func (c *canvas) installationQuestion(s *wizard, items []control, top float64) {
+	x := c.w * .0735
+	right := c.w * .565
+	w := math.Min(650, c.w-x-right)
+	reading := right - x - c.w*.068
+	q := s.question
+	title := "Installer question"
+	body := ""
+	if q != nil {
+		if q.title != "" {
+			title = q.title
+		}
+		body = q.description
+	}
+	c.text("Magnesium installer", x, top, 14, mutedInk)
+	textY := c.para(title, x, top+32, 31, reading, chalk, 4) + 13
+	lines := max(1, int((c.h-72-textY)/(16*1.45)))
+	c.para(body, x, textY, 16, reading, mutedInk, lines)
+
+	y := top
+	var buttons []control
+	for _, el := range items {
+		switch el.kind {
+		case "select":
+			c.text(el.label, right, y, 15, mutedInk)
+			y += 29
+			// Reserve an independent, visible previous target. The value and
+			// next arrow advance the choice. All boxes use physical pixels.
+			const arrowWidth = 43
+			lineWidth := w - 2*arrowWidth - 12
+			boxH := 79.0
+			c.fill(right, y, w, boxH, fieldInk)
+			c.border(right, y, w, boxH, 1, rule)
+			if s.focus == el.id {
+				c.border(right-3, y-3, w+6, boxH+6, 1.5, magnesium)
+			}
+			c.text("←", right+14, y+(boxH-16)/2, 16, mutedInk)
+			c.text("→", right+w-arrowWidth+13, y+(boxH-16)/2, 16, mutedInk)
+			c.fill(right+arrowWidth, y+13, 1, boxH-26, rule)
+			c.fill(right+w-arrowWidth, y+13, 1, boxH-26, rule)
+			valueY := y + 8
+			if c.width(el.value, 16) <= lineWidth {
+				valueY = y + (boxH-16)/2
+			}
+			c.para(el.value, right+arrowWidth+7, valueY, 16, lineWidth, chalk, 3)
+			s.boxes["answer-prev"] = c.box(right, y, arrowWidth, boxH)
+			s.boxes[el.id] = c.box(right+arrowWidth, y, w-arrowWidth, boxH)
+			y += boxH + 24
+		case "text", "password":
+			c.text(el.label, right, y, 15, mutedInk)
+			y += 29
+			c.fill(right, y, w, 48, fieldInk)
+			c.border(right, y, w, 48, 1, rule)
+			if s.focus == el.id {
+				c.border(right-3, y-3, w+6, 54, 1.5, magnesium)
+			}
+			value, col := el.value, chalk
+			if value == "" {
+				value, col = "Type here", mutedInk
+			} else {
+				// Text input appends at the end. Keep the insertion point in view.
+				if c.width(value, 17) > w-26 {
+					f := c.face(17)
+					room := w - 26 - c.width("…", 17)
+					runes := []rune(value)
+					start := len(runes)
+					for start > 0 {
+						room -= float64(f.glyph(runes[start-1])[6]) * 17 / 64 / float64(f.size)
+						if room < 0 {
+							break
+						}
+						start--
+					}
+					value = "…" + string(runes[start:])
+				}
+			}
+			c.text(value, right+12, y+16, 17, col)
+			s.boxes[el.id] = c.box(right, y, w, 48)
+			y += 72
+		default:
+			buttons = append(buttons, el)
+		}
+	}
+	for _, el := range buttons {
+		c.button(s, el, right, y, w)
+		y += 56
+	}
+	if s.message != "" {
+		c.para(s.message, right, y+4, 15, w, alertInk, 4)
+	}
+	hint := "Tab  Move     Enter  Select     Esc  Open installer console"
+	if q != nil && (q.kind == "select" || q.kind == "boolean") {
+		hint = "Tab  Move     ←  →  Change choice     Enter  Select     Esc  Open installer console"
+	}
+	c.hint(hint)
+}
+
 func (c *canvas) showProgress(s *wizard, items []control) {
 	lx := c.w * .0735
 	y := c.header + math.Min(120, c.h*.122)
 	switch s.phase {
+	case "question":
+		c.installationQuestion(s, items, y)
 	case "complete":
 		c.iconLogo()
 		lx = c.w * .1185
@@ -449,8 +550,12 @@ func (c *canvas) showProgress(s *wizard, items []control) {
 			c.button(s, el, lx, by, c.w*.28)
 			by += 55
 		}
-	case "error":
-		y = c.heading("Magnesium installer", "Installation needs attention", "Open the Debian installer for the next step.", lx, y, c.w*.62) + 29
+	case "error", "manual":
+		title, note := "Installation needs attention", "Open the Debian installer for the next step."
+		if s.phase == "manual" {
+			title, note = "Continue in the installer console", "Debian needs a response to continue installation."
+		}
+		y = c.heading("Magnesium installer", title, note, lx, y, c.w*.62) + 29
 		if s.progressText != "" {
 			y = c.para(s.progressText, lx, y, 17, c.w*.62, alertInk, 4) + 24
 		}

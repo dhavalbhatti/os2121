@@ -9,12 +9,12 @@ Install Python 3.11 or newer, Go 1.22 or newer, an ARM64 C toolchain (Debian pac
 Run from the repository root:
 
 ```sh
-tools/build-iso --debs /path/to/debs --output /path/to/OS2121-Magnesium-0.1.1-arm64-netinst.iso
+tools/build-iso --debs /path/to/debs --output /path/to/OS2121-Magnesium-0.1.2-arm64-netinst.iso
 ```
 
 Use `--base-iso /path/to/mini.iso` for an existing Debian 13.8 ARM64 **netboot mini.iso**. The script verifies its pinned SHA-256. This digest was checked against Debian's signed `trixie/InRelease`, which authenticates `main/installer-arm64/20250803+deb13u8/images/SHA256SUMS`.
 
-The ordinary menu entry launches the native Magnesium setup on the virtual display. Users select regional and keyboard settings, a network adapter, display preferences and a local account. The storage page enumerates attached disks. An explicit confirmation names the disk to erase. The graphical screen follows each actual Debian progress operation through completion and waits for a restart. If an operation requires additional input, the same running installer remains available on its own console. An unsupported display offers a named retry or advanced-install choice. Advanced installation and serial installation are also available directly from the boot menu.
+The ordinary menu entry launches the native Magnesium setup on the virtual display. Users select regional and keyboard settings, a network adapter, display preferences and a local account. The storage page enumerates attached disks. An explicit confirmation names the disk to erase. The graphical screen follows each actual Debian progress operation through completion and waits for a restart. When Debian asks for a choice, confirmation, text, or password, Magnesium displays the actual question and submits the answer to the running installer. For other question types, it opens the native form on the installer console. An unsupported display offers a named retry or advanced-install choice. Advanced installation and serial installation are also available directly from the boot menu.
 
 The ARM64 installer renderer builds directly from `installer/magnesium-ui`. The cdebconf relay uses the pinned 0.280 frontend API and the stock Debian newt module. Its ABI headers and license are under `installer/cdebconf`. The builder includes a dependency closure from Debian's pinned ARM64 kernel package so the VMware display and virtual storage are available during setup. Pass `--kernel-package` or `--password-package` to reuse local copies of the signed-index-pinned kernel or whois package.
 

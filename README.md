@@ -2,9 +2,11 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
-## Magnesium 0.1.1
+## Magnesium 0.1.2
 
 The ARM64 internet installer is designed for the Mac version of VMware Fusion. The default installer presents Magnesium's region, display, network, disk, account and review controls. The selected disk is erased only after confirmation. A separate service-console path is available for install or rescue work. Debian supplies the kernel and the network-fetched base packages.
+
+Version 0.1.2 revises the installer’s handling of follow-up questions during setup. If you are replacing a stalled 0.1.1 installation, power off that VM, attach the 0.1.2 ISO, and boot from the virtual CD/DVD. Select the intended disposable virtual disk when you review the installation.
 
 ## Install in VMware Fusion
 
@@ -30,16 +32,16 @@ The ARM64 internet installer is designed for the Mac version of VMware Fusion. T
 
 Open **Settings → Updates**, check the repositories, review the packages and install. Use the administrator password created during installation. Reopen the affected app, sign out for session changes, or restart for kernel/firmware changes as indicated. Debian supplies its own packages. OS2121 packages come from the signed APT feed in this repository. The installer contains the OS2121 public signing key. The update-signing private key is outside this repository.
 
-The 0.1.1 ISO includes **System details** in Updates. Earlier installations can receive the revised desktop, workspace integrations and updater from this same signed feed. Use the new ISO to get the revised pre-installation experience on a new virtual disk.
+The 0.1.2 ISO includes **System details** in Updates. Earlier installations can receive the revised desktop, workspace integrations and updater from this same signed feed. Use the new ISO to get the revised pre-installation experience on a new virtual disk.
 
 ## Rebuild
 
-Use release-0.1.1 for this installer or release-0.1.0 for the first installer baseline. The main branch follows the current update packages. Use a Debian 13 build machine with Python 3, GnuPG, dpkg-dev, xorriso, cpio, curl, mtools, gzip, xz-utils and the Go compiler. See installer/README.md for the installer-specific build inputs. Run from this checkout:
+Use release-0.1.2 for this installer or release-0.1.0 for the first installer baseline. The main branch follows the current update packages. Use a Debian 13 build machine with Python 3, GnuPG, dpkg-dev, xorriso, cpio, curl, mtools, gzip, xz-utils and the Go compiler. See installer/README.md for the installer-specific build inputs. Run from this checkout:
 
 ```sh
 tools/build-packages out/debs
-tools/build-iso --debs out/debs --output out/OS2121-Magnesium-0.1.1-arm64-netinst.iso
-sha256sum out/OS2121-Magnesium-0.1.1-arm64-netinst.iso
+tools/build-iso --debs out/debs --output out/OS2121-Magnesium-0.1.2-arm64-netinst.iso
+sha256sum out/OS2121-Magnesium-0.1.2-arm64-netinst.iso
 ```
 
 The ISO builder verifies the pinned Debian ARM64 installer checksum. The OS2121 packages are included on the image. Debian desktop, browser, firmware and VMware guest packages are fetched over the network during installation. The first physical target and AMD64 installer are separate validation milestones.

@@ -39,26 +39,45 @@ printf 'working\tConnecting the installer to the Debian archive\n' > "$state/sta
 (
     result=0
     DEBIAN_FRONTEND=magnesium DEBIAN_PRIORITY=critical TERM=linux "$ui" backend || result=$?
-    printf '%s\n' "$result" > "$state/backend-exit"
+    printf '%s\n' "$result" > "$state/backend-exit.new"
+    mv "$state/backend-exit.new" "$state/backend-exit"
     if [ ! -f "$state/complete" ]; then
-        printf 'error\tThe installer stopped. Open the installation console.\n' > "$state/stopped"
+        logger -t os2121 "Installation backend exited with status $result"
+        printf 'error\tThe installation process ended (status %s). Continue on the main console to resume Debian setup.\n' "$result" > "$state/stopped"
         mv "$state/stopped" "$state/status"
     fi
 ) &
 backend=$!
-if "$ui" progress --status "$state/status" </dev/tty1 && [ -f "$state/complete" ]; then
-    : > "$state/restart"
-else
-    : > "$state/fallback"
-    "$ui" activate 5 || true
-fi
+
+open_console() {
+    # Never switch to an empty VT if the Debian process terminated.
+    while [ ! -f "$state/backend-exit" ]; do
+        if "$ui" activate 5; then
+            # The underlying question can now be drawn on the visible VT.
+            : > "$state/fallback"
+            logger -t os2121 'Transferred the running installer to tty5'
+            return 0
+        fi
+        logger -t os2121 'Could not activate tty5; offering recovery on tty1'
+        "$ui" activate 1 || true
+        /os2121/choose-console 'The VM did not release the installation display.' handoff || return 2
+    done
+    return 0
+}
+
+while :; do
+    if "$ui" progress --status "$state/status" </dev/tty1 && [ -f "$state/complete" ]; then
+        : > "$state/restart"
+        break
+    fi
+    if open_console; then break; fi
+done
 wait "$backend"
 code=$(cat "$state/backend-exit")
 if [ "$code" = 12 ]; then
     exec /lib/debian-installer/exit
 fi
-# If the backend terminated before reboot, return to the ordinary installer with
-# the existing debconf database and mounted target, without relaunching setup.
 : > "$state/fallback"
 "$ui" activate 1 || true
+printf '\033[0m\033[2J\033[H' > /dev/tty1
 exit 3

@@ -138,7 +138,7 @@ disarm() {
 }
 
 seed() {
-    local locale keyboard variant zone network iface username fullname scale finish disk approved expected actual size hashed
+    local locale country keyboard variant zone network iface username fullname scale finish disk approved expected actual size
     # The initrd is memory-backed. Never place the passphrase in argv, the
     # environment, logs, preseed data, shell history, or the target system.
     rm -f "$state/accepted" "$state/error"
@@ -153,7 +153,13 @@ seed() {
     rm -f "$answers/password"
     grep -Eq '^\$6\$[^:[:space:]]+\$[./A-Za-z0-9]{86}$' "$state/.credential" || fail 'The account password could not be prepared.'
     locale=$(field locale) || fail 'Select a regional format.'
-    case "$locale" in en_US.UTF-8|en_GB.UTF-8|en_IN.UTF-8|en_AU.UTF-8) ;; *) fail 'Select a supported regional format.';; esac
+    # Trixie's UTF-8 India locale is named en_IN in /etc/SUPPORTED-short.
+    # localechooser discards an unsupported name and can ask for one again.
+    case "$locale" in
+        en_IN.UTF-8) locale=en_IN ;;
+        en_US.UTF-8|en_GB.UTF-8|en_AU.UTF-8) ;;
+        *) fail 'Select a supported regional format.';;
+    esac
     country=${locale#*_}; country=${country%%.*}
     keyboard=$(field keyboard) || fail 'Select a keyboard layout.'
     variant=
@@ -234,6 +240,7 @@ EOF
     printf '%s\n' "$username" > "$state/username"
     printf '%s\n' "$scale" > "$state/scale"
     printf '%s\n' "$finish" > "$state/finish"
+    printf '%s\n' "$variant" > "$state/keyboard-variant"
     : > "$state/accepted"
 }
 

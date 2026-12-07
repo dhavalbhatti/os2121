@@ -14,6 +14,19 @@ fi
 user=$(cat "$state/username")
 scale=$(cat "$state/scale")
 finish=$(cat "$state/finish")
+# d-i only offers plain US in its console keymap list. Set the corresponding
+# XKB variant in the installed X11/console configuration after d-i copies it.
+if [ "$(cat "$state/keyboard-variant")" = intl ]; then
+    config=/target/etc/default/keyboard
+    if [ -f "$config" ] && grep -q '^XKBVARIANT=' "$config"; then
+        sed -i 's/^XKBVARIANT=.*/XKBVARIANT="intl"/' "$config"
+    else
+        printf '\nXKBVARIANT="intl"\n' >> "$config"
+    fi
+    chmod 0644 "$config"
+    printf '%s\n' 'keyboard-configuration keyboard-configuration/variantcode string intl' |
+        in-target /usr/bin/debconf-set-selections
+fi
 # runuser sets HOME from the installed account. Widgets later see these
 # settings immediately, and the database is always created as that user.
 in-target /usr/sbin/runuser -u "$user" -- /usr/bin/python3 -I -B -c '

@@ -23,6 +23,7 @@ func run() int {
 			return 1
 		}
 		if err := activate(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "Magnesium console:", err)
 			return 1
 		}
 		return 0
@@ -69,7 +70,7 @@ func run() int {
 	s.firstFocus()
 	events := make(chan input, 128)
 	go keyboard(tty.f, events)
-	go mouse(events)
+	go pointerInput(events, frame.width, frame.height)
 	terminate := make(chan os.Signal, 1)
 	signal.Notify(terminate, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	defer signal.Stop(terminate)
@@ -120,26 +121,21 @@ func run() int {
 		case e := <-events:
 			if e.kind == "mouse" {
 				showPointer = true
-				pointer.X = max(0, min(frame.width-1, pointer.X+e.dx))
-				pointer.Y = max(0, min(frame.height-1, pointer.Y+e.dy))
+				if e.absolute {
+					pointer = image.Pt(e.dx, e.dy)
+				} else {
+					pointer = pointer.Add(image.Pt(e.dx, e.dy))
+				}
+				pointer.X = max(0, min(frame.width-1, pointer.X))
+				pointer.Y = max(0, min(frame.height-1, pointer.Y))
 				if e.click {
-					for id, b := range s.boxes {
-						if !pointer.In(b) {
-							continue
-						}
-						s.focus = id
-						for _, ctl := range s.focusable() {
-							if ctl.id != id {
-								continue
-							}
-							if ctl.kind != "text" && ctl.kind != "password" {
-								if result := s.action(id); result >= 0 {
-									return result
-								}
-							}
-							break
-						}
-						break
+					// Rendering also defines the hitboxes. A new status can publish
+					// a prompt between display frames, so resolve from the current view.
+					if dirty {
+						repaint()
+					}
+					if result := s.tap(pointer); result >= 0 {
+						return result
 					}
 				}
 			} else {
@@ -154,5 +150,24 @@ func run() int {
 			dirty = true
 		}
 	}
+}
+func (s *wizard) tap(pointer image.Point) int {
+	if b, ok := s.boxes["answer-prev"]; ok && pointer.In(b) && s.question != nil && !s.question.submitted {
+		s.focus = "answer"
+		s.question.change(-1)
+		return -1
+	}
+	for _, control := range s.focusable() {
+		b, exists := s.boxes[control.id]
+		if !exists || !pointer.In(b) {
+			continue
+		}
+		s.focus = control.id
+		if control.kind == "text" || control.kind == "password" {
+			return -1
+		}
+		return s.action(control.id)
+	}
+	return -1
 }
 func main() { os.Exit(run()) }

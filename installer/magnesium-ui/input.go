@@ -12,9 +12,9 @@ import (
 )
 
 type input struct {
-	kind, text string
-	dx, dy     int
-	click      bool
+	kind, text      string
+	dx, dy          int
+	click, absolute bool
 }
 type console struct {
 	f        *os.File
@@ -25,6 +25,12 @@ type console struct {
 func ttyMode() (out *console, err error) {
 	f, e := os.OpenFile("/dev/tty1", os.O_RDWR|syscall.O_NOCTTY, 0)
 	if e != nil {
+		return nil, e
+	}
+	// fbdev can display our pixels even while keystrokes go to a different
+	// virtual terminal. Verify VT1 is foreground before acquiring the display.
+	if e = activate("1"); e != nil {
+		f.Close()
 		return nil, e
 	}
 	c := &console{f: f}
@@ -52,8 +58,10 @@ func ttyMode() (out *console, err error) {
 	return c, nil
 }
 func (c *console) close() {
+	// This initrd owns VT1. Returning in KD_GRAPHICS can silently refuse the
+	// subsequent VT switch on fbcon, even if VT_ACTIVATE itself succeeded.
+	ioctl(c.f.Fd(), 0x4b3a, 0)
 	ioctl(c.f.Fd(), syscall.TCSETS, uintptr(unsafe.Pointer(&c.original)))
-	ioctl(c.f.Fd(), 0x4b3a, uintptr(c.oldMode))
 	c.f.Close()
 }
 func activate(n string) error {
@@ -66,14 +74,30 @@ func activate(n string) error {
 		return e
 	}
 	defer f.Close()
+	// VT_WAITACTIVE has no timeout. Verify that the user's actual console
+	// changed, giving guided a chance to recover visibly on VT1 on failure.
 	if e = ioctl(f.Fd(), 0x5606, uintptr(i)); e != nil {
-		return e
+		return fmt.Errorf("switch to tty%d: %w", i, e)
 	}
-	return ioctl(f.Fd(), 0x5607, uintptr(i))
+	deadline := time.Now().Add(2 * time.Second)
+	var vt struct{ Active, Signal, State uint16 }
+	for {
+		if e = ioctl(f.Fd(), 0x5603, uintptr(unsafe.Pointer(&vt))); e != nil {
+			return fmt.Errorf("read active console: %w", e)
+		}
+		if int(vt.Active) == i {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("tty%d is still active after a request for tty%d", vt.Active, i)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
 }
 func backend() int {
 	tty, e := os.OpenFile("/dev/tty5", os.O_RDWR|syscall.O_NOCTTY, 0)
 	if e != nil {
+		fmt.Fprintf(os.Stderr, "Open Debian installer console: %v\n", e)
 		return 2
 	}
 	defer tty.Close()
@@ -83,6 +107,7 @@ func backend() int {
 	cmd.Stderr = tty
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 	if e = cmd.Run(); e != nil {
+		fmt.Fprintf(os.Stderr, "Debian installer console: %v\n", e)
 		if ex, ok := e.(*exec.ExitError); ok {
 			return ex.ExitCode()
 		}
@@ -155,53 +180,6 @@ func keyboard(f *os.File, out chan<- input) {
 				break
 			}
 			pending = pending[1:]
-		}
-	}
-}
-func mouse(out chan<- input) {
-	f, e := os.Open("/dev/input/mice")
-	if e != nil {
-		return
-	}
-	defer f.Close()
-	var packet [3]byte
-	var i int
-	pressed := false
-	var buf [48]byte
-	for {
-		n, e := f.Read(buf[:])
-		if e != nil {
-			return
-		}
-		for _, v := range buf[:n] {
-			if i == 0 && v&8 == 0 {
-				continue
-			}
-			packet[i] = v
-			i++
-			if i < 3 {
-				continue
-			}
-			i = 0
-			if packet[0]&0xc0 != 0 {
-				continue
-			}
-			next := packet[0]&1 != 0
-			dx, dy := int(packet[1]), int(packet[2])
-			if packet[0]&16 != 0 {
-				dx -= 256
-			}
-			if packet[0]&32 != 0 {
-				dy -= 256
-			}
-			nextEvent := input{kind: "mouse", dx: dx, dy: -dy, click: next && !pressed}
-			pressed = next
-			if dx != 0 || dy != 0 || nextEvent.click {
-				out <- nextEvent
-			}
-		}
-		if n == 0 {
-			time.Sleep(10 * time.Millisecond)
 		}
 	}
 }

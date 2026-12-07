@@ -52,15 +52,37 @@ static void describe(struct frontend *fe, struct question *q)
     free(description);
 }
 
+#include "questions.inc"
+
 static int collect(struct frontend *fe)
 {
-    if (fe->questions && access(STATE "fallback", F_OK) != 0) {
-        publish("error", "The installer needs your attention. Continue to open the installation console.");
-        /* Keep this event visible until control transfers. */
-        while (access(STATE "fallback", F_OK) != 0)
-            sleep(1);
+    struct question *first = fe->questions;
+    bool answered = false;
+    for (struct question *q = first; q; q = q->next) {
+        if (access(STATE "fallback", F_OK) != 0 && inline_question(fe, q)) {
+            answered = true;
+            continue;
+        }
+        if (access(STATE "fallback", F_OK) != 0) {
+            char *description = q_get_description(fe, q);
+            publish("manual", description && *description ? description : q->tag);
+            free(description);
+            while (access(STATE "fallback", F_OK) != 0)
+                usleep(100000);
+        }
+        /* Earlier questions in this GO batch are already saved. Native newt
+         * should open at the one the user is looking at, only after VT takeover. */
+        struct question *previous = q->prev;
+        q->prev = NULL;
+        fe->questions = q;
+        int result = native->go(fe);
+        fe->questions = first;
+        q->prev = previous;
+        return result;
     }
-    return native->go(fe);
+    if (answered)
+        publish("working", "Continuing installation");
+    return DC_OK;
 }
 
 static void begin(struct frontend *fe, int min, int max, struct question *title)

@@ -8,7 +8,7 @@ depmod -a
 udevadm trigger --subsystem-match=pci --action=add
 udevadm trigger --subsystem-match=virtio --action=add
 udevadm settle --timeout=10 || true
-for driver in nvme virtio_blk virtio_scsi sd_mod; do
+for driver in evdev nvme virtio_blk virtio_scsi sd_mod; do
     modprobe "$driver" >/dev/null 2>&1 || true
 done
 udevadm settle --timeout=10 || true

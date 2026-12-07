@@ -31,6 +31,7 @@ type wizard struct {
 	disks                                      []device
 	links                                      []adapter
 	lastFocus                                  string
+	question                                   *debQuestion
 }
 
 var pickers = map[string][]option{
@@ -182,7 +183,12 @@ func (s *wizard) controls() []control {
 		switch s.phase {
 		case "complete":
 			return []control{{"restart", "Restart now", "", "main"}}
-		case "error":
+		case "question":
+			if s.question != nil {
+				return s.question.controls()
+			}
+			return nil
+		case "error", "manual":
 			return []control{{"native", "Open installer console", "", "main"}}
 		default:
 			return nil
@@ -378,8 +384,22 @@ func (s *wizard) action(id string) int {
 		if s.phase == "complete" && id == "restart" {
 			return 0
 		}
-		if s.phase == "error" && id == "native" {
+		if (s.phase == "error" || s.phase == "manual" || s.phase == "question") && id == "native" {
 			return 2
+		}
+		if s.phase == "question" && s.question != nil && !s.question.submitted {
+			switch id {
+			case "submit":
+				if err := s.submitQuestion(); err != nil {
+					s.message = err.Error()
+				}
+			case "answer":
+				if s.question.kind == "select" || s.question.kind == "boolean" {
+					s.question.change(1)
+				} else {
+					s.moveFocus(1)
+				}
+			}
 		}
 		return -1
 	}
@@ -474,7 +494,20 @@ func (s *wizard) handle(e input) int {
 		s.moveFocus(-1)
 		return -1
 	case "enter":
+		if s.mode == "progress" {
+			if s.phase == "error" || s.phase == "manual" {
+				return 2
+			}
+			if s.phase == "question" && s.focus == "answer" {
+				s.focus = "submit"
+				return -1
+			}
+		}
 		return s.action(s.focus)
+	}
+	if s.phase == "question" && s.mode == "progress" && s.focus == "answer" {
+		s.editAnswer(e)
+		return -1
 	}
 	var selected control
 	for _, c := range s.controls() {
@@ -529,7 +562,24 @@ func (s *wizard) progress() bool {
 	phase := p[0]
 	pc := 0
 	switch phase {
-	case "working", "error", "complete":
+	case "question":
+		token := p[1]
+		if s.phase == "question" && s.question != nil && s.question.token == token {
+			return false
+		}
+		q, err := readQuestion(filepath.Join(filepath.Dir(s.statusPath), "question"), token)
+		if err != nil { // A subsequent refresh picks up a newly published form after an atomic replacement.
+			note := "The installer form could not be opened. Continue in the Debian installer."
+			if s.phase == "manual" && s.progressText == note {
+				return false
+			}
+			s.phase, s.progressText, s.message, s.question = "manual", note, "", nil
+		} else {
+			s.phase, s.question, s.progressText, s.message = "question", q, "", ""
+		}
+		s.firstFocus()
+		return true
+	case "working", "error", "complete", "manual":
 	default:
 		n, err := strconv.Atoi(phase)
 		if err != nil || n < 0 || n > 100 {
@@ -543,6 +593,7 @@ func (s *wizard) progress() bool {
 		return false
 	}
 	s.phase, s.percent, s.progressText = phase, pc, message
+	s.question, s.message = nil, ""
 	s.firstFocus()
 	return true
 }
