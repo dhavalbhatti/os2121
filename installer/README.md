@@ -1,6 +1,6 @@
 # OS2121 Magnesium installer
 
-Version 0.1.3 uses the official Debian 13.8 ARM64 netinst CD as its base. Select **Graphical install** in VMware Fusion on Apple silicon for Debian's graphical interface, or **Install** for keyboard-based setup. Connect the guest network adapter and allow access to a Debian package mirror. The CD includes Debian's installer modules and base system. The full Magnesium desktop and Chromium require additional Debian packages.
+The full 0.1.3 image uses the official Debian 13.8 ARM64 netinst CD. The smaller internet image uses Debian's official graphical netboot mini.iso and matching text installer. Select **Graphical install** in VMware Fusion on Apple silicon for Debian's graphical interface, or **Install** for keyboard-based setup. Connect the guest network adapter and allow access to a Debian package mirror. The full CD includes Debian's installer modules and base system. The compact image downloads these from a Debian mirror. Both fetch additional packages for Chromium and the full Magnesium desktop.
 
 ## What the user sees
 
@@ -15,5 +15,7 @@ The installer carries six OS2121 packages. Its pre-pkgsel hook stages their file
 ## Rebuild and refresh
 
 Use the repository's tools/build-packages and tools/build-iso commands. Pass --base-iso with a local copy of debian-13.8.0-arm64-netinst.iso to reuse a download. The builder checks the source image digest before modifying release media. The original netinst CD, SHA512SUMS and SHA512SUMS.sign are published together in Debian's versioned arm64/iso-cd directory.
+
+For the compact image, add --netboot to tools/build-iso. In this mode --base-iso accepts the pinned graphical mini.iso, and --text-initrd accepts Debian's matching ARM64 text initrd. Their checksums are published in the ARM64 Debian Installer image manifest authenticated by trixie InRelease. A compact netboot image depends on its kernel still matching the installer modules on the chosen mirror.
 
 When updating the installer to a new Debian point release, verify the CD checksum file against the Debian CD signing key, pin the new image digest, and review the native media layout, artwork locations and Debian package hook contracts. Rebuild the ISO to deliver the new installer. Previously installed guests get desktop and system packages through signed APT updates.

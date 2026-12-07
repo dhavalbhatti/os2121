@@ -16,7 +16,12 @@ FILENAME = f"debian-{VERSION}-arm64-netinst.iso"
 # Debian CD's OpenPGP-signed SHA512SUMS for the arm64 iso-cd release.
 BASE_SHA512 = "ae2dde2547b19238bab6f44e348c6e19880d9b4919a51839c488e63951170d3f50aaa6301e3e2c175664a9847c01d1a0f6374599449e6cbd712c755934b2766b"
 COMPONENTS = ("desktop", "shell", "platform", "agents", "updates", "feedback")
-INITRDS = ("install.a64/initrd.gz", "install.a64/gtk/initrd.gz")
+CD_INITRDS = ("install.a64/initrd.gz", "install.a64/gtk/initrd.gz")
+NETBOOT_INITRDS = ("initrd.gz", "gtk/initrd.gz")
+# Debian's signed trixie InRelease authenticates its installer SHA256SUMS.
+NETBOOT_IMAGES = "dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot"
+GTK_MINI_SHA256 = "391245851f4dc87f8d3d4323f80a5bf26fbff717de49139278a58f551dd6a600"
+TEXT_INITRD_SHA256 = "f4a107c98f557563d7129926a2c5314889cc5f1a2561d9a0b4eb916d749e6a1c"
 
 
 def digest(path, algorithm):
@@ -30,6 +35,16 @@ def fetch_base(path):
         if subprocess.run(["curl", "--fail", "--location", "--retry", "2", "--output", path, url]).returncode == 0:
             return
     raise SystemExit(f"Could not retrieve {FILENAME}. Supply an official copy with --base-iso.")
+
+
+def fetch_netboot(relative, path):
+    roots = ("https://deb.debian.org/debian",
+             "https://snapshot.debian.org/archive/debian/20261122T000000Z")
+    for root in roots:
+        url = f"{root}/{NETBOOT_IMAGES}/{relative}"
+        if subprocess.run(["curl", "--fail", "--location", "--retry", "2", "--output", path, url]).returncode == 0:
+            return
+    raise SystemExit(f"Could not retrieve Debian netboot file {relative}. Supply the cached input.")
 
 
 def copy_asset(source, dest, mode):
@@ -88,13 +103,19 @@ def update_manifest(path, staged, algorithm):
     path.write_text("".join(lines))
 
 
-def build(base, packages, dest, work):
-    if digest(base, "sha512") != BASE_SHA512:
+def build(base, packages, dest, work, text_initrd=None):
+    if text_initrd is not None:
+        if digest(base, "sha256") != GTK_MINI_SHA256 or digest(text_initrd, "sha256") != TEXT_INITRD_SHA256:
+            raise SystemExit("Netboot inputs do not match Debian's signed installer manifest.")
+    elif digest(base, "sha512") != BASE_SHA512:
         raise SystemExit(f"Input does not match Debian's signed digest for {FILENAME}.")
     tree = work / "tree"
-    staged = {path: tree / path for path in INITRDS}
+    initrds = NETBOOT_INITRDS if text_initrd is not None else CD_INITRDS
+    staged = {path: tree / path for path in initrds}
     manifest = tree / "md5sum.txt"
-    extracted = {**staged, "md5sum.txt": manifest}
+    extracted = staged.copy()
+    if text_initrd is None:
+        extracted["md5sum.txt"] = manifest
     extract_args = []
     for name, target in extracted.items():
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -103,14 +124,19 @@ def build(base, packages, dest, work):
                     *extract_args], check=True)
     for path in extracted.values():
         path.chmod(0o644)
+    if text_initrd is not None:
+        # Both slots on the GTK mini.iso originally hold the graphical initrd.
+        # Use Debian's actual text initrd for the stock text menu entries.
+        shutil.copyfile(text_initrd, staged[initrds[0]])
     payload = work / "payload"
     install_payload(payload, packages)
     epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "1795262400"))
-    append_payload(staged[INITRDS[0]], payload, epoch)
+    append_payload(staged[initrds[0]], payload, epoch)
     for name, target in (("header.png", "logo_debian.png"), ("header-dark.png", "logo_debian_dark.png")):
         copy_asset(INSTALLER / "theme" / name, payload / "usr/share/graphics" / target, 0o644)
-    append_payload(staged[INITRDS[1]], payload, epoch)
-    update_manifest(manifest, staged, "md5")
+    append_payload(staged[initrds[1]], payload, epoch)
+    if text_initrd is None:
+        update_manifest(manifest, staged, "md5")
     changes = []
     for name, path in extracted.items():
         os.utime(path, (epoch, epoch))
@@ -125,18 +151,30 @@ def build(base, packages, dest, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-iso", type=Path, help=f"Cached official {FILENAME}")
+    parser.add_argument("--netboot", action="store_true",
+                        help="Build the compact online image using Debian's graphical netboot mini.iso")
+    parser.add_argument("--base-iso", type=Path, help=f"Cached {FILENAME} or, with --netboot, the upstream GTK mini.iso")
+    parser.add_argument("--text-initrd", type=Path, help="With --netboot, the corresponding official ARM64 text initrd.gz")
     parser.add_argument("--debs", type=Path, required=True, help="Directory containing the six OS2121 packages")
     parser.add_argument("--output", type=Path, required=True, help="Destination ISO")
     args = parser.parse_args()
+    if args.text_initrd and not args.netboot:
+        parser.error("--text-initrd is used only with --netboot")
     dest = args.output.resolve()
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="os2121-iso-", dir=dest.parent) as tmp:
         work = Path(tmp)
         base = args.base_iso.resolve() if args.base_iso else work / FILENAME
-        if not args.base_iso:
+        text_initrd = None
+        if args.netboot:
+            if not args.base_iso:
+                fetch_netboot("gtk/mini.iso", base)
+            text_initrd = args.text_initrd.resolve() if args.text_initrd else work / "debian-text-initrd.gz"
+            if not args.text_initrd:
+                fetch_netboot("debian-installer/arm64/initrd.gz", text_initrd)
+        elif not args.base_iso:
             fetch_base(base)
-        build(base, args.debs.resolve(), dest, work)
+        build(base, args.debs.resolve(), dest, work, text_initrd)
     print(f"{digest(dest, 'sha256')}  {dest.name}")
 
 

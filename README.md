@@ -4,7 +4,7 @@ An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini ac
 
 ## Magnesium 0.1.3
 
-This ARM64 internet installer uses Debian Installer's native graphical and keyboard interfaces. Debian handles language, keyboard, networking, user accounts, disk partitioning, software selection, error messages and reboot. The graphical interface uses Magnesium header artwork. The OS2121 desktop packages, VMware guest tools and signed update settings are installed on the target system.
+Both ARM64 images use Debian Installer's native graphical and keyboard interfaces. Debian handles language, keyboard, networking, user accounts, disk partitioning, software selection, error messages and reboot. The graphical interface uses Magnesium header artwork. The OS2121 desktop packages, VMware guest tools and signed update settings are installed on the target system.
 
 ## Install in VMware Fusion
 
@@ -43,7 +43,7 @@ tools/build-iso --debs out/debs --output out/OS2121-Magnesium-0.1.3-arm64-netins
 sha256sum out/OS2121-Magnesium-0.1.3-arm64-netinst.iso
 ```
 
-The ISO builder verifies the pinned Debian ARM64 netinst CD. The OS2121 packages are included on the image. The CD provides Debian's installer, base packages and firmware. Additional dependencies, including the browser and VMware guest tools, are installed through Debian's package system. The first physical target and AMD64 installer are separate validation milestones.
+For the smaller internet image, add --netboot and name the output OS2121-Magnesium-0.1.3-arm64-internet.iso. Both versions include the same six OS2121 packages and native Debian installation screens. The compact image downloads Debian's base system and additional installer modules. The full netinst CD carries the base system and installer modules. Both need a Debian mirror for additional desktop dependencies, including the browser and VMware guest tools. The builder checks its pinned Debian inputs before assembling an image. The first physical target and AMD64 installer are separate validation milestones.
 
 ## Publish a package update
 
