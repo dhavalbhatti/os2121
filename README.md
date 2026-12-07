@@ -2,18 +2,17 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
-## Magnesium 0.1.2
+## Magnesium 0.1.3
 
-The ARM64 internet installer is designed for the Mac version of VMware Fusion. The default installer presents Magnesium's region, display, network, disk, account and review controls. The selected disk is erased only after confirmation. A separate service-console path is available for install or rescue work. Debian supplies the kernel and the network-fetched base packages.
-
-Version 0.1.2 revises the installer’s handling of follow-up questions during setup. If you are replacing a stalled 0.1.1 installation, power off that VM, attach the 0.1.2 ISO, and boot from the virtual CD/DVD. Select the intended disposable virtual disk when you review the installation.
+This ARM64 internet installer uses Debian Installer's native graphical and keyboard interfaces. Debian handles language, keyboard, networking, user accounts, disk partitioning, software selection, error messages and reboot. The graphical interface uses Magnesium header artwork. The OS2121 desktop packages, VMware guest tools and signed update settings are installed on the target system.
 
 ## Install in VMware Fusion
 
-1. Create a new ARM64 Linux virtual machine with UEFI. Choose Debian 13 ARM64 in the guest list if available. Attach the OS2121 ISO as the bootable CD/DVD and connect the virtual network adapter. Use the manual installation option.
-2. As a starting configuration, assign 4 virtual CPUs, 8 GB RAM and a 40 GB or larger virtual disk. Enable the VM's full-resolution Retina display and automatic guest resizing if Fusion offers them. For voice input, connect the guest sound device and allow Fusion to use the host microphone.
-3. Choose the default Magnesium installation entry. Set your region, keyboard, time zone and display preference. Use the network adapter provided by Fusion, create the local login, and select a blank virtual disk. Check the disk on the review screen before confirming installation. Keep networking connected while Debian downloads the base and desktop dependencies.
-4. At completion, detach the installer ISO if necessary and boot from the virtual disk. Sign in with your new Linux user. Choose an AI workspace on the desktop, or set up your account later. Keep this VM for updates.
+1. Create an ARM64 Linux virtual machine with UEFI, or power off the VM from a previous installation attempt. Attach the 0.1.3 ISO to its CD/DVD drive, connect the VM network adapter, and choose manual installation if Fusion offers the choice.
+2. A starting configuration is 4 virtual CPUs, 8 GB RAM and a 40 GB virtual disk. Enable full-resolution Retina display and automatic guest resizing in Fusion if offered. For voice input, connect the virtual sound device and grant Fusion access to the Mac microphone.
+3. Choose **Graphical install** for Debian's mouse and keyboard interface. **Install** starts its keyboard interface. Follow Debian's screens and check the selected virtual disk before confirming partition changes. The installer needs a reachable Debian mirror to download packages.
+4. At **Software selection**, leave **standard system utilities** selected. For a Magnesium-only desktop, clear **Debian desktop environment**, GNOME and any other desktop environments. The installer adds Magnesium independently.
+5. When Debian asks you to restart, disconnect the installer image and boot from the virtual disk. Sign in to the Magnesium desktop with the Linux account you created. AI account sign-in and guest display preferences are available after login.
 
 ## Use the desktop
 
@@ -32,7 +31,7 @@ Version 0.1.2 revises the installer’s handling of follow-up questions during s
 
 Open **Settings → Updates**, check the repositories, review the packages and install. Use the administrator password created during installation. Reopen the affected app, sign out for session changes, or restart for kernel/firmware changes as indicated. Debian supplies its own packages. OS2121 packages come from the signed APT feed in this repository. The installer contains the OS2121 public signing key. The update-signing private key is outside this repository.
 
-The 0.1.2 ISO includes **System details** in Updates. Earlier installations can receive the revised desktop, workspace integrations and updater from this same signed feed. Use the new ISO to get the revised pre-installation experience on a new virtual disk.
+The 0.1.3 ISO includes **System details** in Updates. Earlier installations can receive the revised desktop, workspace integrations and updater from this same signed feed. Use the new ISO to get the revised pre-installation experience on a new virtual disk.
 
 ## Rebuild
 
@@ -40,11 +39,11 @@ Use release-0.1.2 for this installer or release-0.1.0 for the first installer ba
 
 ```sh
 tools/build-packages out/debs
-tools/build-iso --debs out/debs --output out/OS2121-Magnesium-0.1.2-arm64-netinst.iso
-sha256sum out/OS2121-Magnesium-0.1.2-arm64-netinst.iso
+tools/build-iso --debs out/debs --output out/OS2121-Magnesium-0.1.3-arm64-netinst.iso
+sha256sum out/OS2121-Magnesium-0.1.3-arm64-netinst.iso
 ```
 
-The ISO builder verifies the pinned Debian ARM64 installer checksum. The OS2121 packages are included on the image. Debian desktop, browser, firmware and VMware guest packages are fetched over the network during installation. The first physical target and AMD64 installer are separate validation milestones.
+The ISO builder verifies the pinned Debian ARM64 netinst CD. The OS2121 packages are included on the image. The CD provides Debian's installer, base packages and firmware. Additional dependencies, including the browser and VMware guest tools, are installed through Debian's package system. The first physical target and AMD64 installer are separate validation milestones.
 
 ## Publish a package update
 

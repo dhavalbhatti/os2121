@@ -1,4 +1,0 @@
-DISTRIB_ID=Debian
-DISTRIB_DESCRIPTION="OS2121 Magnesium installer"
-DISTRIB_RELEASE="13 (trixie) - installer build 20250803+deb13u8"
-X_INSTALLATION_MEDIUM=netboot

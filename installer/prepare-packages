@@ -1,0 +1,25 @@
+#!/bin/sh
+# Add our local packages to Debian's ordinary software-install transaction.
+# pkgsel keeps ownership of task selection, APT progress and retry handling.
+set -eu
+# The same Debian initrd also boots its rescue menu. Never alter a rescued system.
+[ "$(debconf-get rescue/enable || true)" != true ] || exit 0
+stage=/var/cache/os2121-installer
+umask 022
+mkdir -p "/target$stage"
+include=$(debconf-get pkgsel/include)
+for component in desktop shell platform agents updates feedback; do
+    set -- "/os2121/debs/os2121-${component}"_*.deb
+    if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+        logger -t os2121 "Missing or ambiguous installation media package: $component"
+        exit 1
+    fi
+    path="$stage/os2121-$component.deb"
+    cp "$1" "/target$path"
+    chmod 0644 "/target$path"
+    case " $include " in
+        *" $path "*) ;;
+        *) include="${include:+$include }$path" ;;
+    esac
+done
+debconf-set pkgsel/include "$include"

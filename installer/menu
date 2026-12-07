@@ -1,6 +1,0 @@
-#!/bin/sh
-# Set the native cdebconf INFO field. Its newt frontend draws this line above
-# dialogs and progress indicators. Keep the protocol streams intact for main-menu.
-printf 'INFO os2121/banner\n'
-IFS= read -r response || exit 1
-exec /usr/bin/main-menu "$@"

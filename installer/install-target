@@ -1,36 +1,54 @@
 #!/bin/sh
-# Runs in Debian Installer, after the chosen disk and user account have been configured.
+# Debian finish-install runs this before it updates initramfs and unmounts the target.
 set -eu
-mkdir -p /run/os2121
-stage=/target/var/tmp/os2121-install
-mkdir -p "$stage" /target/var/log/installer
-for name in desktop shell platform agents updates feedback; do
-    set -- "/os2121/debs/os2121-${name}"_*.deb
-    if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
-        echo "Missing or ambiguous OS2121 package: $name" >&2
-        exit 1
-    fi
-    cp "$1" "$stage/"
-done
+# The same Debian initrd also boots its rescue menu. Never alter a rescued system.
+[ "$(debconf-get rescue/enable || true)" != true ] || exit 0
+log=/target/var/log/installer/os2121-install.log
+stage=/var/cache/os2121-installer
+
+# finish-install treats status 10 as a request to return to its own main menu.
+# Keep the target mounted if software installation or session setup was incomplete.
+trap 'result=$?; if [ "$result" -ne 0 ]; then
+    logger -t os2121 "Magnesium setup failed. Check /var/log/syslog and rerun Debian Select and install software before Finish the installation."
+    exit 10
+fi' 0
+
+mkdir -p /target/var/log/installer
 in-target /bin/sh -ec '
-    export DEBIAN_FRONTEND=noninteractive
-    cd /var/tmp/os2121-install
-    apt-get -o Acquire::Retries=3 update
-    apt-get -o Acquire::Retries=3 -y --no-install-recommends install ./*.deb
     for component in desktop shell platform agents updates feedback; do
         status=$(dpkg-query -W -f="\${db:Status-Status}" "os2121-$component")
-        test "$status" = installed
+        if [ "$status" != installed ]; then
+            echo "Missing installed package: os2121-$component" >&2
+            exit 1
+        fi
     done
-    test "$(dpkg --print-architecture)" = arm64
+    test -r /usr/share/xsessions/magnesium.desktop
+    # Debian may have installed a second desktop chosen in tasksel. Give this
+    # distribution its supplied login session while keeping the others selectable.
+    lightdm=$(command -v lightdm)
+    if [ "$(cat /etc/X11/default-display-manager 2>/dev/null || true)" != "$lightdm" ]; then
+        printf "%s\n" "$lightdm" > /etc/X11/default-display-manager
+    fi
+    printf "%s\n" "lightdm shared/default-x-display-manager select lightdm" |
+        debconf-set-selections
+    systemctl enable --force lightdm.service
     systemctl set-default graphical.target
-    update-grub
-' > /target/var/log/installer/os2121-install.log 2>&1 || {
-    tail -n 30 /target/var/log/installer/os2121-install.log >&2
-    logger -t os2121 "Magnesium installation failed; see /target/var/log/installer/os2121-install.log."
+' || {
+    echo 'Software or desktop configuration incomplete. See installer syslog.' >> "$log"
     exit 1
 }
-/os2121/finish-preferences
-: > /run/os2121/install-ok
-rm -f "$stage"/os2121-*.deb
-rmdir "$stage"
-logger -t os2121 "Magnesium packages installed successfully."
+# Keep the installed network connection under the desktop network manager.
+mkdir -p /target/etc/NetworkManager/conf.d
+config=/target/etc/NetworkManager/conf.d/90-os2121-installer-network.conf
+if [ ! -e "$config" ]; then
+    printf '%s\n' '[ifupdown]' 'managed=true' > "$config"
+    chmod 0644 "$config"
+fi
+if [ -d "/target$stage" ]; then
+    for component in desktop shell platform agents updates feedback; do
+        rm -f "/target$stage/os2121-$component.deb"
+    done
+    rmdir "/target$stage"
+fi
+echo 'All six OS2121 packages are installed. Magnesium is the default login session.' >> "$log"
+logger -t os2121 "Magnesium target configured."

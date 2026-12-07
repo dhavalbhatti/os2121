@@ -1,25 +1,19 @@
-# OS2121 internet installer
+# OS2121 Magnesium installer
 
-The release image boots ARM64 UEFI guests in VMware Fusion on Apple silicon. Debian Installer obtains the base system and package dependencies from Debian. The OS2121 desktop, platform, agents, feedback, shell, and updates packages travel on the ISO. Internet access is required during installation.
+Version 0.1.3 uses the official Debian 13.8 ARM64 netinst CD as its base. Select **Graphical install** in VMware Fusion on Apple silicon for Debian's graphical interface, or **Install** for keyboard-based setup. Connect the guest network adapter and allow access to a Debian package mirror. The CD includes Debian's installer modules and base system. The full Magnesium desktop and Chromium require additional Debian packages.
 
-## Rebuild
+## What the user sees
 
-Install Python 3.11 or newer, Go 1.22 or newer, an ARM64 C toolchain (Debian packages gcc-aarch64-linux-gnu and libc6-dev-arm64-cross on an x86 build machine), curl, xorriso, GNU cpio, mtools, and dpkg. On native ARM64 set `CC_ARM64=cc`. Build the six OS2121 packages for the same release into an empty folder. The package builder supplies the update repository's public key and signed source configuration. Keep signing secrets outside the source tree and installation media.
+Debian owns the installer screens, questions, mouse and keyboard input, partitioning, package selection, progress, errors and restart. The normal graphical screens use OS2121 header artwork fitted to the original header dimensions. Debian's fonts, widgets and translations remain available. Expert, rescue and accessibility options are available from the Debian boot menu.
 
-Run from the repository root:
+The standard **Software selection** screen stays available. For a small installation, clear the Debian desktop environment and other desktop environments, and keep standard system utilities. OS2121 adds Magnesium separately. Set appearance, display scaling and AI accounts on the installed desktop.
 
-```sh
-tools/build-iso --debs /path/to/debs --output /path/to/OS2121-Magnesium-0.1.2-arm64-netinst.iso
-```
+## How the desktop is installed
 
-Use `--base-iso /path/to/mini.iso` for an existing Debian 13.8 ARM64 **netboot mini.iso**. The script verifies its pinned SHA-256. This digest was checked against Debian's signed `trixie/InRelease`, which authenticates `main/installer-arm64/20250803+deb13u8/images/SHA256SUMS`.
+The installer carries six OS2121 packages. Its pre-pkgsel hook stages their files inside the target and adds them to Debian's extra-package list, preserving previous entries. Debian's own software-installation step resolves the dependencies, including VMware guest tools, and reports package download failures. Its finish-install hook checks the package states, enables the Magnesium login session and cleans the staging directory. Both OS2121 hooks skip rescue mode. The OS2121 checks write to the installer syslog and to the target's /var/log/installer/os2121-install.log. If a package install fails, use Debian's installer menu to retry **Select and install software** after restoring mirror access.
 
-The ordinary menu entry launches the native Magnesium setup on the virtual display. Users select regional and keyboard settings, a network adapter, display preferences and a local account. The storage page enumerates attached disks. An explicit confirmation names the disk to erase. The graphical screen follows each actual Debian progress operation through completion and waits for a restart. When Debian asks for a choice, confirmation, text, or password, Magnesium displays the actual question and submits the answer to the running installer. For other question types, it opens the native form on the installer console. An unsupported display offers a named retry or advanced-install choice. Advanced installation and serial installation are also available directly from the boot menu.
+## Rebuild and refresh
 
-The ARM64 installer renderer builds directly from `installer/magnesium-ui`. The cdebconf relay uses the pinned 0.280 frontend API and the stock Debian newt module. Its ABI headers and license are under `installer/cdebconf`. The builder includes a dependency closure from Debian's pinned ARM64 kernel package so the VMware display and virtual storage are available during setup. Pass `--kernel-package` or `--password-package` to reuse local copies of the signed-index-pinned kernel or whois package.
+Use the repository's tools/build-packages and tools/build-iso commands. Pass --base-iso with a local copy of debian-13.8.0-arm64-netinst.iso to reuse a download. The builder checks the source image digest before modifying release media. The original netinst CD, SHA512SUMS and SHA512SUMS.sign are published together in Debian's versioned arm64/iso-cd directory.
 
-The reduced EFI partition carries the upstream signed ARM64 shim and GRUB. The installation entry passes the upstream kernel and initrd and an additional initramfs containing installer settings and release packages. Rescue boots the original initrd independently. A real disk selection and final partition confirmation are required. Setup also asks the user to create their own Debian login.
-
-`/var/log/installer/os2121-install.log` records the package installation and status assertions on the target disk. Interrupted installations can rerun the late installation step from the installer. Remove the installer media after installation when prompted.
-
-For subsequent installer releases, refresh the Debian kernel and matching installer digest together. Debian replaces network installer kernel modules at point releases. Previously installed guests continue to update through APT. Recheck interactive setup and the first graphical session on the target Fusion release before widening distribution.
+When updating the installer to a new Debian point release, verify the CD checksum file against the Debian CD signing key, pin the new image digest, and review the native media layout, artwork locations and Debian package hook contracts. Rebuild the ISO to deliver the new installer. Previously installed guests get desktop and system packages through signed APT updates.

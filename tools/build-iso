@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the VMware Fusion ARM64 internet installer from verified Debian media."""
+"""Add the Magnesium desktop and artwork to official Debian ARM64 netinst media."""
 import argparse
 import gzip
 import hashlib
@@ -11,166 +11,133 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALLER = ROOT / "installer"
-DEBIAN_MINI = (
-    "https://deb.debian.org/debian/dists/trixie/main/installer-arm64/"
-    "20250803+deb13u8/images/netboot/mini.iso"
-)
-DEBIAN_ARCHIVE = "https://snapshot.debian.org/file/dffad28664c97727f2e2c9ba09bbdb07d81fb920/mini.iso"
-# Pinned using Debian's signed trixie InRelease -> installer SHA256SUMS -> netboot/mini.iso.
-DEBIAN_SHA256 = "d0da530b8ef7dd9217173bfcc2d771c7efb3f74193cffe28ea56bd41c0c6dba9"
+VERSION = "13.8.0"
+FILENAME = f"debian-{VERSION}-arm64-netinst.iso"
+# Debian CD's OpenPGP-signed SHA512SUMS for the arm64 iso-cd release.
+BASE_SHA512 = "ae2dde2547b19238bab6f44e348c6e19880d9b4919a51839c488e63951170d3f50aaa6301e3e2c175664a9847c01d1a0f6374599449e6cbd712c755934b2766b"
 COMPONENTS = ("desktop", "shell", "platform", "agents", "updates", "feedback")
+INITRDS = ("install.a64/initrd.gz", "install.a64/gtk/initrd.gz")
 
 
-def run(*args, **kwargs):
-    return subprocess.run(args, check=True, **kwargs)
-
-
-def sha256(path):
+def digest(path, algorithm):
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        return hashlib.file_digest(stream, algorithm).hexdigest()
 
 
-def extract_media(base, tree, work):
-    grub = tree / "boot/grub"
-    run("xorriso", "-osirrox", "on", "-indev", base,
-        "-extract", "/boot/grub", grub,
-        "-extract", "/linux", tree / "linux",
-        "-extract", "/initrd.gz", tree / "initrd.gz",
-        "-extract", "/EFI/debian/grub.cfg", tree / "EFI/debian/grub.cfg",
-        stdout=subprocess.DEVNULL)
-    for directory, _, _ in os.walk(tree):
-        Path(directory).chmod(0o755)
-    efi = work / "efi.img"
-    original = grub / "efi.img"
-    # Reuse the official signed ARM64 shim + GRUB binaries. Firmware on Fusion supplies ACPI.
-    # The stock EFI image also carries physical board DTBs which this VM image does not need.
-    with efi.open("wb") as disk:
-        disk.truncate(8 * 1024 * 1024)
-    run("mformat", "-i", efi, "-v", "OS2121EFI", "::")
-    run("mmd", "-i", efi, "::/EFI", "::/EFI/BOOT", "::/EFI/debian")
-    for name in ("bootaa64.efi", "grubaa64.efi"):
-        run("mcopy", "-i", original, "::/efi/boot/" + name, work / name)
-        run("mcopy", "-i", efi, work / name, "::/EFI/BOOT/" + name)
-    run("mcopy", "-i", efi, tree / "EFI/debian/grub.cfg", "::/EFI/debian/grub.cfg")
-    original.unlink()
-    grub_cfg = grub / "grub.cfg"
-    grub_cfg.unlink()
-    shutil.copyfile(INSTALLER / "grub.cfg", grub_cfg)
-    shutil.copytree(INSTALLER / "theme", grub / "themes/os2121")
-    (tree / ".disk").mkdir()
-    (tree / ".disk/info").write_text("OS2121 Magnesium 0.1.2 ARM64 internet installer\n")
-    return efi
+def fetch_base(path):
+    for root in ("https://cdimage.debian.org/debian-cd", "https://cdimage.debian.org/cdimage/archive"):
+        url = f"{root}/{VERSION}/arm64/iso-cd/{FILENAME}"
+        if subprocess.run(["curl", "--fail", "--location", "--retry", "2", "--output", path, url]).returncode == 0:
+            return
+    raise SystemExit(f"Could not retrieve {FILENAME}. Supply an official copy with --base-iso.")
 
 
-def compose_overlay(directory, packages, work, output, kernel_package, password_package):
-    installer_programs = ("install-target", "menu", "guided", "prepare", "finish-preferences", "detect-devices", "choose-console")
-    for folder in ("os2121/debs", "usr/bin", "usr/lib/debian-installer.d", "usr/lib/finish-install.d",
-                   "usr/lib/cdebconf/frontend", "var/lib/dpkg/info", "etc"):
-        (directory / folder).mkdir(parents=True)
-    shutil.copyfile(INSTALLER / "preseed.cfg", directory / "preseed.cfg")
-    shutil.copyfile(INSTALLER / "frontend", directory / "usr/lib/debian-installer.d/S68magnesium")
-    for program in installer_programs:
-        dst = directory / "os2121" / program
-        shutil.copyfile(INSTALLER / program, dst)
-        dst.chmod(0o755)
-    shutil.copyfile(INSTALLER / "password.template", directory / "os2121/password.template")
-    for source, name in (("verify-install", "08verify-magnesium"), ("finish", "98magnesium")):
-        dst = directory / "usr/lib/finish-install.d" / name
-        shutil.copyfile(INSTALLER / source, dst)
-        dst.chmod(0o755)
-    run(INSTALLER / "add-drivers", directory, *([kernel_package] if kernel_package else []))
-    run(INSTALLER / "add-password-tool", directory, *([password_package] if password_package else []))
-    run(INSTALLER / "magnesium-ui/build", directory / "usr/bin/os2121-install-ui")
-    cc = os.environ.get("CC_ARM64", "aarch64-linux-gnu-gcc")
-    frontend_dir = directory / "usr/lib/cdebconf/frontend"
-    run(cc, "-std=c11", "-O2", "-fPIC", "-shared", "-s", "-Wl,-z,relro,-z,now",
-        "-o", frontend_dir / "magnesium.so", INSTALLER / "cdebconf/magnesium.c", "-ldl")
-    # Reuse additional native question widgets (for example disk partitioning).
-    (frontend_dir / "magnesium").symlink_to("newt", target_is_directory=True)
-    notices = directory / "os2121/licenses"
-    notices.mkdir(exist_ok=True)
-    shutil.copyfile(INSTALLER / "cdebconf/COPYRIGHT", notices / "cdebconf.copyright")
-    shutil.copyfile(INSTALLER / "branding.templates", directory / "var/lib/dpkg/info/os2121.templates")
-    shutil.copyfile(INSTALLER / "lsb-release", directory / "etc/lsb-release")
+def copy_asset(source, dest, mode):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, dest)
+    dest.chmod(mode)
+
+
+def install_payload(root, packages):
     for component in COMPONENTS:
         name = "os2121-" + component
-        files = list(packages.glob(name + "_*.deb"))
-        if len(files) != 1:
-            raise SystemExit(f"Expected one {name} package in {packages}, found {len(files)}")
-        file = files[0]
-        pkg_name = subprocess.check_output(["dpkg-deb", "-f", file, "Package"], text=True).strip()
-        arch = subprocess.check_output(["dpkg-deb", "-f", file, "Architecture"], text=True).strip()
-        if pkg_name != name or arch not in ("all", "arm64"):
-            raise SystemExit(f"Unexpected package identity: {file.name}, {pkg_name}, {arch}")
-        shutil.copyfile(file, directory / "os2121/debs" / file.name)
-    # rootskel selects a single preferred console for preseeded installs. On ARM a
-    # firmware serial console can win even when GRUB is showing the graphical menu.
-    # Patch the pinned original at build time so the normal menu reliably keeps
-    # the installer on its active Linux virtual terminal. The serial path is stock.
-    with subprocess.Popen(["gzip", "-dc", output.parent / "initrd.gz"], stdout=subprocess.PIPE) as stream:
-        run("cpio", "-idm", "--quiet", "usr/sbin/reopen-console", stdin=stream.stdout, cwd=directory)
-        if stream.wait() != 0:
-            raise SystemExit("Unable to read the upstream installer initrd")
-    console = directory / "usr/sbin/reopen-console"
-    script = console.read_text()
-    insertion = "if [ $PRESEEDING = 1 ]; then"
-    if script.count(insertion) != 1:
-        raise SystemExit("Review the console selection logic in this upstream rootskel release")
-    screen_preference = (
-        'if grep -qw "os2121.display=screen" /proc/cmdline && [ -c /dev/tty1 ]; then\n'
-        '    preferred=tty1\n'
-        '    consoles=tty1\n'
-        '    log "OS2121 installer selected the graphical console."\n'
-        'fi\n'
-    )
-    console.write_text(script.replace(insertion, screen_preference + insertion))
-    # Keep the base initrd intact for the rescue entry. Linux unpacks the second cpio in order.
-    entries = [".", *[p.relative_to(directory).as_posix() for p in sorted(directory.rglob("*"))]]
-    epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "1795262400"))
+        matches = list(packages.glob(name + "_*.deb"))
+        if len(matches) != 1:
+            raise SystemExit(f"Expected one {name} package in {packages}; found {len(matches)}")
+        package = matches[0]
+        actual = subprocess.check_output(["dpkg-deb", "-f", package, "Package"], text=True).strip()
+        arch = subprocess.check_output(["dpkg-deb", "-f", package, "Architecture"], text=True).strip()
+        if actual != name or arch not in ("all", "arm64"):
+            raise SystemExit(f"Unexpected package identity: {package.name}, {actual}, {arch}")
+        copy_asset(package, root / "os2121/debs" / package.name, 0o644)
+    copy_asset(INSTALLER / "prepare-packages", root / "usr/lib/pre-pkgsel.d/50os2121", 0o755)
+    copy_asset(INSTALLER / "install-target", root / "usr/lib/finish-install.d/08install-os2121", 0o755)
+
+
+def append_payload(initrd, root, epoch):
+    # The kernel accepts concatenated initramfs archives. Every upstream executable,
+    # module, configuration file and translation stays in the original byte stream.
+    entries = sorted(root.rglob("*"))
     for entry in entries:
-        os.utime(directory / entry, (epoch, epoch), follow_symlinks=False)
-    raw = work / "overlay.cpio"
-    with raw.open("wb") as out:
-        run("cpio", "--null", "--quiet", "--reproducible", "--owner=0:0", "-o", "-H", "newc",
-            input=("\0".join(entries) + "\0").encode(), stdout=out, cwd=directory)
-    with raw.open("rb") as source, output.open("wb") as dest:
-        with gzip.GzipFile(filename="", mode="wb", fileobj=dest, mtime=0) as compressed:
-            shutil.copyfileobj(source, compressed)
+        os.utime(entry, (epoch, epoch))
+    relnames = [str(entry.relative_to(root)) for entry in entries]
+    with tempfile.TemporaryFile() as cpio:
+        subprocess.run(
+            ["cpio", "--null", "--quiet", "--reproducible", "--owner=0:0", "-o", "-H", "newc"],
+            input=("\0".join(relnames) + "\0").encode(), cwd=root, stdout=cpio, check=True
+        )
+        cpio.seek(0)
+        with initrd.open("ab") as out, gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0) as gz:
+            shutil.copyfileobj(cpio, gz)
+
+
+def update_manifest(path, staged, algorithm):
+    found = set()
+    lines = []
+    for line in path.read_text().splitlines(keepends=True):
+        checksum, separator, rest = line.partition(" ")
+        name = rest.strip().removeprefix("*").removeprefix("./")
+        if name in staged:
+            if len(checksum) != hashlib.new(algorithm).digest_size * 2:
+                raise SystemExit(f"Unexpected checksum entry for {name} in {path.name}")
+            checksum = digest(staged[name], algorithm)
+            found.add(name)
+        lines.append(checksum + separator + rest)
+    if found != set(staged):
+        raise SystemExit(f"Source manifest {path.name} does not cover both installer archives")
+    path.write_text("".join(lines))
+
+
+def build(base, packages, dest, work):
+    if digest(base, "sha512") != BASE_SHA512:
+        raise SystemExit(f"Input does not match Debian's signed digest for {FILENAME}.")
+    tree = work / "tree"
+    staged = {path: tree / path for path in INITRDS}
+    manifest = tree / "md5sum.txt"
+    extracted = {**staged, "md5sum.txt": manifest}
+    extract_args = []
+    for name, target in extracted.items():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        extract_args.extend(["-extract", "/" + name, str(target)])
+    subprocess.run(["xorriso", "-abort_on", "FAILURE", "-osirrox", "on", "-indev", base,
+                    *extract_args], check=True)
+    for path in extracted.values():
+        path.chmod(0o644)
+    payload = work / "payload"
+    install_payload(payload, packages)
+    epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "1795262400"))
+    append_payload(staged[INITRDS[0]], payload, epoch)
+    for name, target in (("header.png", "logo_debian.png"), ("header-dark.png", "logo_debian_dark.png")):
+        copy_asset(INSTALLER / "theme" / name, payload / "usr/share/graphics" / target, 0o644)
+    append_payload(staged[INITRDS[1]], payload, epoch)
+    update_manifest(manifest, staged, "md5")
+    changes = []
+    for name, path in extracted.items():
+        os.utime(path, (epoch, epoch))
+        changes.extend(["-map", str(path), "/" + name])
+    # Reproduce the boot catalog, system area and appended EFI partition from the
+    # current pinned CD. Original GRUB menus, shim, kernel and recovery stay upstream.
+    result = work / "system.iso"
+    subprocess.run(["xorriso", "-abort_on", "FAILURE", "-indev", base, "-outdev", result,
+                    *changes, "-boot_image", "any", "replay", "-commit", "-end"], check=True)
+    os.replace(result, dest)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-iso", type=Path, help="Debian 13.8 ARM64 netboot/mini.iso")
-    parser.add_argument("--debs", type=Path, required=True, help="Folder containing OS2121 Debian packages")
-    parser.add_argument("--output", type=Path, required=True, help="Destination ISO path")
-    parser.add_argument("--kernel-package", type=Path, help="Cached pinned Debian ARM64 linux-image .deb")
-    parser.add_argument("--password-package", type=Path, help="Cached pinned Debian ARM64 whois .deb")
+    parser.add_argument("--base-iso", type=Path, help=f"Cached official {FILENAME}")
+    parser.add_argument("--debs", type=Path, required=True, help="Directory containing the six OS2121 packages")
+    parser.add_argument("--output", type=Path, required=True, help="Destination ISO")
     args = parser.parse_args()
     dest = args.output.resolve()
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="os2121-iso-", dir=dest.parent) as scratch:
-        work = Path(scratch)
-        base = args.base_iso.resolve() if args.base_iso else work / "mini.iso"
+    with tempfile.TemporaryDirectory(prefix="os2121-iso-", dir=dest.parent) as tmp:
+        work = Path(tmp)
+        base = args.base_iso.resolve() if args.base_iso else work / FILENAME
         if not args.base_iso:
-            download = ["curl", "--fail", "--location", "--retry", "2", "--output", base]
-            if subprocess.run([*download, DEBIAN_MINI]).returncode:
-                run(*download, DEBIAN_ARCHIVE)
-        if sha256(base) != DEBIAN_SHA256:
-            raise SystemExit("Source ISO SHA-256 does not match the pinned Debian installer.")
-        tree = work / "tree"
-        tree.mkdir()
-        efi = extract_media(base, tree, work)
-        compose_overlay(work / "overlay", args.debs.resolve(), work, tree / "os2121.cpio.gz",
-                        args.kernel_package, args.password_package)
-        result = work / "system.iso"
-        # Reference the appended EFI system partition from the optical boot catalog too.
-        run("xorriso", "-as", "mkisofs", "-quiet", "-r", "-J", "-iso-level", "3",
-            "-V", "OS2121_MAGNESIUM", "-o", result,
-            "-append_partition", "2", "0xef", efi, "-appended_part_as_gpt",
-            "-e", "--interval:appended_partition_2:all::", "-no-emul-boot",
-            "-c", "boot/catalog", tree)
-        os.replace(result, dest)
-    print(f"{sha256(dest)}  {dest.name}")
+            fetch_base(base)
+        build(base, args.debs.resolve(), dest, work)
+    print(f"{digest(dest, 'sha256')}  {dest.name}")
 
 
 if __name__ == "__main__":
