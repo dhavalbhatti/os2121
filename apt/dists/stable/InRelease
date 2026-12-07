@@ -1,0 +1,26 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Origin: OS2121
+Label: OS2121 Magnesium
+Suite: stable
+Codename: stable
+Date: Mon, 07 Dec 2026 19:33:42 GMT
+Architectures: amd64 arm64
+Components: main
+Acquire-By-Hash: yes
+Description: Signed updates for OS2121 Magnesium
+SHA256:
+ 468e5d561510017949389af678b91d2a5dc4edcb59dee9efff0618d4f6bce3cc             4314 main/binary-amd64/Packages
+ b03e87bf6c1352fe8461762e59783db6cf75ba5d53e970d635a344593ecd9836             1866 main/binary-amd64/Packages.gz
+ 468e5d561510017949389af678b91d2a5dc4edcb59dee9efff0618d4f6bce3cc             4314 main/binary-arm64/Packages
+ b03e87bf6c1352fe8461762e59783db6cf75ba5d53e970d635a344593ecd9836             1866 main/binary-arm64/Packages.gz
+
+-----BEGIN PGP SIGNATURE-----
+
+wr0EARYKAG8FgmsXChYJEAxGTZqmMUAHRxQAAAAAAB4AIHNhbHRAbm90YXRpb25z
+LnNlcXVvaWEtcGdwLm9yZx6daE1WEZV3KhuhFeddnnGx9detf7r7jb+jk+4bVbhO
+FiEE2Bl0ktOxCtxlwjo5DEZNmqYxQAcAAFsCAQDWHvto4JjwBNPKvaqE/w2UYWo6
+5oQ9Q4Qh+Rh40+S6yAD9HtODQ0gkmGZOiSjU9fT7hk7TTBrzcSCKlC92ABWpZgo=
+=OTMA
+-----END PGP SIGNATURE-----

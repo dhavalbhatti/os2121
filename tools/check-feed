@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Check the released ARM64 package index and verify every package against signed metadata."""
+import argparse
+import gzip
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+KEY = ROOT / "release/archive-verification-public.asc"
+DEFAULT = "https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("source", nargs="?", default=DEFAULT, help="HTTPS repository URL or local repository directory")
+source = parser.parse_args().source
+
+
+def fetch(relative, dest):
+    if urlsplit(source).scheme == "https":
+        subprocess.run(["curl","-fsSL","--proto","=https","--proto-redir","=https",
+                        "--max-time","90","--retry","2",source.rstrip("/")+"/"+relative,"-o",dest], check=True)
+    else:
+        shutil.copyfile(Path(source)/relative, dest)
+
+
+def checked(path, digest, size):
+    raw=path.read_bytes()
+    if len(raw)!=int(size) or hashlib.sha256(raw).hexdigest()!=digest:
+        raise SystemExit("Size or SHA256 mismatch for "+path.name)
+    return raw
+
+
+with tempfile.TemporaryDirectory(prefix="os2121-verify-") as temp:
+    tmp=Path(temp)
+    fetch("dists/stable/InRelease", tmp/"InRelease")
+    fetch("dists/stable/Release", tmp/"Release")
+    fetch("dists/stable/Release.gpg", tmp/"Release.gpg")
+    verifier=shutil.which("sqv") or shutil.which("gpgv")
+    if not verifier: raise SystemExit("Install sqv or gpgv first")
+    if Path(verifier).name=="sqv":
+        subprocess.run([verifier,"--keyring",KEY,"--cleartext","--output",tmp/"cleartext",tmp/"InRelease"],check=True)
+    else:
+        subprocess.run([verifier,"--keyring",KEY,"--output",tmp/"cleartext",tmp/"InRelease"],check=True)
+    if (tmp/"cleartext").read_bytes()!=(tmp/"Release").read_bytes():
+        raise SystemExit("InRelease differs from Release")
+    subprocess.run([verifier,"--keyring",KEY,tmp/"Release.gpg",tmp/"Release"],check=True)
+    index="main/binary-arm64/Packages.gz"
+    sums=(tmp/"Release").read_text().split("SHA256:\n",1)[1]
+    digest,size=next((h,s) for h,s,p in (line.split() for line in sums.splitlines() if line.strip()) if p==index)
+    fetch("dists/stable/"+index,tmp/"index.gz")
+    data=gzip.decompress(checked(tmp/"index.gz",digest,size)).decode()
+    rows=[]
+    for entry in data.strip().split("\n\n"):
+        fields=dict(line.split(": ",1) for line in entry.splitlines() if ": " in line and not line.startswith(" "))
+        filename=Path(fields["Filename"])
+        if filename.is_absolute() or ".." in filename.parts or filename.parts[:2]!=("pool","main"):
+            raise SystemExit("Invalid package filename")
+        fetch(str(filename),tmp/"archive")
+        checked(tmp/"archive",fields["SHA256"],fields["Size"])
+        rows.append(fields["Package"]+" "+fields["Version"])
+    print("\n".join(rows))
