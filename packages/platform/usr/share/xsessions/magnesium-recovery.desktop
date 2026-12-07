@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Magnesium Recovery
+Comment=Restore your personal desktop layout and open Magnesium
+Type=Application
+Exec=/usr/bin/os2121-recovery
+TryExec=/usr/bin/os2121-recovery
+DesktopNames=OS2121;

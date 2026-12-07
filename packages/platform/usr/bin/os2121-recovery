@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+umask 077
+/usr/bin/python3 /usr/lib/os2121/recovery.py
+exec /usr/bin/os2121-session

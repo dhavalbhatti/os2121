@@ -7,6 +7,8 @@
   const local = {files:'Files',notes:'Notes',history:'What changed?',calculator:'Calculator',builder:'App Builder',settings:'Settings'};
   let state = {}, machine = {}, open = [], visible = [], active = '', popup = '', systemSection = 'Appearance', toastTimer;
   let layoutWrite=Promise.resolve(), layoutKey=null;
+  let setupChoice = null;
+  let awareness = false, stackHover, stackPinned = false;
   let windows = [], busyVoice = false, sound = null, counter = 0;
   function el(tag, text, name) {
     const n = document.createElement(tag); if (text !== undefined && text !== null) n.textContent = String(text);
@@ -27,11 +29,18 @@
   async function setting(key,value){const after=await call('settings.set',{key,value}); state[key]=value;return value}
   function label(id){return local[id]||state.customApps?.find(a=>a.id===id)?.name||'App'}
   async function launch(id){await call('apps.launch',{id});closePanel();await refreshWindows()}
-  async function choose(id,visit=true){await call('workspaces.select',{id});state.workspace=id;await setting('onboarded',true);closePanel();home();chrome();if(visit && machine.online!==false)await launch(id)}
+  async function choose(id,visit=true){await call('workspaces.select',{id});state.workspace=id;await setting('onboarded',true);closePanel();await loadAwareness();home();chrome();if(visit && machine.online!==false)await launch(id)}
   function applyAppearance(){document.documentElement.dataset.finish=Object.hasOwn(finishes,state.finish)?state.finish:'magnesium';document.documentElement.classList.toggle('reduce-motion',state.motion===false)}
-  function home(){const n=q('#home');n.replaceChildren();const first=!state.onboarded;const name=providers[state.workspace];n.append(el('div',first?'First login':'Workspace','kicker'));
+  function home(){const n=q('#home');n.replaceChildren();const first=!state.onboarded;const name=providers[state.workspace];n.classList.toggle('setup-home',first);n.append(el('div',first?'First login':'Workspace','kicker'));
+    if(first&&setupChoice){
+      n.append(el('h1',providers[setupChoice]));const opts=el('div',null,'choices');
+      opts.append(button('Open web workspace',()=>{const id=setupChoice;setupChoice=null;return choose(id,true)},''),
+        button('Connect desktop assistant',async()=>{const id=setupChoice;setupChoice=null;await choose(id,false);await launch(id+'-assistant')},''),
+        button('Back',()=>{setupChoice=null;home()},''));
+      n.append(opts);return;
+    }
     n.append(el('h1',first?'Choose a workspace':name||'Magnesium'));
-    if(first){const choices=el('div',null,'choices');for(const [id,name] of Object.entries(providers))choices.append(button(name,()=>choose(id),''));
+    if(first){const choices=el('div',null,'choices');for(const [id,name] of Object.entries(providers))choices.append(button(name,()=>{setupChoice=id;home()},''));
       n.append(choices,button('Set up account later',async()=>{await setting('onboarded',true);home();chrome()},'ghost'));return}
     if(machine.online===false)n.append(el('p','Offline · Your files, notes and saved history are available.'));
     n.append(button(name?'Open '+name:'Choose a workspace',()=>name?launch(state.workspace):panel('agents'),'ghost'));
@@ -39,6 +48,7 @@
   }
   function chrome(){
     q('#agent').textContent=providers[state.workspace]||'Workspace';q('#agent').ariaLabel='Choose AI workspace';
+    const eye=q('#eye');eye.disabled=!state.workspace;eye.setAttribute('aria-pressed',String(awareness));eye.title=awareness?'Window sharing enabled for '+providers[state.workspace]+' · each request needs approval':'Window sharing off · click to allow requests';
     q('#context').textContent=visible.length?visible.map(label).join(' / '):'Magnesium';
     q('#network').textContent=machine.online===false?'Offline':machine.online===true?'Online':'Network';
     q('#volume').textContent=machine.muted?'Muted':Number.isFinite(machine.volume)?machine.volume+'%':'Sound';
@@ -57,7 +67,31 @@
     reveal();closePanel();if(!open.includes(id))open.push(id);visible=[id];active=id;paint();await setting('lastApp',id)
   }
   function split(id){if(id===active)return;closePanel();if(!open.includes(id))open.push(id);visible=[active||'files',id];if(!open.includes(visible[0]))open.push(visible[0]);active=id;paint()}
-  function context(){return {state,machine,call,el,button,list,field,pick,group,title,notify,invoke,setting,app,launch,panel,closePanel,refresh:paint,provider:()=>providers[state.workspace]||'',activateWorkspace:choose,refreshWindows}}
+  function context(){return {state,machine,call,el,button,list,field,pick,group,title,notify,invoke,setting,app,launch,panel,closePanel,refresh:paint,getLayout:()=>({workspace:state.workspace||'',layout:visible.slice(),activeApp:active,noteId:state.lastNote||''}),restoreLayout,provider:()=>providers[state.workspace]||'',activateWorkspace:choose,refreshWindows}}
+  async function restoreLayout(record){
+    if(providers[record.workspace]){
+      await call('workspaces.select',{id:record.workspace});
+      state.workspace=record.workspace;
+      await loadAwareness();
+    }
+    await setting('lastNote',record.noteId||'');
+    visible=(record.layout||[]).filter(id=>id in local||state.customApps?.some(a=>a.id===id)).slice(0,2);
+    open=[...new Set([...open,...visible])];
+    active=visible.includes(record.activeApp)?record.activeApp:visible[0]||'';
+    closePanel(); paint();
+  }
+  async function loadAwareness(){
+    const provider=state.workspace;
+    if(!provider){awareness=false;return}
+    const enabled=await call('settings.awareness',{provider});
+    if(provider===state.workspace)awareness=enabled;
+  }
+  async function toggleAwareness(){
+    const provider=state.workspace;if(!provider)return;
+    const enabled=await call('settings.awareness',{provider,enabled:!awareness});
+    if(provider===state.workspace){awareness=enabled;chrome()}
+    notify(enabled?providers[provider]+' can request a window. You choose what to share.':'Window sharing is off for '+providers[provider]+'.');
+  }
   function reveal(){call('windows.desktop').catch(e=>console.warn(e.message))}
   function paint(){
     const positions=visible.slice(), key=JSON.stringify(positions);
@@ -68,18 +102,19 @@
       const inner=el('div');p.append(inner);if(id==='settings')settings(inner);else invoke(()=>window.MagWork.render(id,inner,context()))();
     }home();chrome();
   }
-  function closePanel(){popup='';q('#drawer').hidden=true;q('#drawer').replaceChildren()}
+  function closePanel(){stackPinned=false;clearTimeout(stackHover);popup='';q('#drawer').hidden=true;q('#drawer').replaceChildren()}
   function panel(name,tab='Apps'){
     reveal();
     const d=q('#drawer');popup=name;d.hidden=false;d.className=['hub','agents'].includes(name)?'left-panel':name==='stack'?'stack-panel':['voice','tools','split'].includes(name)?'center-panel':'right-panel';d.replaceChildren();
-    const labels={hub:'OS2121 Hub',agents:'Workspaces',quick:'Quick settings',stack:'Window stack',voice:'Desktop commands',tools:'Agent tools',split:'Split view'};
+    const labels={hub:'OS2121 Hub',agents:'Workspaces',quick:'Quick settings',stack:'Window stack',voice:'Desktop commands',tools:'Agent tools',split:'Split view',projects:'Projects',handoff:'Second opinion'};
     const head=el('div',null,'row drawer-title');head.append(el('h2',labels[name]||'Menu'),button('×',closePanel,'icon-button'));d.append(head);
+    if(name==='projects'||name==='handoff'){invoke(()=>window.MagnesiumProjects.mount(d,context(),name))();return}
     if(name==='hub'){
       const tabs=el('div',null,'tabs');for(const t of ['Apps','Workspaces','System']){const b=button(t,()=>panel('hub',t),'');b.setAttribute('aria-selected',String(t===tab));tabs.append(b)}d.append(tabs);
       if(tab==='Workspaces')workspaceList(d);
       if(tab==='System'){for(const [n,fn] of [['Settings',()=>app('settings')],['Updates',()=>launch('updates')],['Feedback',()=>launch('feedback')],['Lock',()=>call('system.power',{action:'lock'})],['Restart',()=>call('system.power',{action:'restart'})],['Shut down',()=>call('system.power',{action:'shutdown'})]])d.append(list(n,'',fn))}
       if(tab==='Apps'){const s=el('input');s.type='search';s.placeholder='Find an app';s.ariaLabel='Find an app';s.style.width='100%';const results=el('div');
-        function search(){results.replaceChildren();const entries=[...Object.entries(local).map(([id,n])=>[n,'',()=>app(id)]),...(state.customApps||[]).map(a=>[a.name,'Your app',()=>app(a.id)]),...Object.entries({chromium:'Chromium',capture:'Screenshot',recorder:'Audio recorder',updates:'Updates',feedback:'Feedback'}).map(([id,n])=>[n,'',()=>launch(id)])];
+        function search(){results.replaceChildren();const entries=[['Projects','Saved workspaces',()=>panel('projects')],...Object.entries(local).map(([id,n])=>[n,'',()=>app(id)]),...(state.customApps||[]).map(a=>[a.name,'Your app',()=>app(a.id)]),...Object.entries({chromium:'Chromium',capture:'Screenshot',recorder:'Audio recorder',updates:'Updates',feedback:'Feedback'}).map(([id,n])=>[n,'',()=>launch(id)])];
           if(state.workspace&&features[state.workspace])for(const [id,n] of Object.entries(features[state.workspace]))entries.push([n,providers[state.workspace],()=>launch(state.workspace+'-'+id)]);
           if(state.workspace)entries.push(['Desktop assistant',providers[state.workspace],()=>launch(state.workspace+'-assistant')]);
           const hits=entries.filter(x=>(x[0]+' '+x[1]).toLowerCase().includes(s.value.toLowerCase()));for(const [n,meta,fn] of hits)results.append(list(n,meta,fn));if(!hits.length)results.append(el('p','No matches.','empty'))}
@@ -94,7 +129,7 @@
       if(!open.length&&!windows.length)d.append(el('p','No open windows.','empty'));d.append(list('Show desktop','Super + Space',desktop));
     } else if(name==='split'){for(const [id,n] of Object.entries(local))if(id!==active)d.append(list(n,'',()=>split(id)));
     } else if(name==='tools'){
-      if(state.workspace){const n=providers[state.workspace];d.append(el('p','Use the official client to share a selected text file, save a Markdown draft to Generated, or set the volume with your confirmation. Account eligibility and separate sign-in apply.','drawer-note'),list('Open '+n+' desktop assistant','',()=>launch(state.workspace+'-assistant')),list('Open '+n,'Web workspace',()=>launch(state.workspace)))}else d.append(list('Choose an AI workspace','',()=>panel('agents')));
+      if(state.workspace){const n=providers[state.workspace];d.append(list('Second opinion','Prepare a file for another workspace',()=>panel('handoff')),list('Saved projects','Restore a workspace',()=>panel('projects')),el('p','Your assistant can work with a selected file, save a draft, adjust volume, or request a view of a window you choose. Sign in to the official client to use these actions.','drawer-note'),list('Open '+n+' desktop assistant','',()=>launch(state.workspace+'-assistant')),list('Open '+n,'Web workspace',()=>launch(state.workspace)))}else d.append(list('Choose an AI workspace','',()=>panel('agents')));
     } else if(name==='voice'){
       d.append(el('p','Speak a short English shortcut after pressing Listen. For free-form conversation, open voice in your AI workspace.','drawer-note'));d.append(button('Listen for a shortcut',listen,'primary'));
       for(const c of ['Open files','Open notes','Open settings','Open browser','Start focus','Stop focus','Show desktop'])d.append(list(c,'',()=>run(c)))
@@ -112,7 +147,7 @@
       body.append(caption('Input and display resolution are supplied by the current monitor or VMware guest.'))}
     if(systemSection==='Accounts'){body.append(el('p','Sign in inside each provider’s own window. Your browser profile is kept on this device.','drawer-note'));workspaceList(body);if(state.workspace){body.append(list('Desktop assistant',providers[state.workspace],()=>launch(state.workspace+'-assistant')));const text={chatgpt:'Library and Projects are available from the ChatGPT sidebar when enabled for your account.',claude:'Manage Skills inside Claude settings when enabled for your account.',gemini:'Canvas and image generation are available from the Gemini prompt controls when enabled for your account.'};body.append(caption(text[state.workspace]))}}
     if(systemSection==='Sound & network'){for(const [id,n] of [['network','Network connections'],['audio','Sound and microphone'],['bluetooth','Bluetooth devices']])body.append(list(n,'',()=>launch(id)));body.append(list('Voice shortcuts','',()=>panel('voice')))}
-    if(systemSection==='System'){body.append(list('System updates','Debian and OS2121 packages',()=>launch('updates')),list('Feedback','Report a problem or suggest an improvement',()=>launch('feedback')),list('Activity','Local history',()=>app('history')),list('Restart','',()=>call('system.power',{action:'restart'})),list('Shut down','',()=>call('system.power',{action:'shutdown'})))}
+    if(systemSection==='System'){body.append(list('System updates','Debian and OS2121 packages',()=>launch('updates')),list('Feedback','Report a problem or suggest an improvement',()=>launch('feedback')),list('Activity','Local history',()=>app('history')),list('Restore desktop layout','Personal appearance and window positions',async()=>{if(await call('layout.reset'))location.reload()}),list('Restart','',()=>call('system.power',{action:'restart'})),list('Shut down','',()=>call('system.power',{action:'shutdown'})))}
   }
   async function refreshWindows(){try{windows=await call('windows.list');if(!Array.isArray(windows))windows=[];chrome()}catch(e){console.warn(e.message)}}
   async function status(){machine=await call('system.status');if(!machine||typeof machine!=='object')machine={};chrome();if(!visible.length)home()}
@@ -126,10 +161,14 @@
   async function listen(){if(busyVoice)return;busyVoice=true;const b=q('#mic');b.setAttribute('aria-pressed','true');b.disabled=true;b.title='Listening…';notify('Listening for a desktop shortcut…');
     try{const r=await call('voice.listen');if(!r?.command){notify('No shortcut recognized.');return}q('#command').value=r.command;await run(r.command);notify(r.command)}
     finally{busyVoice=false;b.disabled=false;b.title='Listen for a desktop shortcut';b.removeAttribute('aria-pressed')}}
-  async function init(){const s=await call('state.get');state=Object.assign({finish:'magnesium',customApps:[],appData:{}},s);applyAppearance();await status();if(state.onboarded && Array.isArray(state.layout)){open=Array.from(new Set(state.layout)).filter(id=>id in local||state.customApps?.some(a=>a.id===id)).slice(0,2);visible=open.slice();active=visible[0]||''}layoutKey=JSON.stringify(visible);paint();refreshWindows();setInterval(()=>{if(!document.hidden)status().catch(()=>{})},12000)}
-  q('#wordmark').onclick=invoke(desktop);q('#hardware').onclick=()=>panel('quick');q('#hub').onclick=()=>popup==='hub'?closePanel():panel('hub');q('#focus').onclick=invoke(()=>focus());q('#agent').onclick=()=>panel('agents');q('#tools').onclick=()=>panel('tools');q('#stack').onclick=invoke(async()=>{await refreshWindows();panel('stack')});q('#mic').onclick=invoke(listen);q('#mic').oncontextmenu=e=>{e.preventDefault();panel('voice')};
+  async function init(){const s=await call('state.get');state=Object.assign({finish:'magnesium',customApps:[],appData:{}},s);applyAppearance();await loadAwareness();await status();if(state.onboarded && Array.isArray(state.layout)){open=Array.from(new Set(state.layout)).filter(id=>id in local||state.customApps?.some(a=>a.id===id)).slice(0,2);visible=open.slice();active=visible[0]||''}layoutKey=JSON.stringify(visible);paint();refreshWindows();setInterval(()=>{if(!document.hidden)status().catch(()=>{})},12000)}
+  q('#wordmark').onclick=invoke(desktop);q('#hardware').onclick=()=>panel('quick');q('#hub').onclick=()=>popup==='hub'?closePanel():panel('hub');q('#focus').onclick=invoke(()=>focus());q('#agent').onclick=()=>panel('agents');q('#tools').onclick=()=>panel('tools');q('#eye').onclick=invoke(toggleAwareness);
+  q('#stack').onclick=invoke(async()=>{if(popup==='stack'&&stackPinned){closePanel();return}await refreshWindows();panel('stack');stackPinned=true});
+  q('#stack').addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!popup)stackHover=setTimeout(()=>{if(!popup)panel('stack')},190)});
+  q('#stack').addEventListener('pointerleave',()=>clearTimeout(stackHover));
+  q('#drawer').addEventListener('pointerleave',e=>{if(popup==='stack'&&!stackPinned&&!e.relatedTarget?.closest?.('#stack'))closePanel()});q('#mic').onclick=invoke(listen);q('#mic').oncontextmenu=e=>{e.preventDefault();panel('voice')};
   q('#commands').onsubmit=invoke(async e=>{const v=q('#command').value;await run(v);q('#command').value=''});q('#commands').addEventListener('submit',e=>e.preventDefault());
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePanel();return}if(e.altKey&&e.key.toLowerCase()==='m'){e.preventDefault();invoke(listen)()}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePanel();return}if(e.code==='Space'&&!e.repeat&&!popup&&!e.target.closest('input,button,textarea,select,[contenteditable]')){e.preventDefault();invoke(listen)();return}if(e.altKey&&e.key.toLowerCase()==='m'){e.preventDefault();invoke(listen)()}});
   document.addEventListener('pointerdown',e=>{if(popup&&!e.target.closest('#drawer,header,footer'))closePanel()});
   tick();setInterval(tick,15000);init().catch(e=>{const n=q('#home');n.replaceChildren(el('h1','Desktop unavailable'),el('p',e.message),button('Retry',()=>location.reload(),'ghost'))})
 })();

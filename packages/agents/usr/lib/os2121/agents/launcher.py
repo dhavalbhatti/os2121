@@ -64,6 +64,10 @@ def isolated(provider, workspace, endpoint=None):
         p=Path('/etc')/name
         if p.exists():
             cmd.extend(['--ro-bind',str(p.resolve()),str(p)])
+    # Each vendor sees the same packaged, read-only instructions at its native
+    # project discovery path. The disposable project never owns their content.
+    filename={'chatgpt':'AGENTS.md','claude':'CLAUDE.md','gemini':'GEMINI.md'}[provider]
+    cmd.extend(['--ro-bind','/usr/share/os2121/agents/OS_CONTEXT.md','/work/'+filename])
     if endpoint:
         cmd.extend(['--ro-bind',str(endpoint),'/run/os2121/desktop'])
     # Workspace-local MCP configuration for the official Antigravity client.
@@ -131,7 +135,8 @@ def install_client(provider,box):
 def cli_argv(provider):
     executable=vendor_executable(provider)
     if provider=='chatgpt':
-        return [executable,'--sandbox','read-only','-c','mcp_servers.magnesium.command="/usr/lib/os2121/agents/mcp"']
+        return [executable,'--sandbox','read-only','-c','mcp_servers.magnesium.command="/usr/lib/os2121/agents/mcp"',
+                '-c','mcp_servers.magnesium.tool_timeout_sec=240']
     if provider=='claude':
         return [executable,'--tools','','--strict-mcp-config','--mcp-config',str(LIB/'mcp-config.json')]
     return [executable]
@@ -229,6 +234,17 @@ def handle(provider,request):
             return {'ok':False,'message':'Sign-in window was declined.'}
         browser(provider,args['url'],False)
         return {'ok':True,'message':'Opened the provider sign-in window.'}
+    if op=='share_window_context':
+        mode=args.get('mode','details')
+        if set(args)-{'mode'} or mode not in ('details','screenshot'):
+            raise ValueError('Choose window details or a screenshot.')
+        # The host helper owns selection, capture and final confirmation. The
+        # isolated provider receives only its approved result and no X display.
+        result=subprocess.run(['/usr/bin/python3','-I',str(LIB/'window-share.py'),provider,mode],
+                              stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=210,check=False)
+        if result.returncode or len(result.stdout)>2*1024*1024:
+            return {'ok':False,'message':'Window sharing could not complete on this desktop.'}
+        return json.loads(result.stdout)
     if op=='share_selected_text' and not args:
         return share_selected_text(label)
     if op=='save_draft':
@@ -271,16 +287,9 @@ def service(provider,endpoint,box):
 
 def terminal(provider):
     label=PROVIDERS[provider][0]
-    print(f'{label} · official client\nChoose your personal account or subscription when prompted. Usage is governed by your plan.\nDesktop actions: share a selected text file, save a Markdown draft to Generated, or set volume. Each action asks for your approval.\n')
+    print(f'{label} · official client\nChoose your personal account or subscription when prompted. Usage is governed by your plan.\nDesktop actions: share a chosen window or text file, save a Markdown draft to Generated, or set volume. Each action asks for your approval.\n')
     with tempfile.TemporaryDirectory(prefix='os2121-client-') as tmp:
         workspace=Path(tmp)/'work';workspace.mkdir()
-        guidance = ("This is a private OS2121 agent workspace. To create a Markdown file visible in "
-                    "the user's Files → Generated, call the magnesium MCP save_draft tool with a title "
-                    "and text. For a user-selected CSV or text file, call share_selected_text. To change "
-                    "the user's output volume call set_volume. The desktop "
-                    "allows the user to review actions. Describe results accurately after the tool replies.\n")
-        instruction={'chatgpt':'AGENTS.md','claude':'CLAUDE.md','gemini':'GEMINI.md'}[provider]
-        (workspace/instruction).write_text(guidance,encoding='utf-8')
         box=isolated(provider,workspace)
         # Fail closed if the platform disallows namespaces. Never start the agent
         # directly outside this environment as a fallback.

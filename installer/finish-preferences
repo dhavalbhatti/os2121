@@ -1,0 +1,33 @@
+#!/bin/sh
+# Called by Debian Installer's late_command after native packages and local
+# user exist. Source values are private files in the memory-backed installer.
+set -eu
+umask 077
+state=/run/os2121
+mkdir -p /target/etc/NetworkManager/conf.d
+config=/target/etc/NetworkManager/conf.d/90-os2121-installer-network.conf
+if [ ! -e "$config" ]; then
+    printf '%s\n' '[ifupdown]' 'managed=true' > "$config"
+    chmod 0644 "$config"
+fi
+[ -f "$state/accepted" ] || exit 0
+user=$(cat "$state/username")
+scale=$(cat "$state/scale")
+finish=$(cat "$state/finish")
+# runuser sets HOME from the installed account. Widgets later see these
+# settings immediately, and the database is always created as that user.
+in-target /usr/sbin/runuser -u "$user" -- /usr/bin/python3 -I -B -c '
+import os, pwd, sys
+account = pwd.getpwuid(os.getuid())
+if not os.getuid() or account.pw_name != sys.argv[1]:
+    raise SystemExit("Unable to initialize the selected desktop account")
+os.environ["HOME"] = account.pw_dir
+os.environ["XDG_DATA_HOME"] = os.path.join(account.pw_dir, ".local", "share")
+sys.path.insert(0, "/usr/lib/os2121")
+from common import database, set_setting
+with database() as db:
+    set_setting(db, "scale", sys.argv[2])
+    set_setting(db, "finish", sys.argv[3])
+' "$user" "$scale" "$finish"
+# Late-stage cleanup of handoff files; no password is ever copied to the guest.
+rm -rf "$state/answers"

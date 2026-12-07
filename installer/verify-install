@@ -1,0 +1,10 @@
+#!/bin/sh
+# Debian's generic finish hook logs late-command errors and normally continues.
+# Keep the target mounted and return to its menu for recovery if ours failed.
+[ -f /run/os2121/install-ok ] && exit 0
+if [ -d /run/os2121 ]; then
+    printf 'error\tThe desktop installation did not finish. Open the installer console to retry.\n' > /run/os2121/install-failed
+    mv /run/os2121/install-failed /run/os2121/status
+fi
+logger -t os2121 'Target installation incomplete. Return to Finish installation after resolving the error.'
+exit 10

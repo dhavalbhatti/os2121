@@ -1,11 +1,12 @@
 """X11 virtual-mode tracking, shell zoom and toolkit text DPI."""
+import json
 import os
 import re
 import signal
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from common import RUNTIME, database, output, check
+from common import RUNTIME, FINISHES, database, output, check
 
 OPENBOX = Path('/usr/share/os2121/platform/openbox.xml')
 VM = None
@@ -73,7 +74,14 @@ def configure(scale=None, refresh=True):
     changed=not config.exists() or config.read_text()!=ob
     if changed: atomic(config,ob)
     xs=RUNTIME/'xsettings.conf'
-    xdata=f'Xft/DPI {dpi*1024}\nXft/Antialias 1\nXft/Hinting 1\nXft/HintStyle "hintslight"\nGtk/FontName "Sans 10"\nNet/ThemeName "Adwaita-dark"\n'
+    con=database()
+    try:
+        row=con.execute("SELECT value FROM settings WHERE key='finish'").fetchone()
+        finish=json.loads(row[0]) if row else 'magnesium'
+    finally:
+        con.close()
+    if finish not in FINISHES: finish='magnesium'
+    xdata=f'Xft/DPI {dpi*1024}\nXft/Antialias 1\nXft/Hinting 1\nXft/HintStyle "hintslight"\nGtk/FontName "Sans 10"\nNet/ThemeName "Magnesium-{finish}"\n'
     dpi_changed=not xs.exists() or xs.read_text()!=xdata
     if dpi_changed: atomic(xs,xdata)
     if refresh and changed: output(['openbox','--reconfigure'])

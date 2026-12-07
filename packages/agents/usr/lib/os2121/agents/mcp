@@ -8,6 +8,9 @@ def schema(properties):
     return {"type":"object","properties":properties,"required":list(properties),"additionalProperties":False}
 
 TOOLS = [
+    {"name":"share_window_context",
+     "description":"Ask the user for a one-time share of one application window. The user chooses a window and reviews its title and app or a still JPEG before sending it. The desktop awareness switch must be on.",
+     "inputSchema":{"type":"object","properties":{"mode":{"type":"string","enum":["details","screenshot"],"default":"details"}},"additionalProperties":False}},
     {"name":"share_selected_text","description":"Ask the user to choose a local CSV, text or Markdown file and review its contents for sharing with this agent.","inputSchema":schema({})},
     {"name":"save_draft","description":"Ask the user to save a new Markdown draft in Files → Generated. The user reviews the exact text before saving. Existing files are never replaced.","inputSchema":schema({"title":{"type":"string","minLength":1,"maxLength":96},"text":{"type":"string","minLength":1,"maxLength":32000}})},
     {"name":"set_volume","description":"Ask the user to set the output volume on the Magnesium desktop to a percentage.","inputSchema":schema({"percent":{"type":"integer","minimum":0,"maximum":100}})},
@@ -18,27 +21,33 @@ def dispatch(method, params):
         supported = ('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
         requested = params.get('protocolVersion')
         return {'protocolVersion': requested if requested in supported else supported[0],
-                'capabilities': {'tools': {}}, 'serverInfo': {'name':'OS2121 Magnesium','version':'0.1.0'}}
+                'capabilities': {'tools': {}}, 'serverInfo': {'name':'OS2121 Magnesium','version':'0.1.0-2'}}
     if method == 'ping':
         return {}
     if method == 'tools/list':
         return {'tools': TOOLS}
     if method == 'tools/call':
         key = params.get('name')
-        if key not in ('set_volume', 'save_draft','share_selected_text'):
+        if key not in ('set_volume', 'save_draft','share_selected_text','share_window_context'):
             raise ValueError('Unknown tool')
         payload = {'op':key,'arguments':params.get('arguments',{})}
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-                s.settimeout(180)
+                s.settimeout(240)
                 s.connect('/run/os2121/desktop')
                 f = s.makefile('rwb')
                 f.write((json.dumps(payload,ensure_ascii=False)+'\n').encode())
                 f.flush()
-                reply = json.loads(f.readline(256*1024))
+                line = f.readline(2*1024*1024)
+                if not line.endswith(b'\n'):
+                    raise ValueError('Incomplete desktop reply')
+                reply = json.loads(line)
         except (OSError, ValueError):
             reply = {'ok':False,'message':'The desktop is unavailable or the approval timed out.'}
-        return {'content':[{'type':'text','text':reply['message']}], 'isError': not reply['ok']}
+        content = [{'type':'text','text':reply['message']}]
+        if key == 'share_window_context' and reply['ok'] and 'jpeg' in reply:
+            content.append({'type':'image','mimeType':'image/jpeg','data':reply['jpeg']})
+        return {'content':content, 'isError': not reply['ok']}
     raise LookupError('Unknown method')
 
 def main():

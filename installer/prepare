@@ -1,0 +1,247 @@
+#!/bin/sh
+# Backend for the Magnesium framebuffer installer. Run in Debian Installer only.
+set -eu
+umask 077
+state=/run/os2121
+answers=$state/answers
+mkdir -p "$state"
+chmod 0700 "$state"
+fail() {
+    echo "$1" > "$state/error"
+    echo "$1" >&2
+    exit 1
+}
+
+disk_name() {
+    case "$1" in /dev/*) name=${1#/dev/} ;; *) return 1 ;; esac
+    # Restrict the automated path to whole block devices. Exclude optical media,
+    # RAID, LVM, loop partitions, removable USB boot media, and eMMC boot areas.
+    printf '%s\n' "$name" | grep -Eq '^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$' || return 1
+    [ -b "$1" ] && [ -d "/sys/block/$name" ] && [ ! -f "/sys/block/$name/partition" ] || return 1
+    [ "$(cat "/sys/block/$name/ro")" = 0 ] && [ "$(cat "/sys/block/$name/removable")" = 0 ] || return 1
+    printf '%s\n' "$name"
+}
+
+disk_candidate() {
+    local name path i dev kind
+    name=$(disk_name "$1") || return 1
+    path=/sys/block/$name
+    for i in "$path" "$path"/*; do
+        [ "$i" = "$path" ] || [ -f "$i/partition" ] || continue
+        dev=$(cat "$i/dev") || return 1
+        if awk -v d="$dev" '$3==d {found=1} END{exit !found}' /proc/self/mountinfo; then return 1; fi
+        if awk -v d="/dev/${i##*/}" '$1==d {found=1} END{exit !found}' /proc/swaps; then return 1; fi
+        for h in "$i"/holders/*; do [ ! -e "$h" ] || return 1; done
+        kind=$(blkid -o value -s TYPE "/dev/${i##*/}" 2>/dev/null || :)
+        case "$kind" in LVM2_member|linux_raid_member|*_raid_member|zfs_member|bcache|ceph_bluestore) return 1;; esac
+    done
+    [ "$(cat "$path/size")" -gt 0 ]
+}
+
+fingerprint() {
+    local name path
+    name=$(disk_name "$1") || return 1
+    path=/sys/block/$name
+    {
+        printf '%s\n' "$1"
+        readlink -f "$path"
+        for attr in dev size diskseq device/wwid device/serial device/model; do
+            if [ -r "$path/$attr" ]; then cat "$path/$attr"; fi
+        done
+    } | sha256sum | cut -d' ' -f1
+}
+
+disks() {
+    local dev name sectors capacity model stamp eligible tmp
+    # Netboot kernels discover virtual disks as their storage modules load.
+    for mod in virtio_pci virtio_blk virtio_scsi sd_mod nvme vmw_pvscsi ahci; do modprobe "$mod" 2>/dev/null || :; done
+    udevadm settle --timeout=6 2>/dev/null || :
+    tmp=$(mktemp -d "$state/disks.XXXXXX")
+    : > "$tmp/list"; : > "$tmp/ids"
+    eligible=$(/usr/bin/list-devices disk 2>/dev/null || :)
+    for dev in $eligible; do
+        disk_candidate "$dev" || continue
+        name=${dev#/dev/}
+        sectors=$(cat "/sys/block/$name/size") || continue
+        capacity=$(awk -v s="$sectors" 'BEGIN{printf "%.1f GiB",s/2097152}')
+        model=$(cat "/sys/block/$name/device/model" 2>/dev/null | tr -cd '[:alnum:] ._:+/-' | sed 's/^ *//;s/ *$//' || :)
+        [ -n "$model" ] || model="Storage device"
+        stamp=$(fingerprint "$dev") || continue
+        printf '%s\t%s\t%s\n' "$dev" "$capacity" "$model" >> "$tmp/list"
+        printf '%s\t%s\n' "$dev" "$stamp" >> "$tmp/ids"
+    done
+    mv "$tmp/ids" "$state/disk-ids"
+    mv "$tmp/list" "$state/disks"
+    rmdir "$tmp"
+    # Empty list is valid. The UI offers rescan or the standard installer.
+}
+
+field() {
+    local f
+    f=$answers/$1
+    [ -f "$f" ] && [ ! -L "$f" ] || return 1
+    [ "$(wc -c < "$f")" -le 1024 ] || return 1
+    # Permit one optional trailing newline from the graphical frontend.
+    awk 'NR>1 {exit 1} END {if(NR!=1)exit 1}' "$f" || return 1
+    if LC_ALL=C grep -q '[[:cntrl:]]' "$f"; then return 1; fi
+    cat "$f"
+}
+
+remembered_disk() {
+    [ -f "$state/disk-ids" ] || return 1
+    awk -F '\t' -v d="$1" '$1==d {print $2;exit}' "$state/disk-ids"
+}
+
+guard() {
+    # The upstream preseed helper logs errors and returns control to partman.
+    # Park on identity mismatch; returning an error alone would be insufficient.
+    local dev expected actual
+    dev=$(cat "$state/selected-disk" 2>/dev/null || :)
+    expected=$(cat "$state/selected-id" 2>/dev/null || :)
+    actual=$(fingerprint "$dev" 2>/dev/null || :)
+    if [ -f "$state/accepted" ] && [ -n "$expected" ] && [ "$expected" = "$actual" ] && disk_candidate "$dev"; then return 0; fi
+    echo "The confirmed target disk changed or became busy. Restart setup and reselect it. Partitioning has stopped." > "$state/error"
+    : > "$state/partition-blocked"
+    printf 'error\t%s\n' "$(cat "$state/error")" > "$state/status.new"
+    mv "$state/status.new" "$state/status"
+    logger -t os2121 "$(cat "$state/error")"
+    if [ -c /dev/tty1 ]; then cat "$state/error" > /dev/tty1 || :; fi
+    while :; do sleep 60; done
+}
+
+credential() {
+    # d-i's general-purpose preseed loader logs each input line. Submit the hash
+    # directly to the cdebconf password template using the private protocol.
+    export DEBIAN_FRONTEND=noninteractive
+    . /usr/share/debconf/confmodule
+    db_x_loadtemplatefile /os2121/password.template os2121
+    db_register os2121/credential passwd/user-password-crypted
+    local hash
+    IFS= read -r hash < "$state/.credential"
+    db_set passwd/user-password-crypted "$hash"
+    db_fset passwd/user-password-crypted seen true
+    unset hash
+}
+
+disarm() {
+    export DEBIAN_FRONTEND=noninteractive
+    . /usr/share/debconf/confmodule
+    local key
+    for key in partman/early_command partman-auto/disk partman-auto/method partman-auto/choose_recipe partman/choose_partition grub-installer/bootdev; do
+        db_reset "$key" || :
+        db_fset "$key" seen false || :
+    done
+    for key in partman/confirm partman/confirm_nooverwrite partman-partitioning/confirm_write_new_label; do
+        db_set "$key" false || :
+        db_fset "$key" seen false || :
+    done
+}
+
+seed() {
+    local locale keyboard variant zone network iface username fullname scale finish disk approved expected actual size hashed
+    # The initrd is memory-backed. Never place the passphrase in argv, the
+    # environment, logs, preseed data, shell history, or the target system.
+    rm -f "$state/accepted" "$state/error"
+    trap 'rm -f "$answers/password" "$state/.credential" "$state/.selections"' EXIT
+    [ -d "$answers" ] && [ ! -L "$answers" ] || fail 'Setup answers are unavailable.'
+    chmod 0700 "$answers"
+    [ -f "$answers/password" ] && [ ! -L "$answers/password" ] || fail 'Re-enter the local account password.'
+    chmod 0600 "$answers/password"
+    size=$(awk 'NR==1 {print length($0)}' "$answers/password")
+    [ -n "$size" ] && [ "$size" -ge 8 ] && [ "$size" -le 512 ] && field password >/dev/null || fail 'Use a local password of 8 to 512 characters without line breaks.'
+    /os2121/mkpasswd --stdin --method=sha-512 < "$answers/password" > "$state/.credential" || fail 'The installer could not protect the account password.'
+    rm -f "$answers/password"
+    grep -Eq '^\$6\$[^:[:space:]]+\$[./A-Za-z0-9]{86}$' "$state/.credential" || fail 'The account password could not be prepared.'
+    locale=$(field locale) || fail 'Select a regional format.'
+    case "$locale" in en_US.UTF-8|en_GB.UTF-8|en_IN.UTF-8|en_AU.UTF-8) ;; *) fail 'Select a supported regional format.';; esac
+    country=${locale#*_}; country=${country%%.*}
+    keyboard=$(field keyboard) || fail 'Select a keyboard layout.'
+    variant=
+    case "$keyboard" in us|gb|in) ;; us-intl) keyboard=us; variant=intl;; *) fail 'Select a supported keyboard layout.';; esac
+    zone=$(field zone) || fail 'Select a time zone.'
+    case "$zone" in UTC|Asia/Kolkata|Europe/London|America/New_York|America/Los_Angeles|Australia/Sydney) ;; *) fail 'Select a supported time zone.';; esac
+    network=$(field network) || fail 'Choose the network connection.'
+    [ "$network" = dhcp ] || fail 'This internet installer needs an automatic wired connection.'
+    iface=$(field interface 2>/dev/null || echo auto)
+    if [ "$iface" != auto ]; then
+        printf '%s\n' "$iface" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,14}$' && [ "$iface" != lo ] && [ -d "/sys/class/net/$iface" ] || fail 'Rescan and choose an available network adapter.'
+        # A down interface often reports EINVAL for carrier until netcfg raises it.
+        if [ "$(cat "/sys/class/net/$iface/operstate" 2>/dev/null || :)" = up ] && [ "$(cat "/sys/class/net/$iface/carrier" 2>/dev/null || echo 1)" = 0 ]; then fail 'Connect the virtual network adapter and retry.'; fi
+    fi
+    username=$(field username) || fail 'Enter a local account name.'
+    printf '%s\n' "$username" | grep -Eq '^[a-z][a-z0-9-]{0,31}$' || fail 'Use a lowercase account name starting with a letter (up to 32 characters).'
+    case "$username" in root|admin|administrator|daemon|bin|sys|sync|games|man|lp|mail|news|uucp|proxy|www-data|backup|list|irc|nobody|_apt|messagebus|lightdm|gnome-keyring|systemd-*|apt|sshd|pollinate|polkitd|chrony|avahi|pulse|rtkit|nm-openvpn|gdm|postgres|audio|video|sudo|users|staff|plugdev|dialout|netdev|operator) fail 'Choose a personal account name; that system name is reserved.';; esac
+    fullname=$(field fullname) || fail 'Enter the local display name.'
+    [ -n "$fullname" ] && [ "${#fullname}" -le 96 ] || fail 'Enter a display name of up to 96 characters.'
+    case "$fullname" in *:*|*\\*) fail 'The display name cannot contain a colon or a backslash.';; esac
+    scale=$(field scale) || fail 'Choose a display scale.'
+    case "$scale" in auto|1|1.25|1.5|1.75|2) ;; *) fail 'Choose one of the shown display scales.';; esac
+    finish=$(field finish 2>/dev/null || echo magnesium)
+    case "$finish" in magnesium|magnesium-matte|storm-matte|snow|space|storm) ;; *) fail 'Choose a listed Magnesium finish.';; esac
+    disk=$(field disk) || fail 'Select the target disk.'
+    approved=$(field confirmDisk) || fail 'Review the exact disk and confirm erasing it.'
+    [ "$disk" = "$approved" ] && disk_candidate "$disk" || fail 'Disk confirmation expired or the disk is in use. Rescan storage.'
+    expected=$(remembered_disk "$disk")
+    actual=$(fingerprint "$disk")
+    [ -n "$expected" ] && [ "$actual" = "$expected" ] || fail 'The destination disk changed. Rescan storage and review the destination again.'
+    {
+        printf 'd-i debian-installer/locale string %s\n' "$locale"
+        printf 'd-i debian-installer/country string %s\n' "$country"
+        printf 'd-i localechooser/supported-locales multiselect %s\n' "$locale"
+        printf 'd-i keyboard-configuration/xkb-keymap select %s\n' "$keyboard"
+        printf 'd-i keyboard-configuration/layoutcode string %s\n' "$keyboard"
+        printf 'd-i keyboard-configuration/variantcode string %s\n' "$variant"
+        printf 'd-i time/zone string %s\n' "$zone"
+        printf 'd-i netcfg/choose_interface select %s\n' "$iface"
+        printf 'd-i passwd/user-fullname string %s\n' "$fullname"
+        printf 'd-i passwd/username string %s\n' "$username"
+        printf 'd-i partman-auto/disk string %s\n' "$disk"
+        printf 'd-i grub-installer/bootdev string %s\n' "$disk"
+        cat <<'EOF'
+d-i debian-installer/language string en
+d-i debconf/priority string critical
+d-i keyboard-configuration/modelcode string pc105
+d-i passwd/root-login boolean false
+d-i passwd/make-user boolean true
+d-i netcfg/disable_autoconfig boolean false
+d-i netcfg/get_hostname string os2121
+d-i netcfg/hostname string os2121
+d-i netcfg/get_domain string
+d-i clock-setup/utc boolean true
+d-i clock-setup/ntp boolean true
+d-i partman/early_command string /os2121/prepare guard
+d-i partman-auto/method string regular
+d-i partman-partitioning/default_label string gpt
+d-i partman-auto/choose_recipe select atomic
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true
+d-i partman/mount_style select uuid
+d-i grub-installer/only_debian boolean true
+d-i grub-installer/force-efi-extra-removable boolean true
+d-i finish-install/reboot_in_progress note
+EOF
+    } > "$state/.selections"
+    # Hash the input first, validate all answers, then apply the accepted choices.
+    /os2121/prepare credential || fail 'Unable to set up the target account.'
+    if ! /usr/bin/debconf-set-selections "$state/.selections"; then
+        /os2121/prepare disarm || :
+        fail 'Unable to configure the Debian installer. Select storage again in standard setup.'
+    fi
+    printf '%s\n' "$disk" > "$state/selected-disk"
+    printf '%s\n' "$expected" > "$state/selected-id"
+    printf '%s\n' "$username" > "$state/username"
+    printf '%s\n' "$scale" > "$state/scale"
+    printf '%s\n' "$finish" > "$state/finish"
+    : > "$state/accepted"
+}
+
+case "${1:-}" in
+    disks) disks ;;
+    preseed) seed ;;
+    guard) guard ;;
+    credential) credential "$@" ;;
+    disarm) disarm "$@" ;;
+    *) fail 'Unknown installation operation.' ;;
+esac

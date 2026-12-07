@@ -2,10 +2,34 @@
 """Build root-owned Debian packages without incorporating runtime cache files."""
 import argparse
 import hashlib
+import re
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+
+def install_gtk_finishes(staged, stylesheet):
+    # Use Magnesium's desktop tokens for native GTK windows and the greeter.
+    for name, body in re.findall(r':root\[data-finish="([a-z-]+)"\]\s*\{([^}]+)\}', stylesheet.read_text()):
+        tokens=dict(re.findall(r'--([a-z0-9-]+):\s*([^;]+);', body))
+        if 'surface' not in tokens:
+            continue
+        directory=staged / 'usr/share/themes' / ('Magnesium-'+name) / 'gtk-3.0'
+        directory.mkdir(parents=True,exist_ok=True)
+        colors={'theme_bg_color':'surface','theme_fg_color':'text','theme_base_color':'field',
+                'theme_text_color':'text','theme_selected_bg_color':'accent','theme_selected_fg_color':'on-accent',
+                'borders':'line'}
+        base='gtk-contained.css' if name=='snow' else 'gtk-contained-dark.css'
+        css=[f'@import url("resource:///org/gtk/libgtk/theme/Adwaita/{base}");']
+        css.extend(f'@define-color {key} {tokens[token]};' for key,token in colors.items())
+        css += ['window.background, dialog.background, box.background, headerbar, toolbar {background-image:none;background-color:@theme_bg_color;color:@theme_fg_color;}',
+                'entry, textview text, treeview.view, list, .view {background-color:@theme_base_color;color:@theme_text_color;}',
+                'button {border-radius:2px;background-image:none;background-color:@theme_bg_color;color:@theme_fg_color;border-color:@borders;}',
+                'button:hover {background-color:shade(@theme_bg_color,1.15);}',
+                'button.suggested-action, selection, row:selected {background-image:none;background-color:@theme_selected_bg_color;color:@theme_selected_fg_color;}']
+        (directory/'gtk.css').write_text('\n'.join(css)+'\n')
+        (directory/'gtk-dark.css').symlink_to('gtk.css')
+
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
@@ -19,6 +43,8 @@ with tempfile.TemporaryDirectory(prefix="os2121-packages-") as work:
         staged = Path(work) / package.name
         shutil.copytree(package, staged, symlinks=True,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "*~"))
+        if package.name == "platform":
+            install_gtk_finishes(staged,packages / "shell/usr/share/os2121/shell/materials.css")
         if package.name == "updates":
             public_key = packages.parent / "release/archive-verification-public.asc"
             target = staged / "usr/share/keyrings/os2121-archive-keyring.gpg"

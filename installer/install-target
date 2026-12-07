@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs in Debian Installer, after the chosen disk and user account have been configured.
 set -eu
+mkdir -p /run/os2121
 stage=/target/var/tmp/os2121-install
 mkdir -p "$stage" /target/var/log/installer
 for name in desktop shell platform agents updates feedback; do
@@ -28,6 +29,8 @@ in-target /bin/sh -ec '
     logger -t os2121 "Magnesium installation failed; see /target/var/log/installer/os2121-install.log."
     exit 1
 }
+/os2121/finish-preferences
+: > /run/os2121/install-ok
 rm -f "$stage"/os2121-*.deb
 rmdir "$stage"
 logger -t os2121 "Magnesium packages installed successfully."

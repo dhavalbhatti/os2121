@@ -1,8 +1,12 @@
-# Sourced by the Debian Installer before starting cdebconf's interactive frontend.
-# Use its supported high-contrast neutral palette without changing pending desktop tasks.
+# Sourced before cdebconf opens its first dialog.
 if [ "${DEBIAN_FRONTEND:-}" = newt ]; then
     export FRONTEND_BACKGROUND=dark
 fi
 if [ "${MENU:-}" = /usr/bin/main-menu ]; then
     export MENU=/os2121/menu
+fi
+if grep -qw 'os2121.setup=magnesium' /proc/cmdline; then
+    # The graphical installer owns this VT through reboot on the successful
+    # path. Its explicit decline/error return resumes the normal d-i setup.
+    /os2121/guided || true
 fi

@@ -14,6 +14,9 @@ from gi.repository import Gdk, GLib, Gtk, WebKit2
 from common import database
 from display import configure
 from native import dispatch
+from awareness import preference
+from projects import project_action
+from recovery import reset_layout
 
 ENTRY=Path('/usr/share/os2121/shell/index.html')
 BRIDGE="""(() => {
@@ -125,7 +128,17 @@ class Host:
     def work(self,action,params):
         con=database()
         try:
-            with con: return dispatch(con,action,params,self.ask)
+            with con:
+                if action == 'layout.reset':
+                    if self.ask('confirm','Restore the Magnesium layout?', 'Your documents, accounts, notes and saved apps stay on this device.'):
+                        reset_layout(con)
+                        return True
+                    return False
+                if action == 'settings.awareness':
+                    return preference(params)
+                if action.startswith('projects.'):
+                    return project_action(con, action.split('.', 1)[1], params)
+                return dispatch(con,action,params,self.ask)
         finally: con.close()
 
     def on_message(self,manager,message):
@@ -142,7 +155,8 @@ class Host:
                 except Exception as e:reply=dict(ok=False,message=str(e)[:500])
                 def respond():
                     if self.uri_guard(self.web):
-                        if action=='settings.set' and req.get('params',{}).get('key')=='scale' and reply['ok']: self.geometry()
+                        if reply['ok'] and (action=='layout.reset' or (action=='settings.set' and req.get('params',{}).get('key') in ('scale','finish'))):
+                            self.geometry()
                         script='window.__mgReply?.('+str(ident)+','+json.dumps(reply,ensure_ascii=True,allow_nan=False)+');'
                         self.web.run_javascript(script,None,None,None)
                     return False

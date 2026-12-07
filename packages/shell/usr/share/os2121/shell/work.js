@@ -2,6 +2,8 @@
 window.MagWork = (() => {
   const folders=['Projects','Downloads','Shared','Generated','Chats'];
   let folder='Projects',fileName='',fileText=null,fileType='',lastCsv=null,selected=new Set(),selectionInit=false;
+  let documentPreview=null,editingFile=false,draftWrite=Promise.resolve();
+  const liveDrafts=new Map();
   let notebook=null,noteRevision=0,savedRevision=0,noteTimer,noteWrite=Promise.resolve(),noteError='',selectedNote=null;
   const supportedKinds={checklist:'Checklist',counter:'Counter',timer:'Countdown'};
   let builderTab='Create';
@@ -15,7 +17,7 @@ window.MagWork = (() => {
   function unit(root,c,ttl,kicker){root.replaceChildren();const b=c.el('div',null,'single');root.append(b);c.title(b,ttl,kicker);return b}
   const fmt=v=>Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
   const fileSize=v=>Number(v)>=1048576?(Number(v)/1048576).toFixed(1)+' MB':Number(v)>=1024?Math.round(Number(v)/1024)+' KB':Number(v)+' B';
-  function clearFile(){fileName='';fileText=null;fileType='';lastCsv=null;selectionInit=false;selected.clear()}
+  function clearFile(){fileName='';fileText=null;fileType='';documentPreview=null;editingFile=false;lastCsv=null;selectionInit=false;selected.clear()}
   function parseCsv(text){
     const out=[];let row=[],value='',quoted=false;
     for(let i=0;i<text.length;i++){const ch=text[i];
@@ -29,14 +31,25 @@ window.MagWork = (() => {
   function dateTime(v){if(!v)return '';const parsed=new Date(typeof v==='number'&&v<1e12?v*1000:v);return Number.isNaN(+parsed)?String(v):parsed.toLocaleString()}
   async function files(root,c){
     const copyFolder=folder;const body=layout(root,c,'Files',folders,folder,id=>{folder=id;clearFile();c.refresh()});
-    if(fileName){await fileView(body,c);return}
+    if(fileName){
+      const name=fileName,location=folder;
+      if(!documentPreview){
+        try {const result=await c.call('files.preview',{location,name});
+          if(!body.isConnected||fileName!==name||folder!==location)return;
+          documentPreview=result;fileType=result.kind;fileText=result.text??null;editingFile=Boolean(result.draft);
+        } catch(e){
+          if(!body.isConnected||fileName!==name||folder!==location)return;
+          c.title(body,name,location);body.append(c.el('p',e.message),c.group(c.button('Back to folder',()=>{clearFile();c.refresh()}),c.button('Open original',()=>c.call('files.open',{location,name}))));return
+        }
+      }
+      await fileView(body,c);return
+    }
     c.title(body,folder,'Files');body.append(c.group(c.button('Import file',async()=>{await c.call('files.import',{location:folder});c.refresh()}),c.button('File manager',()=>c.launch('files'))));
     const entries=await c.call('files.list',{location:folder});if(!body.isConnected||copyFolder!==folder)return;
     if(!entries.length){body.append(c.el('p',folder==='Chats'?'Saved conversations and exports placed here are available offline.':'This folder is empty.','empty'));return}
-    for(const item of entries){const action=async()=>{if(item.isDir||!(/\.(csv|txt|md|json|log)$/i.test(item.name))||item.size>1048576){await c.call('files.open',{location:folder,name:item.name});return}
-        const result=await c.call('files.read',{location:folder,name:item.name});if(copyFolder!==folder||!body.isConnected)return;
-        if(typeof result?.text!=='string')throw new Error('The file could not be read as text.');
-        clearFile();fileName=item.name;fileText=result.text;fileType=item.name.toLowerCase().endsWith('.csv')?'csv':'text';c.refresh()};
+    for(const item of entries){const action=async()=>{
+        if(item.isDir){await c.call('files.open',{location:folder,name:item.name});return}
+        clearFile();fileName=item.name;c.refresh()};
       body.append(c.list(item.name,item.isDir?'Folder':fileSize(item.size),action))}
   }
   function clipboard(text){
@@ -44,9 +57,88 @@ window.MagWork = (() => {
   }
   function csvValue(cell){const v=String(cell);return /[,"\r\n]/.test(v)?'"'+v.replaceAll('"','""')+'"':v}
   function selectedText(){return lastCsv?[lastCsv[0]||[],...Array.from(selected).sort((a,b)=>a-b).map(i=>lastCsv[i])].map(r=>r.map(csvValue).join(',')).join('\n'):fileText}
+  function writeDraft(c,entry){
+    clearTimeout(entry.timer);
+    if(!entry.dirty)return draftWrite;
+    const {location,name,revision,text}=entry;
+    draftWrite=draftWrite.catch(()=>{}).then(()=>c.call('files.draft',{location,name,revision,text})).then(()=>{
+      if(entry.text===text){entry.dirty=false;if(entry.label?.isConnected)entry.label.textContent='Draft saved locally'}
+    });
+    return draftWrite;
+  }
+  function fileEditor(b,c,doc,location,name){
+    const key=location+'\u0000'+name;
+    let entry=liveDrafts.get(key);
+    if(!entry){
+      entry={location,name,revision:doc.draft?.revision||doc.revision,text:doc.draft?.text??doc.text,dirty:false};
+      liveDrafts.set(key,entry);
+    }
+    const area=c.el('textarea',null,'editor');area.setAttribute('aria-label','File contents');area.value=entry.text;
+    const status=c.el('span',entry.revision!==doc.revision?'Original changed on disk':doc.draft?'Recovered draft':'Editing','muted');
+    status.setAttribute('aria-live','polite');entry.label=status;
+    function edited(){
+      entry.text=area.value;
+      if(doc.text.includes('\r\n')&&!doc.text.replaceAll('\r\n','').includes('\n'))entry.text=entry.text.replace(/\r?\n/g,'\r\n');
+      entry.dirty=true;status.textContent='Saving draft…';clearTimeout(entry.timer);
+      entry.timer=setTimeout(()=>writeDraft(c,entry).catch(e=>{status.textContent='Draft could not be saved';c.notify(e.message)}),300)
+    }
+    area.oninput=edited;area.onblur=()=>{if(entry.dirty)writeDraft(c,entry).catch(e=>c.notify(e.message))};
+    async function save(){
+      await writeDraft(c,entry);const text=entry.text;
+      const out=await c.call('files.save',{location,name,revision:entry.revision,text});
+      if(entry.text!==text){entry.revision=out.revision;entry.dirty=true;await writeDraft(c,entry);return}
+      liveDrafts.delete(key);
+      if(folder===location&&fileName===name){documentPreview=null;editingFile=false;lastCsv=null;selected.clear();selectionInit=false;c.refresh()}
+      c.notify('File saved.')
+    }
+    async function discard(){
+      await writeDraft(c,entry);
+      await c.call('files.discard',{location,name});liveDrafts.delete(key);
+      if(folder===location&&fileName===name){documentPreview=null;editingFile=false;c.refresh()}
+    }
+    b.append(c.group(c.button('Save file',save,'primary'),c.button('Save draft to Notes',async()=>{
+      await c.call('notes.save',{title:name+' · draft',text:entry.text});c.notify('Draft saved to Notes.')
+    }),c.button('Discard edits',discard),status),area);
+  }
+  function previewImage(c,b,url,label){
+    const img=c.el('img');img.src=url;img.alt=label;
+    Object.assign(img.style,{maxWidth:'100%',height:'auto',objectFit:'contain',display:'block',margin:'12px auto'});
+    b.append(img)
+  }
   async function fileView(b,c){
-    c.title(b,fileName,folder);const actions=c.group(c.button('Back to folder',()=>{clearFile();c.refresh()}),c.button('Open original',()=>c.call('files.open',{location:folder,name:fileName})),c.button('Export copy',()=>c.call('files.export',{location:folder,name:fileName})));
-    b.append(actions);if(fileType!=='csv'){b.append(c.el('pre',fileText,'textpreview'));return}
+    const doc=documentPreview,location=folder,name=fileName;
+    c.title(b,name,location);const actions=c.group(c.button('Back to folder',()=>{clearFile();c.refresh()}),c.button('Open original',()=>c.call('files.open',{location,name})),c.button('Export copy',()=>c.call('files.export',{location,name})));
+    b.append(actions);
+    const editable=fileType==='csv'||fileType==='text';
+    if(editable){
+      if(editingFile||liveDrafts.has(location+'\u0000'+name)){fileEditor(b,c,doc,location,name);return}
+      actions.append(c.button('Edit text',()=>{editingFile=true;c.refresh()}))
+    }
+    if(c.panel&&c.state.workspace&&editable)actions.append(c.button('Second opinion',()=>c.panel('handoff')));
+    if(fileType==='pdf'){
+      const controls=c.group(),pageLabel=c.el('span','Page '+doc.page+' of '+doc.pages,'muted');
+      const turn=async n=>{const next=await c.call('files.preview',{location,name,page:n});
+        if(b.isConnected&&folder===location&&fileName===name){documentPreview=next;c.refresh()}};
+      const previous=c.button('Previous',()=>turn(doc.page-1)),next=c.button('Next',()=>turn(doc.page+1));
+      previous.disabled=doc.page<=1;next.disabled=doc.page>=doc.pages;
+      controls.append(previous,pageLabel,next);b.append(controls);previewImage(c,b,doc.url,'Page '+doc.page);return
+    }
+    if(fileType==='image'){previewImage(c,b,doc.url,name);return}
+    if(fileType==='audio'||fileType==='video'){
+      const player=c.el(fileType);player.controls=true;player.preload='metadata';player.src=doc.url;
+      Object.assign(player.style,{maxWidth:'100%',width:fileType==='video'?'100%':'min(34rem, 100%)',marginTop:'16px'});
+      player.addEventListener('error',()=>{if(b.isConnected)b.append(c.el('p','Use Open original to play this file in the system viewer.','muted'))},{once:true});
+      b.append(player);return
+    }
+    if(fileType==='sheet'){
+      b.append(c.el('p',doc.description+(doc.limited?' · partial preview':''),'muted'));
+      const wrap=c.el('div',null,'tablewrap'),table=c.el('table'),tbody=c.el('tbody');
+      for(const cells of doc.rows){const row=c.el('tr');for(const s of cells)row.append(c.el('td',s));tbody.append(row)}
+      table.append(tbody);wrap.append(table);b.append(wrap);return
+    }
+    if(fileType==='office'){b.append(c.el('p',doc.description+(doc.limited?' · partial preview':''),'muted'),c.el('pre',doc.text,'textpreview'));return}
+    if(fileType==='text'){b.append(c.el('pre',fileText,'textpreview'));return}
+    if(fileType!=='csv'){b.append(c.el('p','Use Open original to locate this file in the system viewer.','empty'));return}
     if(!lastCsv)lastCsv=parseCsv(fileText.replace(/^\uFEFF/,''));
     if(!lastCsv.length){b.append(c.el('p','This CSV has no rows.','empty'));return}
     const headers=lastCsv[0],total=lastCsv.length-1;
@@ -65,6 +157,25 @@ window.MagWork = (() => {
   }
   function noteStatus(){const n=document.querySelector('[data-note-status]');if(n)n.textContent=noteError||(!notebook?'':savedRevision<noteRevision?'Saving…':'Saved')}
   function forgetNote(){notebook=null;selectedNote=null;noteRevision=savedRevision=0;noteError=''}
+  async function workspaceSelection(c){
+    await saveNote(c);
+    for(const draft of liveDrafts.values())if(draft.dirty)await writeDraft(c,draft);
+    return {folder,name:fileName,noteId:notebook?.id||selectedNote||c.state.lastNote||''}
+  }
+  async function restoreSelection(record,c){
+    await workspaceSelection(c);forgetNote();clearFile();
+    folder=folders.includes(record?.folder)?record.folder:'Projects';
+    const name=record?.name;
+    if(typeof name==='string'&&name&&name.length<=255&&!name.includes('/')&&name!=='.'&&name!=='..'){
+      const rows=await c.call('files.list',{location:folder});if(rows.some(r=>r.name===name&&!r.isDir))fileName=name;
+    }
+    if(typeof record?.noteId==='string'&&record.noteId){
+      const known=await c.call('notes.list');
+      if(known.some(n=>n.id===record.noteId))selectedNote=record.noteId;
+    }
+    if(!selectedNote)notebook={title:'',text:''};
+    if(c.state.lastNote!==(selectedNote||''))await c.setting('lastNote',selectedNote||'')
+  }
   async function saveNote(c){
     clearTimeout(noteTimer);
     noteWrite=noteWrite.catch(()=>{}).then(async()=>{
@@ -133,5 +244,5 @@ window.MagWork = (() => {
   }
   async function render(id,root,c){try{if(id==='files')await files(root,c);else if(id==='notes')await notes(root,c);else if(id==='history')await history(root,c);else if(id==='calculator')calculator(root,c);else if(id==='builder')await builder(root,c);else await custom(id,root,c)}
     catch(e){if(root.isConnected){const b=unit(root,c,'Could not open this view','Magnesium');b.append(c.el('p',e.message),c.group(c.button('Try again',()=>c.refresh()),c.button('Files',()=>{clearFile();return c.app('files')})))}}}
-  return {render,parseCsv,calculate,sanitizeRecipe};
+  return {render,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection};
 })();

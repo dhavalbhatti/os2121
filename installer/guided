@@ -1,0 +1,64 @@
+#!/bin/sh
+# Complete display handoff from the first visible wizard to Debian's real install.
+set -eu
+state=/run/os2121
+ui=/usr/bin/os2121-install-ui
+umask 077
+mkdir -p "$state"
+# The rescue/serial entries boot independently. The ordinary entry stays branded
+# even when the firmware cannot provide a supported framebuffer or a usable disk.
+[ ! -e "$state/started" ] || exit 3
+while :; do
+    rm -rf "$state/answers"
+    mkdir -m 0700 "$state/answers"
+    reason=
+    if ! /os2121/detect-devices; then
+        reason='The virtual display and storage drivers could not be prepared.'
+    elif [ ! -c /dev/fb0 ] || [ ! -c /dev/tty1 ] || [ ! -c /dev/tty5 ]; then
+        reason='The virtual machine has not provided a compatible graphical display.'
+    elif ! /os2121/prepare disks; then
+        reason='The installer could not enumerate storage. Check the VM disk connection.'
+    else
+        result=0
+        "$ui" setup --answers "$state/answers" --disks "$state/disks" </dev/tty1 || result=$?
+        case "$result" in
+            0)
+                if /os2121/prepare preseed; then break; fi
+                reason=$(cat "$state/error" 2>/dev/null || echo 'The installation choices could not be applied.')
+                ;;
+            2) rm -rf "$state/answers"; exit 3 ;;
+            *) reason='The graphical installer could not open this display or keyboard.' ;;
+        esac
+    fi
+    rm -rf "$state/answers"
+    "$ui" activate 1 >/dev/null 2>&1 || true
+    /os2121/choose-console "$reason" || exit 3
+done
+: > "$state/started"
+printf 'working\tConnecting the installer to the Debian archive\n' > "$state/status"
+(
+    result=0
+    DEBIAN_FRONTEND=magnesium DEBIAN_PRIORITY=critical TERM=linux "$ui" backend || result=$?
+    printf '%s\n' "$result" > "$state/backend-exit"
+    if [ ! -f "$state/complete" ]; then
+        printf 'error\tThe installer stopped. Open the installation console.\n' > "$state/stopped"
+        mv "$state/stopped" "$state/status"
+    fi
+) &
+backend=$!
+if "$ui" progress --status "$state/status" </dev/tty1 && [ -f "$state/complete" ]; then
+    : > "$state/restart"
+else
+    : > "$state/fallback"
+    "$ui" activate 5 || true
+fi
+wait "$backend"
+code=$(cat "$state/backend-exit")
+if [ "$code" = 12 ]; then
+    exec /lib/debian-installer/exit
+fi
+# If the backend terminated before reboot, return to the ordinary installer with
+# the existing debconf database and mounted target, without relaunching setup.
+: > "$state/fallback"
+"$ui" activate 1 || true
+exit 3

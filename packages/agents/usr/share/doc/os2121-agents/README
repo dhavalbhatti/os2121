@@ -21,6 +21,21 @@ os2121-agent assistant chatgpt|claude|gemini
   Markdown, or text file (up to 32 KiB) and review the exact text before
   choosing to send it to the active provider.
 
+  For one-time window sharing, enable the eye in the active provider's
+  desktop command bar. In that provider's official native client, ask:
+  "Use share_window_context to read the window title I select" or "Use
+  share_window_context in screenshot mode to inspect a window I choose."
+  The desktop asks before displaying its window picker and shows the title
+  and application name, or the captured still, for final approval. Only the
+  reviewed result is returned to the requesting client. Screenshot delivery
+  uses the MCP image content type; the client and model must support images.
+  Screen capture is limited to a single visible X11 application in the
+  Magnesium session. The desktop never falls back to a whole-screen snapshot.
+  Toggle the eye off to refuse further requests, including pending approvals.
+  Permission is per provider and starts off. The setting is stored in
+  $XDG_CONFIG_HOME/os2121/window-awareness.json (or ~/.config/os2121),
+  with independent boolean keys inside the "providers" object.
+
   Try: "Save a Markdown draft called Meeting Notes with these three points
   in Files → Generated." The official client calls the Magnesium tool, the
   desktop shows the requested text, and you choose Save draft or Cancel.

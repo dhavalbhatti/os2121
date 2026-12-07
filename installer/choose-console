@@ -1,0 +1,16 @@
+#!/bin/sh
+# Last-resort rendering on the Linux VT (also works when fbdev is unavailable).
+# The native Debian setup is entered only after the user requests it.
+set -eu
+terminal=/dev/tty1
+[ -c "$terminal" ] || terminal=/dev/console
+exec <"$terminal" >"$terminal"
+while :; do
+    printf '\033[0m\033[2J\033[H\n  OS2121   /   MAGNESIUM\n\n  Installation setup\n\n  %s\n\n' "$1"
+    printf '  [R] Retry Magnesium setup\n  [A] Open the advanced Debian installer\n\n  Select R or A, then press Enter: '
+    if ! IFS= read -r choice; then sleep 1; continue; fi
+    case "$choice" in
+        ''|r|R) exit 0 ;;
+        a|A) exit 2 ;;
+    esac
+done

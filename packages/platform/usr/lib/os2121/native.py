@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 from common import PROVIDERS, check, output, launch, notes, states, set_setting, note_event
 from display import display_info, virtual
+import file_preview
 
 def bounded(value):
     if isinstance(value,bool) or not isinstance(value,(int,float)) or not 0<=value<=100:
@@ -71,6 +72,12 @@ def files(con,method,args,dialog):
         note_event(con,'Imported file',dest.name)
         return True
     p=file_path(args)
+    if method=='preview':
+        return file_preview.preview(con,p,args.get('page',1))
+    if method in ('draft','save','discard'):
+        result=file_preview.edit(con,p,method,args)
+        if method=='save':note_event(con,'Edited file',p.name)
+        return result
     if method=='read':
         if not p.is_file() or p.suffix.lower() not in ('.txt','.md','.csv','.json','.log','.tsv'): raise ValueError('Choose a text document.')
         if p.stat().st_size>1024*1024: raise ValueError('Open files larger than 1 MiB in the native viewer.')
@@ -87,7 +94,9 @@ def files(con,method,args,dialog):
     if method=='open':
         if p.is_dir(): launch(['thunar',str(p)])
         elif not p.is_file(): raise ValueError('Choose a regular file.')
-        elif p.suffix.lower() in ('.pdf','.txt','.md','.csv','.tsv','.json','.png','.jpg','.jpeg','.webp','.gif','.mp3','.mp4','.ogg','.oga','.ogv','.wav','.webm'):
+        elif p.suffix.lower() in file_preview.AUDIO_SUFFIXES|file_preview.VIDEO_SUFFIXES and shutil.which('mpv'):
+            launch(['mpv','--no-config','--no-ytdl','--force-window=yes','--',str(p)])
+        elif p.suffix.lower() in {'.pdf'}|file_preview.TEXT_SUFFIXES|file_preview.IMAGE_SUFFIXES|file_preview.AUDIO_SUFFIXES|file_preview.VIDEO_SUFFIXES:
             launch(['chromium','--user-data-dir='+str(Path.home()/'.config/os2121/viewer'),'--no-first-run','--app='+p.as_uri()])
         else:
             launch(['thunar','--select',str(p)])
