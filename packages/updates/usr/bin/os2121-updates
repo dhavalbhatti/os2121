@@ -1,13 +1,46 @@
 #!/usr/bin/python3 -I
 """Magnesium's update window. APT operations run in a separate privileged process."""
 import json
+import os
+import platform
 import subprocess
+import sys
 import threading
 
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+
+def system_details():
+    """Read non-identifying runtime and OS2121 package details from this installation."""
+    try:
+        architecture = subprocess.check_output(
+            ["/usr/bin/dpkg", "--print-architecture"], text=True, stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.SubprocessError):
+        architecture = platform.machine()
+    lines = ["OS2121 Magnesium", f"Architecture: {architecture}", f"Kernel: {platform.release()}",
+             "", "Installed OS2121 packages"]
+    try:
+        query = subprocess.run(
+            ["/usr/bin/dpkg-query", "--show",
+             "--showformat=${binary:Package}\\t${db:Status-Status}\\t${Version}\\n", "os2121-*"],
+            capture_output=True, text=True, errors="replace",
+            env={**os.environ, "LC_ALL": "C"})
+        if query.returncode and "no packages found matching" not in query.stderr.lower():
+            lines.append("Package database unavailable.")
+        else:
+            installed = []
+            for row in query.stdout.splitlines():
+                fields = row.split("\t")
+                if len(fields) == 3 and fields[1] == "installed":
+                    installed.append(f"{fields[0]}   {fields[2]}")
+            lines.extend(sorted(installed) or ["No installed OS2121 packages found."])
+    except OSError:
+        lines.append("Package database unavailable.")
+    return "\n".join(lines)
 
 
 class Updates(Gtk.Window):
@@ -38,16 +71,45 @@ class Updates(Gtk.Window):
         box.pack_start(scroller, True, True, 0)
         actions = Gtk.Box(spacing=12)
         self.check = Gtk.Button(label="Check for updates")
+        self.details = Gtk.Button(label="System details")
         self.apply = Gtk.Button(label="Install updates")
         self.apply.get_style_context().add_class("suggested-action")
         self.apply.set_sensitive(False)
         actions.pack_start(self.check, False, False, 0)
+        actions.pack_start(self.details, False, False, 0)
         actions.pack_end(self.apply, False, False, 0)
         box.pack_end(actions, False, False, 0)
         self.check.connect("clicked", lambda *_: self.start("check"))
+        self.details.connect("clicked", self.show_details)
         self.apply.connect("clicked", lambda *_: self.start("apply"))
         self.connect("delete-event", lambda *_: self.busy)
         self.connect("destroy", lambda *_: Gtk.main_quit())
+
+    def show_details(self, _button):
+        report = system_details()
+        dialog = Gtk.Dialog(title="System details", transient_for=self, modal=True, destroy_with_parent=True)
+        dialog.set_default_size(500, 340)
+        dialog.add_button("Copy details", Gtk.ResponseType.APPLY)
+        dialog.add_button("Close", Gtk.ResponseType.CLOSE)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        text = Gtk.TextView(editable=False, cursor_visible=False, monospace=True)
+        text.set_left_margin(14)
+        text.set_top_margin(12)
+        text.get_buffer().set_text(report)
+        scroller.add(text)
+        dialog.get_content_area().pack_start(scroller, True, True, 0)
+
+        def handle_response(_dialog, response):
+            if response == Gtk.ResponseType.APPLY:
+                clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+                clipboard.set_text(report, -1)
+                clipboard.store()
+                dialog.get_widget_for_response(response).set_label("Copied")
+            else:
+                dialog.destroy()
+        dialog.connect("response", handle_response)
+        dialog.show_all()
 
     def start(self, mode):
         if self.busy or (mode == "apply" and self.token is None):
@@ -109,6 +171,9 @@ class Updates(Gtk.Window):
 
 
 if __name__ == "__main__":
-    window = Updates()
-    window.show_all()
-    Gtk.main()
+    if sys.argv[1:] == ["--system-details"]:
+        print(system_details())
+    else:
+        window = Updates()
+        window.show_all()
+        Gtk.main()

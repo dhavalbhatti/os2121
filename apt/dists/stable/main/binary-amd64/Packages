@@ -91,3 +91,19 @@ Description: Signed Debian and OS2121 Magnesium system updates
  Check installed packages and apply verified upgrades with administrator
  authorization. The archive key applies only to the OS2121 repository.
 
+Package: os2121-updates
+Version: 0.1.0-2
+Architecture: all
+Maintainer: OS2121 <archive@os2121.com>
+Depends: apt (>= 2.6), ca-certificates, pkexec, polkitd, python3, python3-gi, gir1.2-gtk-3.0
+Filename: pool/main/os2121-updates_0.1.0-2_all.deb
+Size: 5956
+MD5sum: 7e38ee90422354e4a367bbde70a1d05d
+SHA1: 3e054b05f83bf4ee50375d60e8fe0a155ef751e9
+SHA256: 85e02e82b445db0f67142abe250b9f16aa438c154fb2e9de1c2397767559b154
+Section: admin
+Priority: optional
+Description: Signed Debian and OS2121 Magnesium system updates
+ Check installed packages and apply verified upgrades with administrator
+ authorization. The archive key applies only to the OS2121 repository.
+

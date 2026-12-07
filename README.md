@@ -22,9 +22,11 @@ An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini ac
 
 Open **Settings → Updates**, check the repositories, review the packages and install. Use the administrator password created during installation. Reopen the affected app, sign out for session changes, or restart for kernel/firmware changes as indicated. Debian supplies its own packages. OS2121 packages come from the signed APT feed in this repository. The installer contains the OS2121 public signing key. The update-signing private key is outside this repository.
 
+After installing the ISO, the first update upgrades the updater from 0.1.0-1 to 0.1.0-2. Reopen Updates and choose **System details** to see and copy the running kernel, guest architecture and installed component versions.
+
 ## Rebuild
 
-Use a Debian 13 build machine with Python 3, dpkg-dev, xorriso, cpio, curl, mtools, gzip and xz-utils. Run from this checkout:
+Use the release-0.1.0 branch for the installer baseline. The main branch follows the current update packages. Use a Debian 13 build machine with Python 3, GnuPG, dpkg-dev, xorriso, cpio, curl, mtools, gzip and xz-utils. Run from this checkout:
 
 ```sh
 tools/build-packages out/debs
