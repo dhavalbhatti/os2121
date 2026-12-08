@@ -80,9 +80,12 @@ class Host:
         self.screen=self.window.get_screen()
         self.screen.connect('size-changed',self.screen_changed)
         self.screen.connect('monitors-changed',self.screen_changed)
+        self.web.connect('notify::scale-factor',self.screen_changed)
         self.geometry()
         self.window.show_all()
         self.web.load_uri(self.url)
+        from display_modes import start_tracking
+        start_tracking()
         try:
             from agent_actions import DesktopActions
             self.agent_actions = DesktopActions(self, manager)
@@ -122,11 +125,17 @@ class Host:
 
     def geometry(self):
         info=configure()
-        # Toolkit DPI affects external clients. The shell applies its own single zoom.
+        # GDK allocates in logical pixels. WebKit already paints at the window's
+        # backing scale; apply only the residual so 200% never becomes 400%.
         Gtk.Settings.get_default().set_property('gtk-xft-dpi',96*1024)
-        self.web.set_zoom_level(float(info['resolvedScale']))
+        factor=max(1,self.web.get_scale_factor())
+        self.web.set_zoom_level(float(info['resolvedScale'])/factor)
         self.window.move(0,0)
-        self.window.resize(self.screen.get_width(),self.screen.get_height())
+        width,height=self.screen.get_width(),self.screen.get_height()
+        if info['geometryKnown']:
+            width=(info['width']+factor-1)//factor
+            height=(info['height']+factor-1)//factor
+        self.window.resize(max(1,width),max(1,height))
         self.pending_resize=0
         return False
 

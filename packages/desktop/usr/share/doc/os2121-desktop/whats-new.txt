@@ -1,4 +1,11 @@
-OS2121 Magnesium 0.1.6
+OS2121 Magnesium 0.1.7
+VMware display and update progress
+
+After installing, save your work and restart the guest from Hub → System → Restart. Open Settings → Display to see the active guest resolution, applied scale and VMware integration status. On the Mac, enable full resolution for Retina in the virtual machine’s Fusion Display settings and select the option to resize the guest to the window. Resize the Fusion window and check that the guest pixel dimensions follow it. You can choose a manual scale if Automatic looks too small or too large.
+
+System updates shows what it is checking, downloading or installing. A moving indicator means that work is in progress. A percentage appears when the package manager reports one. The automatic updates checkbox controls future scheduled runs. Reopen System updates after this installation to see the new interface.
+
+0.1.6 installer release
 VMware Fusion · ARM64 internet installer
 
 First sign-in

@@ -6,7 +6,8 @@ import signal
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from common import RUNTIME, FINISHES, database, output, check
+from common import RUNTIME, FINISHES, SCALES, database, output
+import display_modes
 
 OPENBOX = Path('/usr/share/os2121/platform/openbox.xml')
 VM = None
@@ -14,29 +15,40 @@ VM = None
 def virtual():
     global VM
     if VM is None:
-        VM=output(['systemd-detect-virt','--vm']) or 'none'
+        VM=output(['/usr/lib/os2121/guest-tools','detect']) or 'none'
     return VM
 
 def modes(raw):
     match=re.search(r'current (\d+) x (\d+)',raw)
-    width,height=(int(match[1]),int(match[2])) if match else (1024,768)
-    displays=[]
-    for line in raw.splitlines():
-        m=re.match(r'^(\S+) connected( primary)? (\d+)x(\d+)\+(-?\d+)\+(-?\d+).*? (\d+)mm x (\d+)mm',line)
-        if m:
-            displays.append(dict(name=m[1],primary=bool(m[2]),width=int(m[3]),height=int(m[4]),mm=int(m[7])))
-    primary=next((d for d in displays if d['primary']),displays[0] if displays else {})
+    width,height=(int(match[1]),int(match[2])) if match else (0,0)
+    displays=display_modes.outputs(raw)
+    name=next((name for name, item in displays.items() if item['primary']), next(iter(displays), ''))
+    primary={'name':name,**displays[name]} if name else {}
     return width,height,primary
 
-def resolve(scale, display, width, vm):
-    if scale!='auto': return float(scale)
-    mm=display.get('mm',0)
-    if vm=='vmware':
-        # Fusion's virtual millimetres often encode 96 DPI at any guest resolution.
-        # Scale the logical workspace up only at large presented pixel widths.
-        return 2 if width>=3200 else 1.5 if width>=2450 else 1.25 if width>=2200 else 1
-    ppi=display.get('width',width)*25.4/mm if 45<=mm<=2000 else 0
-    return 2 if ppi>205 else 1.5 if ppi>=165 else 1.25 if ppi>=135 else 1
+def automatic(display, vm):
+    width,height=display.get('width',0),display.get('height',0)
+    if not width or not height:
+        return 1, 'default', None
+    if vm == 'none':
+        mm_w,mm_h=display['mmWidth'],display['mmHeight']
+        if display['rotated']:
+            mm_w,mm_h=mm_h,mm_w
+        if 45<=mm_w<=3000 and 45<=mm_h<=2200:
+            x,y=width*25.4/mm_w,height*25.4/mm_h
+            if 35 <= min(x,y) <= max(x,y) <= 600 and max(x,y) / min(x,y) < 1.2:
+                dpi=(x+y)/2
+                scalar=2 if dpi>=205 else 1.5 if dpi>=165 else 1.25 if dpi>=135 else 1
+                return scalar, 'physical-size', round(dpi)
+    # A virtual monitor's millimetres commonly encode 96 DPI at every mode.
+    # Use the backing mode of one output; an ultrawide or combined canvas is
+    # not by itself evidence that the host has exposed high-density pixels.
+    long,short=sorted((width,height),reverse=True)
+    if long>=3100 and short>=1750: scalar=2
+    elif long>=2450 and short>=1450: scalar=1.5
+    elif long>=2200 and short>=1260: scalar=1.25
+    else: scalar=1
+    return scalar, 'guest-pixels' if vm!='none' else 'default', None
 
 def display_info(scale=None):
     if not scale:
@@ -45,13 +57,19 @@ def display_info(scale=None):
             row=con.execute("SELECT value FROM settings WHERE key='scale'").fetchone()
             scale=row[0].strip('"') if row else 'auto'
         finally: con.close()
-    raw=output(['xrandr','--current'])
-    w,h,target=modes(raw)
-    active=output(['systemctl','is-active','open-vm-tools.service'])=='active' if virtual()=='vmware' else False
-    user_agent=bool(output(['pgrep','-u',str(os.getuid()),'-f',r'^(/usr/bin/)?vmtoolsd -n vmusr( |$)'])) if active else False
-    return dict(width=w,height=h,scale=scale,resolvedScale=resolve(scale,target,target.get('width',w),virtual()),
-                vmwareTools=active,autoFit=user_agent,vmblockMounted=os.path.ismount('/run/vmblock-fuse'),
-                output=target.get('name',''))
+    if scale not in SCALES: scale='auto'
+    w,h,target=modes(output(['xrandr','--current']))
+    vm=virtual()
+    scalar,basis,dpi=automatic(target,vm)
+    if scale!='auto':
+        scalar,basis=float(scale),'manual'
+    active=vm=='vmware' and output(['systemctl','is-active','open-vm-tools.service'])=='active'
+    user_agent=vm=='vmware' and bool(output(['/usr/lib/os2121/guest-tools','status']))
+    name=target.get('name','')
+    return dict(width=w,height=h,geometryKnown=bool(w and h),scale=scale,resolvedScale=scalar,
+                pixelWidth=target.get('width'),pixelHeight=target.get('height'),scaleSource=basis,detectedDpi=dpi,
+                followHost=bool(vm=='vmware' and name and not display_modes.preference(name)),
+                vmwareTools=active,autoFit=user_agent,vmblockMounted=os.path.ismount('/run/vmblock-fuse'),output=name)
 
 def atomic(path, data):
     fd,tmp=tempfile.mkstemp(dir=path.parent)
@@ -84,7 +102,9 @@ def configure(scale=None, refresh=True):
     finally:
         con.close()
     if finish not in FINISHES: finish='magnesium'
-    xdata=f'Xft/DPI {dpi*1024}\nXft/Antialias 1\nXft/Hinting 1\nXft/HintStyle "hintslight"\nGtk/FontName "Sans 10"\nNet/ThemeName "Magnesium-{finish}"\n'
+    # GTK exposes integral widget scale; compatible X11 clients also consume residual text DPI.
+    widget_scale=2 if scalar>=2 else 1
+    xdata=f'Gdk/WindowScalingFactor {widget_scale}\nGdk/UnscaledDPI {round(96*scalar/widget_scale*1024)}\nXft/DPI {dpi*1024}\nXft/Antialias 1\nXft/Hinting 1\nXft/HintStyle "hintslight"\nGtk/FontName "Sans 10"\nNet/ThemeName "Magnesium-{finish}"\n'
     dpi_changed=not xs.exists() or xs.read_text()!=xdata
     if dpi_changed: atomic(xs,xdata)
     if refresh and changed: output(['openbox','--reconfigure'])

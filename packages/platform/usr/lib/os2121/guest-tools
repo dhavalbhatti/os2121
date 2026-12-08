@@ -2,20 +2,94 @@
 set -eu
 unit=os2121-vmware-desktop.service
 wrapper=/usr/bin/vmware-user-suid-wrapper
-if systemctl --user show-environment >/dev/null 2>&1; then
-    case "${1:-}" in
-        start|stop|restart) exec systemctl --user "$1" "$unit" ;;
-        *) exit 2 ;;
-    esac
-fi
+uid=$(id -u)
+state=${XDG_RUNTIME_DIR:-/run/user/$uid}/os2121
+stamp=$state/vmusr-session
 
-# A private D-Bus session may lack a systemd user manager. The vendor
-# wrapper can still use the active login's X server directly.
+detect() {
+    vendor=$(systemd-detect-virt --vm 2>/dev/null || true)
+    case "$vendor" in
+        ''|none|vm-other)
+            if (ulimit -c 0; /usr/bin/vmware-checkvm >/dev/null 2>&1); then vendor=vmware; fi ;;
+    esac
+    printf '%s\n' "${vendor:-none}"
+}
+
+agents() {
+    pgrep -u "$uid" -f '^(/usr/bin/)?vmtoolsd -n vmusr( |$)' || :
+}
+
+# The upstream setuid wrapper can pass DISPLAY through a pipe after exec.
+# /proc/environ alone therefore misses some correctly attached X11 clients.
+identity() {
+    started=$(awk '{print $22}' "/proc/$1/stat" 2>/dev/null) || return 1
+    printf '%s %s %s\n' "$1" "$started" "$DISPLAY"
+}
+
+status() {
+    saved=$(cat "$stamp" 2>/dev/null || :)
+    for pid in $(agents); do
+        token=$(identity "$pid") || continue
+        if [ "$saved" = "$token" ] || { [ -r "/proc/$pid/environ" ] &&
+               tr '\000' '\n' 2>/dev/null <"/proc/$pid/environ" | grep -Fxq "DISPLAY=$DISPLAY"; }; then
+            printf '%s\n' "$pid"; return 0
+        fi
+    done
+    return 1
+}
+
+remember() {
+    identity "$1" > "$stamp.new" && mv -f "$stamp.new" "$stamp"
+}
+
 case "${1:-}" in
-    start|restart)
-        if ! pgrep -u "$(id -u)" -f '^(/usr/bin/)?vmtoolsd -n vmusr( |$)' >/dev/null; then
-            exec "$wrapper"
-        fi ;;
-    stop) : ;; # The unmanaged desktop agent exits when its X server closes.
+    detect) detect; exit ;;
+    is-vmware) [ "$(detect)" = vmware ]; exit ;;
+    status) [ -n "${DISPLAY:-}" ] && status; exit ;;
+    start|restart|stop) mode=$1 ;;
     *) exit 2 ;;
 esac
+[ -n "${DISPLAY:-}" ] || { echo 'Guest integration needs an X11 login.' >&2; exit 1; }
+umask 077
+mkdir -p "$state"
+exec 9>"$state/guest-tools.lock"
+flock -w 15 9
+managed=false
+if systemctl --user show-environment >/dev/null 2>&1; then managed=true; fi
+if [ "$mode" != start ]; then
+    # Stop the service first, then a direct launch left by a private D-Bus login.
+    if "$managed"; then systemctl --user stop "$unit" || :; fi
+    if pid=$(status); then
+        kill -TERM "$pid" 2>/dev/null || :
+        for tick in 1 2 3 4 5 6 7 8 9 10; do
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            sleep .1
+        done
+        if status >/dev/null; then echo 'VMware desktop agent is still closing. Retry in a moment.' >&2; exit 1; fi
+    fi
+    rm -f "$stamp"
+    if [ "$mode" = stop ]; then exit 0; fi
+fi
+if status >/dev/null; then exit 0; fi
+[ "$(detect)" = vmware ] || { echo 'VMware guest integration requires a VMware guest.' >&2; exit 1; }
+if "$managed" && systemctl --user import-environment DISPLAY XAUTHORITY XDG_SESSION_TYPE; then
+    # A surviving service can still point at a previous X server after relogin.
+    if systemctl --user restart "$unit"; then
+        pid=$(systemctl --user show "$unit" -p MainPID --value)
+        if agents | grep -Fxq "$pid"; then remember "$pid"; exit 0; fi
+    fi
+    systemctl --user stop "$unit" || :
+fi
+# Direct X11 launch also works when the user manager is unavailable. Verify
+# the daemon actually survives the wrapper, which forks and returns early.
+before=" $(agents | tr '\n' ' ')"
+"$wrapper" 9>&-
+for tick in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    for pid in $(agents); do
+        case "$before" in *" $pid "*) continue ;; esac
+        remember "$pid" && exit 0
+    done
+    sleep .1
+done
+echo 'VMware desktop agent did not start on the current display. See the Magnesium session log.' >&2
+exit 1

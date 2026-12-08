@@ -5,7 +5,6 @@ export XDG_CURRENT_DESKTOP=OS2121
 export XDG_SESSION_DESKTOP=magnesium
 export XDG_SESSION_TYPE=x11
 export GDK_BACKEND=x11
-export GDK_SCALE=1
 export XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
@@ -34,7 +33,7 @@ else
 fi
 openbox --config-file "$rc" &
 wm=$!
-vm=$(systemd-detect-virt --vm 2>/dev/null || true)
+vm=$(/usr/lib/os2121/guest-tools detect)
 end_session() {
     if [ "$vm" = vmware ]; then
         /usr/lib/os2121/guest-tools stop || true

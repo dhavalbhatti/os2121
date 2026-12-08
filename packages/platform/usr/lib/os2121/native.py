@@ -228,9 +228,19 @@ def dispatch(con,action,args,dialog):
     if action in ('display.fit','display.reconnect'):
         info=display_info()
         if virtual()=='vmware':
-            if not info['vmwareTools']: raise ValueError('VMware guest service is not running.')
-            if action=='display.reconnect' or not info['autoFit']:
-                check(['/usr/lib/os2121/guest-tools','restart'], timeout=20)
+            if action=='display.fit' and not info['output']:
+                raise ValueError('No active VMware display was reported. Open VMware diagnostics in Display settings.')
+            if not info['vmwareTools']:
+                # A deliberate recovery click uses systemd's existing authorization.
+                check(['systemctl','start','open-vm-tools.service'], timeout=90)
+                if output(['systemctl','is-active','open-vm-tools.service']) != 'active':
+                    raise ValueError('Debian did not start the VMware Tools system service. Restart the guest and check VMware diagnostics.')
+            # Restart the vendor channel to request the host's geometry again even
+            # when the previous vmusr process was already running.
+            check(['/usr/lib/os2121/guest-tools','restart'], timeout=45)
+            if action=='display.fit' and info['output']:
+                import display_modes
+                display_modes.synchronize(probe=True, resume=info['output'])
         elif action=='display.reconnect': raise ValueError('Guest integration is available in VMware.')
         elif info['output']: check(['xrandr','--output',info['output'],'--auto'])
         else: raise ValueError('No connected display found.')

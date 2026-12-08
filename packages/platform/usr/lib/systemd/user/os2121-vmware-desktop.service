@@ -1,6 +1,5 @@
 [Unit]
 Description=VMware clipboard and display integration for Magnesium
-ConditionVirtualization=vmware
 StartLimitIntervalSec=30
 StartLimitBurst=4
 
@@ -8,6 +7,7 @@ StartLimitBurst=4
 # The Debian wrapper forks vmtoolsd -n vmusr, then exits. The child keeps
 # the descriptors for VMware drag-and-drop and the input device.
 Type=forking
+ExecCondition=/usr/lib/os2121/guest-tools is-vmware
 ExecStart=/usr/bin/vmware-user-suid-wrapper
 Restart=on-failure
 RestartSec=2

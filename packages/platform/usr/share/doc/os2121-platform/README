@@ -5,10 +5,14 @@ VMware desktop guest service. Check the guest tools status in Display.
 For a Retina Mac enable the Fusion VM's full-resolution Retina display and
 guest autofit options, then change the VM window size. A guest cannot change
 these host preferences. The guest screen's current size should follow the
-window. Auto scaling uses the primary display's pixel width in VMware and
-physical density on monitors with reliable EDID. The display scale override
-persists per local user. External applications may need to reopen to pick up
-new DPI. Super+Space shows Magnesium; Alt+Tab selects a running window.
+window. Magnesium follows the preferred resolution advertised by VMware.
+Keeping a manual resolution saves it for that output. Choose Fit guest
+display to resume automatic resizing. Automatic interface scaling uses the
+guest output’s pixel dimensions in VMware and physical density on screens
+with reliable measurements. You can override the scale per user. Reopen an
+external application if it still uses the previous scale. In Display,
+expand VMware diagnostics & host settings to copy the current readings.
+Super+Space shows Magnesium; Alt+Tab selects a running window.
 
 Terminal opens in Hub > Apps and with Ctrl+Alt+T (Control+Option+T on a
 Mac keyboard). In Terminal use Ctrl+Shift+C to copy a selection and

@@ -29,11 +29,67 @@ COMPONENTS = ["os2121-" + name for name in
 STATE = Path("/var/lib/os2121-updates")
 
 
-def run(args, program=APT, cwd="/"):
+class Progress:
+    def __init__(self, mode):
+        self.path = STATE / "progress.json"
+        self.identity = {"mode": mode, "pid": os.getpid(),
+                         "start_ticks": Path("/proc/self/stat").read_text().rsplit(")", 1)[1].split()[19],
+                         "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip()}
+        self.last = None
+
+    def show(self, stage, percent=None):
+        value = (stage, percent)
+        if self.last == value:
+            return
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", dir=STATE, delete=False) as pending:
+                try:
+                    json.dump(dict(self.identity, stage=stage, percent=percent), pending)
+                    pending.flush()
+                    os.fchmod(pending.fileno(), 0o644)
+                    os.replace(pending.name, self.path)
+                finally:
+                    Path(pending.name).unlink(missing_ok=True)
+        except OSError:
+            # Failure to publish a UI hint must not interrupt an active dpkg transaction.
+            return
+        self.last = value
+
+    def apt_status(self, line, download_stage):
+        # APT's status messages can contain paths, repository URLs and arbitrary
+        # package script text. Expose only validated package IDs and numbers.
+        match = re.match(r"^(pmstatus|dlstatus):([a-z0-9][a-z0-9.+-]*(?::[a-z0-9][a-z0-9-]*)?):(\d+(?:\.\d+)?):", line)
+        if not match:
+            return
+        kind, package, number = match.groups()
+        percent = round(min(100.0, float(number)), 1)
+        if kind == "dlstatus":
+            self.show(download_stage, percent)
+        elif package == "dpkg-exec":
+            self.show("Installing packages", percent)
+        else:
+            self.show("Installing " + package, percent)
+
+
+def run(args, program=APT, cwd="/", progress=None, download_stage="Downloading packages"):
     with tempfile.TemporaryFile() as output:
-        done = subprocess.run([program, *OPTIONS, *args], cwd=cwd, env=ENV,
-                              stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
-        if done.returncode:
+        options = dict(cwd=cwd, env=ENV, stdin=subprocess.DEVNULL,
+                       stdout=output, stderr=subprocess.STDOUT)
+        if progress is None:
+            code = subprocess.run([program, *OPTIONS, *args], **options).returncode
+        else:
+            read_fd, write_fd = os.pipe()
+            with os.fdopen(read_fd, "r", errors="replace") as events:
+                try:
+                    cmd = [program, *OPTIONS, "-o", f"APT::Status-Fd={write_fd}", *args]
+                    process = subprocess.Popen(cmd, pass_fds=(write_fd,), **options)
+                finally:
+                    os.close(write_fd)
+                with process:
+                    for line in events:
+                        progress.apt_status(line, download_stage)
+                code = process.returncode
+        if code:
             output.seek(max(0, output.tell() - 2400))
             raise RuntimeError(output.read().decode(errors="replace").strip() or "APT failed.")
         output.seek(0)
@@ -56,7 +112,7 @@ def automatic_versions():
     return upgrades
 
 
-def automatic():
+def automatic(progress):
     if (STATE / "paused").exists():
         return
     status = STATE / "automatic.json"
@@ -69,20 +125,27 @@ def automatic():
         return
     result = {"checked": now, "last_success": previous.get("last_success", 0)}
     try:
-        run([*FEED, "-o", "APT::Update::Error-Mode=any", "update"])
+        progress.show("Checking signed Magnesium updates")
+        run([*FEED, "-o", "APT::Update::Error-Mode=any", "update"], progress=progress,
+            download_stage="Downloading Magnesium repository indexes")
+        progress.show("Checking installed versions")
         packages = automatic_versions()
         if packages:
             # Restrict the archives themselves to the signed OS2121 source. Then
             # APT can resolve any new runtime dependencies using normal Debian sources.
             with tempfile.TemporaryDirectory(dir="/var/cache", prefix="os2121-update-") as stage:
                 os.chown(stage, pwd.getpwnam("_apt").pw_uid, -1)
-                run([*FEED, "download", *packages], cwd=stage)
+                progress.show("Downloading Magnesium updates")
+                run([*FEED, "download", *packages], cwd=stage, progress=progress)
                 archives = sorted(str(path) for path in Path(stage).glob("*.deb"))
                 if len(archives) != len(packages):
                     raise RuntimeError("Could not stage all signed Magnesium update packages.")
-                run(["-o", "APT::Update::Error-Mode=any", "update"])
+                progress.show("Refreshing system package lists")
+                run(["-o", "APT::Update::Error-Mode=any", "update"], progress=progress,
+                    download_stage="Downloading repository indexes")
+                progress.show("Preparing package installation")
                 run(["-y", "--no-remove", "--no-install-recommends",
-                     "-o", "Dpkg::Options::=--force-confold", "install", *archives])
+                     "-o", "Dpkg::Options::=--force-confold", "install", *archives], progress=progress)
         result.update(last_success=now, installed=len(packages))
     finally:
         # The update window is allowed to read the result, never to modify it.
@@ -107,9 +170,9 @@ def plan():
     return packages, digest
 
 
-def action(args):
+def action(args, progress):
     if args == ["auto-run"]:
-        automatic()
+        automatic(progress)
         return {}
     if args in (["auto-on"], ["auto-off"]):
         if args == ["auto-on"]:
@@ -118,17 +181,22 @@ def action(args):
             (STATE / "paused").touch()
         return {}
     if args == ["check"]:
-        run(["-o", "APT::Update::Error-Mode=any", "update"])
+        progress.show("Refreshing signed package lists")
+        run(["-o", "APT::Update::Error-Mode=any", "update"], progress=progress,
+            download_stage="Downloading repository indexes")
+        progress.show("Calculating available updates")
         items, digest = plan()
         return {"packages": items, "plan": digest,
                 "restart": Path("/run/reboot-required").exists()}
     if len(args) != 2 or args[0] != "apply" or not re.fullmatch("[0-9a-f]{64}", args[1]):
         raise RuntimeError("Expected check or apply with a verified package plan.")
+    progress.show("Verifying the update plan")
     items, digest = plan()
     if digest != args[1]:
         raise RuntimeError("The available updates changed. Check again before installing.")
     if items:
-        run(["-y", "-o", "Dpkg::Options::=--force-confold", *UPGRADE])
+        progress.show("Preparing package installation")
+        run(["-y", "-o", "Dpkg::Options::=--force-confold", *UPGRADE], progress=progress)
     names = [item["name"].split(":")[0] for item in items]
     return {"installed": len(items), "session": any(name.startswith("os2121-") for name in names),
             "restart": Path("/run/reboot-required").exists() or
@@ -149,7 +217,11 @@ def main(args):
             if args == ["auto-run"]:
                 return {}
             raise RuntimeError("Another Magnesium update is running. Try again after it finishes.")
-        return action(args)
+        progress = Progress(args[0]) if args and args[0] in ("check", "apply", "auto-run") else None
+        try:
+            return action(args, progress)
+        finally:
+            (STATE / "progress.json").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

@@ -18,6 +18,26 @@ from gi.repository import Gdk, GLib, Gtk
 RELEASE_NOTES = Path("/usr/share/doc/os2121-desktop/whats-new.txt")
 AUTO_STATE = Path("/var/lib/os2121-updates")
 
+
+def live_progress():
+    """Ignore status files left by a killed helper or a previous boot."""
+    try:
+        record = json.loads((AUTO_STATE / "progress.json").read_text())
+        pid = record["pid"]
+        if type(pid) is not int or pid < 1 or record["mode"] not in ("auto-run", "check", "apply"):
+            return None
+        if record["boot_id"] != Path("/proc/sys/kernel/random/boot_id").read_text().strip():
+            return None
+        fields = (Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()
+        if fields[0] == "Z" or str(record["start_ticks"]) != fields[19]:
+            return None
+        if isinstance(record["stage"], str) and record["stage"]:
+            return record
+    except (OSError, ValueError, TypeError, KeyError, IndexError):
+        pass
+    return None
+
+
 def system_details():
     """Read non-identifying runtime and OS2121 package details from this installation."""
     try:
@@ -55,6 +75,7 @@ class Updates(Gtk.Window):
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_border_width(24)
         self.busy = False
+        self.external_mode = None
         self.token = None
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.add(box)
@@ -62,18 +83,23 @@ class Updates(Gtk.Window):
         heading.set_markup('<span size="x-large" weight="bold">System updates</span>')
         heading.set_xalign(0)
         box.pack_start(heading, False, False, 0)
-        self.auto_button = Gtk.Button()
-        self.auto_button.connect("clicked", lambda *_: self.start(self.auto_action))
+        self.auto_button = Gtk.CheckButton(label="Install Magnesium updates automatically")
+        self.auto_handler = self.auto_button.connect(
+            "toggled", lambda b: self.start("auto-on" if b.get_active() else "auto-off"))
         self.auto_status = Gtk.Label(xalign=0, wrap=True)
-        auto = Gtk.Box(spacing=12)
-        auto.pack_start(self.auto_status, True, True, 0)
-        auto.pack_end(self.auto_button, False, False, 0)
+        auto = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        auto.pack_start(self.auto_button, False, False, 0)
+        auto.pack_start(self.auto_status, False, False, 0)
         box.pack_start(auto, False, False, 4)
         self.refresh_automatic()
         self.status = Gtk.Label(label="Check for Debian and OS2121 updates.")
         self.status.set_xalign(0)
         self.status.set_line_wrap(True)
         box.pack_start(self.status, False, False, 0)
+        self.progress = Gtk.ProgressBar()
+        self.progress.set_no_show_all(True)
+        self.progress.get_accessible().set_name("Update progress")
+        box.pack_start(self.progress, False, False, 0)
         self.detail = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
         self.detail.set_left_margin(9)
         self.detail.set_right_margin(9)
@@ -100,7 +126,44 @@ class Updates(Gtk.Window):
         self.details.connect("clicked", self.show_details)
         self.apply.connect("clicked", lambda *_: self.start("apply"))
         self.connect("delete-event", lambda *_: self.busy)
-        self.connect("destroy", lambda *_: Gtk.main_quit())
+        self.poll_id = GLib.timeout_add(350, self.poll_progress)
+        self.connect("destroy", self.stop_polling)
+        self.poll_progress()
+
+    def stop_polling(self, *_):
+        GLib.source_remove(self.poll_id)
+        Gtk.main_quit()
+
+    def poll_progress(self):
+        record = live_progress()
+        if record:
+            if not self.busy:
+                self.external_mode = record["mode"]
+                self.token = None
+                self.check.set_sensitive(False)
+                self.apply.set_sensitive(False)
+                self.auto_button.set_sensitive(False)
+            stage = record["stage"]
+            self.status.set_text("Automatic update · " + stage if record["mode"] == "auto-run" else stage)
+            self.progress.show()
+            percent = record.get("percent")
+            if type(percent) in (int, float) and 0 <= percent <= 100:
+                self.progress.set_fraction(percent / 100)
+                self.progress.set_text(f"{percent:.0f}%")
+                self.progress.set_show_text(True)
+            else:
+                self.progress.set_show_text(False)
+                self.progress.pulse()
+        elif self.busy:
+            self.progress.set_show_text(False)
+            self.progress.pulse()
+        elif self.external_mode:
+            self.progress.hide()
+            self.external_mode = None
+            self.refresh_automatic()
+            self.check.set_sensitive(True)
+            self.status.set_text("Update activity ended. Check for available updates.")
+        return GLib.SOURCE_CONTINUE
 
     def refresh_automatic(self):
         try:
@@ -109,24 +172,26 @@ class Updates(Gtk.Window):
         except FileNotFoundError:
             paused = False
         except OSError:
-            self.auto_button.set_label("Unavailable")
+            self.auto_button.set_inconsistent(True)
             self.auto_button.set_sensitive(False)
             self.auto_status.set_text("Automatic update status could not be read. You can still check for updates.")
             return
-        self.auto_action = "auto-on" if paused else "auto-off"
+        self.auto_button.handler_block(self.auto_handler)
+        self.auto_button.set_inconsistent(False)
+        self.auto_button.set_active(not paused)
+        self.auto_button.handler_unblock(self.auto_handler)
         self.auto_button.set_sensitive(True)
-        self.auto_button.set_label("Enable" if paused else "Pause")
-        label = "Automatic Magnesium updates are paused." if paused else "Automatic Magnesium updates are on · Daily"
+        label = "Scheduled updates are off." if paused else "Checks daily for signed Magnesium packages."
         try:
             result = json.loads((AUTO_STATE / "automatic.json").read_text())
             when = datetime.fromtimestamp(result["checked"]).strftime("%d %b, %H:%M")
             if "installed" not in result:
-                outcome = "Check incomplete. Will retry when enabled."
+                outcome = "Last automatic check did not finish."
             elif result["installed"]:
                 outcome = f"{result['installed']} packages updated. Sign out and back in to reload Magnesium."
             else:
                 outcome = "Up to date."
-            label += f"\n{when} · {outcome}"
+            label += f"\nLast automatic check · {when} · {outcome}"
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
             pass
         self.auto_status.set_text(label)
@@ -179,7 +244,7 @@ class Updates(Gtk.Window):
         dialog.show_all()
 
     def start(self, mode):
-        if self.busy or (mode == "apply" and self.token is None):
+        if self.busy or self.external_mode or (mode == "apply" and self.token is None):
             return
         args = ["/usr/bin/pkexec", "/usr/lib/os2121/apt-update", mode]
         if mode == "apply":
@@ -189,10 +254,13 @@ class Updates(Gtk.Window):
         self.check.set_sensitive(False)
         self.apply.set_sensitive(False)
         self.auto_button.set_sensitive(False)
-        self.status.set_text({"check": "Checking signed repositories…",
-                              "apply": "Installing the selected updates…",
-                              "auto-on": "Enabling automatic Magnesium updates…",
-                              "auto-off": "Pausing automatic Magnesium updates…"}[mode])
+        self.status.set_text({"check": "Starting the signed repository check…",
+                              "apply": "Preparing the reviewed updates for installation…",
+                              "auto-on": "Turning scheduled updates on…",
+                              "auto-off": "Turning scheduled updates off…"}[mode])
+        self.progress.set_show_text(False)
+        self.progress.pulse()
+        self.progress.show()
         self.detail.get_buffer().set_text("")
 
         def worker():
@@ -210,6 +278,7 @@ class Updates(Gtk.Window):
 
     def finish(self, mode, result, error):
         self.busy = False
+        self.progress.hide()
         self.check.set_sensitive(True)
         self.auto_button.set_sensitive(True)
         self.refresh_automatic()
@@ -218,7 +287,7 @@ class Updates(Gtk.Window):
             message = "Check could not finish." if mode == "check" else "Update request could not finish."
             detail = error
         elif mode in ("auto-on", "auto-off"):
-            message = "Automatic updates enabled." if mode == "auto-on" else "Automatic updates paused."
+            message = "Scheduled updates turned on." if mode == "auto-on" else "Scheduled updates turned off."
         elif mode == "check":
             items = result["packages"]
             count = len(items)

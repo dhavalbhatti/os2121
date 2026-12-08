@@ -2,7 +2,13 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
-## Magnesium 0.1.6
+## Magnesium 0.1.7 update
+
+Existing VMs can install this release through **Hub → System → Updates**. Restart the guest after installation, then open **Settings → Display** to inspect the guest pixel dimensions, scale and VMware session status. In Fusion on a Retina Mac, enable full-resolution rendering and select the display option that resizes the guest to its window. Resize the window to see the guest dimensions change.
+
+The updated System updates window shows live stages and APT-reported progress during an update. The automatic installation checkbox controls the daily schedule. The new interface appears when you reopen the updater after this upgrade.
+
+## Magnesium 0.1.6 installer
 
 The ARM64 internet installer includes all six 0.1.6-1 Magnesium packages. The native Debian installer uses the updated Magnesium banners. After local sign-in, a geometric first-use screen lets you choose ChatGPT, Claude or Gemini, review screen sharing, and open the web workspace or its separate desktop assistant.
 
@@ -34,7 +40,7 @@ The eye opens the screenshot controls from the first session. Choose a window or
 
 Open **Hub → System → Updates**, check the repositories, review the packages and install. Use the administrator password created during installation. Reopen the affected app, sign out for session changes, or restart for kernel/firmware changes as indicated. Debian supplies its own packages. OS2121 packages come from the signed APT feed in this repository. The installer contains the OS2121 public signing key. The update-signing private key is outside this repository.
 
-Signed Magnesium package updates run automatically. The timer checks after boot, then hourly, and skips work for 24 hours after a successful check. While the guest is powered off it cannot fetch updates. The Updates window shows the last result and provides pause/resume and manual controls. The installer installs a prioritized list of two transports for the same signed archive. APT verifies the signed release, indexes and package contents on either path. System details lists the installed versions. Manual review and installation also cover available Debian updates.
+Signed Magnesium package updates run automatically. The timer checks after boot, then hourly, and skips work for 24 hours after a successful check. The Updates window shows the last result, permits changing the automatic update schedule preference and supports a manual package review. The installer configures two mirrors of the signed archive. APT verifies the signed release, indexes and package contents on either path. System details lists the installed versions. Manual review and installation also cover available Debian updates.
 
 ## Rebuild
 

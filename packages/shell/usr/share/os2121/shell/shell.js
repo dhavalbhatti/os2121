@@ -458,17 +458,7 @@
       body.append(field('Finish',finishes[state.finish]||'Magnesium',button('Choose a finish',openAppearance)),
         field('Motion','Material and panel transitions',pick({on:'On',off:'Reduced'},state.motion===false?'off':'on',async v=>{await setting('motion',v==='on');applyAppearance()})));
     }
-    if(systemSection==='Display'){const disp=machine.display||{};body.append(field('Display scale',disp.width&&disp.height?disp.width+' × '+disp.height:'Guest display',pick({auto:'Automatic','1':'100%','1.25':'125%','1.5':'150%','1.75':'175%','2':'200%'},state.scale||'auto',async v=>{await setting('scale',v);await status();notify('Display scale updated.')})));
-      if(machine.virtualization==='vmware'){
-        body.append(field('VMware guest tools',disp.vmwareTools?'System service running':'Guest service unavailable',button('Fit guest display',async()=>{await call('display.fit');await status();paint()})),
-          field('Shared clipboard',disp.autoFit?'Desktop agent running. Enable copy and paste in Fusion → Settings → Isolation.':'Desktop agent unavailable',button('Reconnect',async()=>{await call('display.reconnect');await status();paint()})));
-      }
-      MagDisplay.mount(body,{call,notify,status});
-      if(disp.width&&disp.height){
-        const figure=el('figure',null,'display-preview'),screen=el('div',disp.width+' × '+disp.height,'display-screen');
-        screen.style.aspectRatio=String(disp.width/disp.height);figure.append(screen,el('figcaption',disp.output||'Guest display'));body.append(figure);
-      }
-    }
+    if(systemSection==='Display')MagDisplay.mount(body,{machine,state,call,notify,status,setting,field,pick,button,el});
     if(systemSection==='Privacy'){
       const sharing=el('section');body.append(el('h3','Screen awareness'),sharing);awarenessControls(sharing);
     }
@@ -487,7 +477,10 @@
       else {for(const pane of q('#panes').children)pane.dataset.active=String(pane.dataset.app===active);chrome()}
     }catch(e){console.warn(e.message)}
   }
-  async function status(){machine=await call('system.status');if(!machine||typeof machine!=='object')machine={};chrome()}
+  async function status(){
+    machine=await call('system.status');if(!machine||typeof machine!=='object')machine={};
+    MagDisplay.update(machine);chrome();
+  }
   function tick(){q('#clock').textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
   async function focus(force){const desired=force??!sound;await MagnesiumFocus.set(desired);sound=MagnesiumFocus.active;chrome()}
   const actions={'open files':()=>app('files'),'open notes':()=>app('notes'),'open settings':()=>app('settings'),'open calculator':()=>app('calculator'),'open browser':()=>launch('chromium'),'show desktop':desktop,'start focus':()=>focus(true),'stop focus':()=>focus(false),'show windows':()=>panel('stack'),'open updates':()=>launch('updates'),'open agent':()=>panel('tools'),'open workspace':()=>state.workspace?launch(state.workspace):panel('agents'),'tile notes and files':()=>{if(!open.includes('files'))open.push('files');active='files';split('notes')},'help':()=>panel('voice')};
@@ -509,6 +502,11 @@
     }));
     window.os2121CanOpenFile=true;
     setInterval(()=>{if(!document.hidden)invoke(status)()},12000);
+    let resizeTimer;
+    window.addEventListener('resize',()=>{
+      clearTimeout(resizeTimer);
+      if(q('[data-display-settings]'))resizeTimer=setTimeout(invoke(status),600);
+    });
     let polling=false;
     setInterval(async()=>{if(polling||(!visible.some(nativeId)&&popup!=='stack'))return;polling=true;
       try{await refreshWindows()}finally{polling=false}
