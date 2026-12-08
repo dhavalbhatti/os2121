@@ -64,6 +64,8 @@ tools/build-feed --debs out/debs --out apt --gpg-key D4A176C4DD88E1F8DF4A1B59952
 
 Commit the source, package pool and signed `apt/dists` metadata together. The **Verify published package feed** workflow runs when the signed release changes on `main`. To run it manually after publishing, run `tools/verify-published-feed NEW_COMMIT --previous PREVIOUS_RELEASE_COMMIT --purge` from the matching release checkout on Debian 13. Supply full commit hashes. The command verifies the signed metadata and both architectures at the immutable release and raw branch URLs, purges the mutable CDN paths, and checks what older clients receive when they revalidate a previous release. Run it without `--purge` from another network to check a second location. The output identifies the responding edge when available.
 
+If a CDN still serves older bytes, the workflow waits and retries the affected path. Twice a day it checks for a verification receipt for the current feed and verifier. It repeats the network checks only when a receipt is missing or expired. A manual workflow run always performs the checks.
+
 Announce the release after the checks pass. Keep the immutable package archives available for clients with an update already in progress. Preserve versioned user data when changing its format. Use a fresh virtual disk to test first installation.
 
 Debian components retain their upstream notices and licenses. See the installed packages under `/usr/share/doc`.

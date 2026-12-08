@@ -34,16 +34,31 @@ def read(url, headers=None):
         return response.read(), response.headers
 
 
-def wait_for(operation, seconds):
-    deadline = time.monotonic() + seconds
+class StaleResponse(ValueError):
+    def __init__(self, url, reason):
+        super().__init__(f"{url}: {reason}")
+        self.url = url
+
+
+def wait_for(operation, seconds, on_stale=None):
+    start = time.monotonic()
+    deadline = start + seconds
+    repurge_at = iter((start + 180, start + 480))
+    next_purge = next(repurge_at)
+    delay = 4
     while True:
         try:
             return operation()
         except (OSError, ValueError) as error:
-            if time.monotonic() >= deadline:
+            now = time.monotonic()
+            if now >= deadline:
                 raise
             print(f"Waiting for publication: {error}", flush=True)
-            time.sleep(min(8, max(0, deadline - time.monotonic())))
+            if on_stale and isinstance(error, StaleResponse) and next_purge is not None and now >= next_purge:
+                on_stale(error.url)
+                next_purge = next(repurge_at, None)
+            time.sleep(min(delay, max(0, deadline - time.monotonic())))
+            delay = min(delay * 2, 45)
 
 
 def confirm(url, expected, headers=None):
@@ -51,10 +66,10 @@ def confirm(url, expected, headers=None):
         data, response = read(url, headers)
     except HTTPError as error:
         if error.code == 304:
-            raise ValueError(f"{url} returned 304 for a previous release validator.") from error
+            raise StaleResponse(url, "304 for a previous release validator") from error
         raise
     if data != expected:
-        raise ValueError(f"Unexpected content at {url} (SHA256 {hashlib.sha256(data).hexdigest()}).")
+        raise StaleResponse(url, f"unexpected content (SHA256 {hashlib.sha256(data).hexdigest()})")
     return response
 
 
@@ -143,7 +158,13 @@ def main():
     if args.purge:
         with ThreadPoolExecutor(max_workers=3) as pool:
             list(pool.map(purge, canonical))
-    wait_for(lambda: check_route(CDN, "main"), args.wait)
+
+    def repurge_mutable(url):
+        path = url.removeprefix(CDN.format(ref="main") + "/")
+        if path in canonical:
+            purge(path)
+
+    wait_for(lambda: check_route(CDN, "main"), args.wait, repurge_mutable if args.purge else None)
 
 
 if __name__ == "__main__":
