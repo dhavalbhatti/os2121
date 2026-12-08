@@ -2,17 +2,18 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
-## Magnesium 0.1.3
+## Magnesium 0.1.4
 
-Both ARM64 images use Debian Installer's native graphical and keyboard interfaces. Debian handles language, keyboard, networking, user accounts, disk partitioning, software selection, error messages and reboot. The graphical interface uses Magnesium header artwork. The OS2121 desktop packages, VMware guest tools and signed update settings are installed on the target system.
+The ARM64 internet installer adapts the original AI Voice OS 0.4.0 graphical installation flow to OS2121 Magnesium. Its graphical welcome leads into Debian's language, keyboard, local account and disk setup. The installer selects the Magnesium desktop packages automatically. First desktop login opens the OS2121 workspace chooser.
+
+This release fixes a startup conflict between the GTK 3 Magnesium shell and the GTK 4 libraries installed for other apps. The desktop now selects GDK 3 explicitly before loading its window and WebKit interface. Fusion uses a software renderer for the shell. If startup still fails, the local session offers retry, files, a terminal and the startup log at ~/.local/state/os2121/session.log.
 
 ## Install in VMware Fusion
 
-1. Create an ARM64 Linux virtual machine with UEFI, or power off the VM from a previous installation attempt. Attach the 0.1.3 ISO to its CD/DVD drive, connect the VM network adapter, and choose manual installation if Fusion offers the choice.
-2. A starting configuration is 4 virtual CPUs, 8 GB RAM and a 40 GB virtual disk. Enable full-resolution Retina display and automatic guest resizing in Fusion if offered. For voice input, connect the virtual sound device and grant Fusion access to the Mac microphone.
-3. Choose **Graphical install** for Debian's mouse and keyboard interface. **Install** starts its keyboard interface. Follow Debian's screens and check the selected virtual disk before confirming partition changes. The installer needs a reachable Debian mirror to download packages.
-4. At **Software selection**, leave **standard system utilities** selected. For a Magnesium-only desktop, clear **Debian desktop environment**, GNOME and any other desktop environments. The installer adds Magnesium independently.
-5. When Debian asks you to restart, disconnect the installer image and boot from the virtual disk. Sign in to the Magnesium desktop with the Linux account you created. AI account sign-in and guest display preferences are available after login.
+1. Use an ARM64 Linux virtual machine with UEFI on an Apple silicon Mac. Power off the VM, attach the 0.1.4 internet ISO to its CD/DVD drive, connect the guest network adapter, and choose manual installation if Fusion offers the choice.
+2. A starting configuration is 4 virtual CPUs, 8 GB RAM and a 40 GB virtual disk. For high-DPI displays, enable full-resolution Retina display and automatic guest resizing in Fusion if offered. Voice input requires a guest sound device and permission for Fusion to use the Mac microphone.
+3. Start the VM from the ISO. The first boot entry opens graphical setup. A keyboard installer is also available. Use the native dialogs to set the Linux username and password. Review the virtual disk and confirm before writing partitions. The installer downloads Debian dependencies from a package mirror.
+4. Disconnect the ISO when setup asks you to restart. At the sign-in screen, use the Linux username and password created in step 3. The Magnesium desktop then offers ChatGPT, Claude and Gemini, with a choice to connect later.
 
 ## Use the desktop
 
@@ -31,19 +32,11 @@ Both ARM64 images use Debian Installer's native graphical and keyboard interface
 
 Open **Settings → Updates**, check the repositories, review the packages and install. Use the administrator password created during installation. Reopen the affected app, sign out for session changes, or restart for kernel/firmware changes as indicated. Debian supplies its own packages. OS2121 packages come from the signed APT feed in this repository. The installer contains the OS2121 public signing key. The update-signing private key is outside this repository.
 
-The 0.1.3 ISO includes **System details** in Updates. Earlier installations can receive the revised desktop, workspace integrations and updater from this same signed feed. Use the new ISO to get the revised pre-installation experience on a new virtual disk.
+The 0.1.4 ISO includes **System details** in Updates. Earlier installations can receive the revised desktop, workspace integrations and updater from this same signed feed. Use the new ISO to get the revised pre-installation experience on a new virtual disk.
 
 ## Rebuild
 
-Use release-0.1.2 for this installer or release-0.1.0 for the first installer baseline. The main branch follows the current update packages. Use a Debian 13 build machine with Python 3, GnuPG, dpkg-dev, xorriso, cpio, curl, mtools, gzip, xz-utils and the Go compiler. See installer/README.md for the installer-specific build inputs. Run from this checkout:
-
-```sh
-tools/build-packages out/debs
-tools/build-iso --debs out/debs --output out/OS2121-Magnesium-0.1.3-arm64-netinst.iso
-sha256sum out/OS2121-Magnesium-0.1.3-arm64-netinst.iso
-```
-
-For the smaller internet image, add --netboot and name the output OS2121-Magnesium-0.1.3-arm64-internet.iso. Both versions include the same six OS2121 packages and native Debian installation screens. The compact image downloads Debian's base system and additional installer modules. The full netinst CD carries the base system and installer modules. Both need a Debian mirror for additional desktop dependencies, including the browser and VMware guest tools. The builder checks its pinned Debian inputs before assembling an image. The first physical target and AMD64 installer are separate validation milestones.
+The release-0.1.4 branch contains the release source. See [installer build instructions](installer/README.md) for the media, package and rebuild commands. This release targets VMware Fusion on Apple silicon.
 
 ## Publish a package update
 

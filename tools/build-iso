@@ -21,6 +21,7 @@ NETBOOT_INITRDS = ("initrd.gz", "gtk/initrd.gz")
 # Debian's signed trixie InRelease authenticates its installer SHA256SUMS.
 NETBOOT_IMAGES = "dists/trixie/main/installer-arm64/20250803+deb13u8/images/netboot"
 GTK_MINI_SHA256 = "391245851f4dc87f8d3d4323f80a5bf26fbff717de49139278a58f551dd6a600"
+VOICE_040_SHA256 = "335ebb1cbe914c70657d912b1387e370e821d4f5dc67ec703fa97c5fa7a0340a"
 TEXT_INITRD_SHA256 = "f4a107c98f557563d7129926a2c5314889cc5f1a2561d9a0b4eb916d749e6a1c"
 
 
@@ -66,7 +67,31 @@ def install_payload(root, packages):
             raise SystemExit(f"Unexpected package identity: {package.name}, {actual}, {arch}")
         copy_asset(package, root / "os2121/debs" / package.name, 0o644)
     copy_asset(INSTALLER / "prepare-packages", root / "usr/lib/pre-pkgsel.d/50os2121", 0o755)
-    copy_asset(INSTALLER / "install-target", root / "usr/lib/finish-install.d/08install-os2121", 0o755)
+    native = INSTALLER / "native"
+    files = (
+        (INSTALLER / "install-target", "os2121/install-target", 0o755),
+        (native / "stage-packages", "os2121/stage-packages", 0o755),
+        (native / "preseed.cfg", "preseed.cfg", 0o644),
+        (native / "before-menu", "usr/lib/debian-installer.d/S67os2121", 0o644),
+        (native / "welcome", "os2121/welcome", 0o755),
+        (native / "questions.templates", "var/lib/dpkg/info/os2121.templates", 0o644),
+        (native / "finish", "usr/lib/finish-install.d/08install-os2121", 0o755),
+        (native / "completed", "usr/lib/finish-install.d/18os2121-completed", 0o755),
+    )
+    for source, name, mode in files:
+        copy_asset(source, root / name, mode)
+
+
+def brand_installer(root, medium):
+    # Debian Installer reads its display title from lsb-release. The release
+    # identity and installation medium still belong to the upstream installer.
+    path = root / "etc/lsb-release"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(
+        'DISTRIB_ID=Debian\nDISTRIB_DESCRIPTION="OS2121 Magnesium 0.1.4 Internet Installer"\n'
+        'DISTRIB_RELEASE="13 (trixie) - installer build 20250803+deb13u8"\n'
+        f'X_INSTALLATION_MEDIUM={medium}\n'
+    )
 
 
 def append_payload(initrd, root, epoch):
@@ -98,14 +123,19 @@ def update_manifest(path, staged, algorithm):
             checksum = digest(staged[name], algorithm)
             found.add(name)
         lines.append(checksum + separator + rest)
-    if found != set(staged):
+    if not set(CD_INITRDS).issubset(found):
         raise SystemExit(f"Source manifest {path.name} does not cover both installer archives")
+    for name in sorted(set(staged) - found):
+        lines.append(f"{digest(staged[name], algorithm)}  ./{name}\n")
     path.write_text("".join(lines))
 
 
 def build(base, packages, dest, work, text_initrd=None):
+    from_voice_iso = False
     if text_initrd is not None:
-        if digest(base, "sha256") != GTK_MINI_SHA256 or digest(text_initrd, "sha256") != TEXT_INITRD_SHA256:
+        source_hash = digest(base, "sha256")
+        from_voice_iso = source_hash == VOICE_040_SHA256
+        if source_hash not in (GTK_MINI_SHA256, VOICE_040_SHA256) or digest(text_initrd, "sha256") != TEXT_INITRD_SHA256:
             raise SystemExit("Netboot inputs do not match Debian's signed installer manifest.")
     elif digest(base, "sha512") != BASE_SHA512:
         raise SystemExit(f"Input does not match Debian's signed digest for {FILENAME}.")
@@ -130,22 +160,52 @@ def build(base, packages, dest, work, text_initrd=None):
         shutil.copyfile(text_initrd, staged[initrds[0]])
     payload = work / "payload"
     install_payload(payload, packages)
+    if text_initrd is not None:
+        copy_asset(INSTALLER / "native/preflight", payload / "usr/lib/partman/init.d/00os2121network", 0o755)
     epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "1795262400"))
+    if text_initrd is not None:
+        brand_installer(payload, "netboot")
     append_payload(staged[initrds[0]], payload, epoch)
     for name, target in (("header.png", "logo_debian.png"), ("header-dark.png", "logo_debian_dark.png")):
         copy_asset(INSTALLER / "theme" / name, payload / "usr/share/graphics" / target, 0o644)
+    copy_asset(INSTALLER / "theme/gtkrc", payload / "etc/gtk-2.0/gtkrc", 0o644)
+    if text_initrd is not None:
+        brand_installer(payload, "netboot-gtk")
     append_payload(staged[initrds[1]], payload, epoch)
+
+    # Adapt the earlier Voice OS graphical-first menu. Let the Debian frontends
+    # render every question, validate input, manage focus, and handle Back.
+    kernel = "/linux" if text_initrd is not None else "/install.a64/vmlinuz"
+    native = INSTALLER / "native"
+    grub = tree / "boot/grub/grub.cfg"
+    grub.parent.mkdir(parents=True, exist_ok=True)
+    cfg = (native / "grub.cfg").read_text().replace("@KERNEL@", kernel)
+    grub.write_text(cfg.replace("@GRAPHICAL_INITRD@", "/" + initrds[1]).replace("@TEXT_INITRD@", "/" + initrds[0]))
+    info = tree / ".disk/info"
+    info.parent.mkdir(exist_ok=True)
+    info.write_text("OS2121 Magnesium 0.1.4 ARM64 Internet Installer - Debian 13 (trixie)\n")
+    branding = {"boot/grub/grub.cfg": grub, ".disk/info": info}
+    for source in sorted((INSTALLER / "theme/boot").iterdir()):
+        branding["boot/grub/themes/os2121/" + source.name] = source
+    extracted.update(branding)
     if text_initrd is None:
-        update_manifest(manifest, staged, "md5")
+        update_manifest(manifest, {**staged, **branding}, "md5")
     changes = []
+    if from_voice_iso:
+        # The predecessor keeps its desktop and the assembler's source ZIP in
+        # separate paths. Neither its package set nor its overlay is distributed.
+        changes.extend(["-rm_r", "/voiceos", "/voice-os", "/START-HERE.txt", "--"])
+
     for name, path in extracted.items():
-        os.utime(path, (epoch, epoch))
+        if path.is_relative_to(work):
+            os.utime(path, (epoch, epoch))
         changes.extend(["-map", str(path), "/" + name])
     # Reproduce the boot catalog, system area and appended EFI partition from the
-    # current pinned CD. Original GRUB menus, shim, kernel and recovery stay upstream.
+    # pinned base. Firmware loaders and the kernel remain upstream.
     result = work / "system.iso"
     subprocess.run(["xorriso", "-abort_on", "FAILURE", "-indev", base, "-outdev", result,
-                    *changes, "-boot_image", "any", "replay", "-commit", "-end"], check=True)
+                    "-volid", "OS2121_014_NET", *changes, "-boot_image", "any", "replay",
+                    "-commit", "-end"], check=True)
     os.replace(result, dest)
 
 
@@ -153,7 +213,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--netboot", action="store_true",
                         help="Build the compact online image using Debian's graphical netboot mini.iso")
-    parser.add_argument("--base-iso", type=Path, help=f"Cached {FILENAME} or, with --netboot, the upstream GTK mini.iso")
+    parser.add_argument("--base-iso", type=Path, help=f"Cached {FILENAME} or, with --netboot, Voice OS 0.4.0 ARM64 Internet ISO / upstream GTK mini.iso")
     parser.add_argument("--text-initrd", type=Path, help="With --netboot, the corresponding official ARM64 text initrd.gz")
     parser.add_argument("--debs", type=Path, required=True, help="Directory containing the six OS2121 packages")
     parser.add_argument("--output", type=Path, required=True, help="Destination ISO")

@@ -7,6 +7,10 @@ import sqlite3
 import subprocess
 import uuid
 
+# Capture the login environment before the host selects its own renderer.
+APP_ENV = os.environ.copy()
+APP_ENV.pop('OS2121_SHELL_RENDERER', None)
+
 DATA = Path(os.environ.get('XDG_DATA_HOME', Path.home()/'.local/share')) / 'os2121'
 RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 'os2121'
 FINISHES = ('magnesium', 'magnesium-matte', 'storm-matte', 'snow', 'space', 'storm')
@@ -37,7 +41,7 @@ def output(argv):
 
 def launch(argv):
     subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     start_new_session=True, close_fds=True)
+                     env=APP_ENV, start_new_session=True, close_fds=True)
     return True
 
 def database():

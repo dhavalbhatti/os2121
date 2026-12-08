@@ -1,0 +1,8 @@
+# Magnesium colors for the standard Clearlooks Debian Installer frontend.
+gtk-theme-name = "Clearlooks"
+gtk-font-name = "DejaVu Sans 11"
+gtk-color-scheme = "bg_color:#f0efeb\nfg_color:#252523\nbase_color:#faf9f7\ntext_color:#252523\nselected_bg_color:#514c43\nselected_fg_color:#ffffff"
+style "magnesium-progress" {
+  bg[PRELIGHT] = "#635d52"
+}
+class "GtkProgressBar" style "magnesium-progress"

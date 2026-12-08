@@ -1,0 +1,17 @@
+#!/bin/sh
+# Expose packaged archives at stable, apt-readable paths in the installed system.
+set -eu
+stage=/var/cache/os2121-installer
+umask 022
+mkdir -p "/target$stage"
+for component in desktop shell platform agents updates feedback; do
+    set -- "/os2121/debs/os2121-${component}"_*.deb
+    if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+        logger -t os2121 "Missing or ambiguous installation media package: $component"
+        exit 1
+    fi
+    path="$stage/os2121-$component.deb"
+    cp "$1" "/target$path"
+    chmod 0644 "/target$path"
+    printf '%s\n' "$path"
+done

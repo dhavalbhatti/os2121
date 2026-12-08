@@ -6,12 +6,19 @@ import os
 from pathlib import Path
 import re
 import sys
-import traceback
+from common import database
+
+# Mesa/WebKit read these at startup. The local host can use the software path
+# without changing the renderer of the Chromium workspaces it launches.
+SOFTWARE_RENDERING = os.environ.pop('OS2121_SHELL_RENDERER', '') == 'software'
+if SOFTWARE_RENDERING:
+    os.environ.update(WEBKIT_DISABLE_DMABUF_RENDERER='1',
+                      WEBKIT_DISABLE_COMPOSITING_MODE='1', LIBGL_ALWAYS_SOFTWARE='1')
 import gi
+gi.require_version('Gdk','3.0')
 gi.require_version('Gtk','3.0')
 gi.require_version('WebKit2','4.1')
 from gi.repository import Gdk, GLib, Gtk, WebKit2
-from common import database
 from display import configure
 from native import dispatch
 from awareness import preference
@@ -49,6 +56,8 @@ class Host:
             WebKit2.UserScriptInjectionTime.START,[self.url],None))
         self.web=WebKit2.WebView.new_with_user_content_manager(manager)
         settings=self.web.get_settings()
+        if SOFTWARE_RENDERING:
+            settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
         settings.set_property('enable-developer-extras',False)
         settings.set_property('javascript-can-open-windows-automatically',False)
         self.web.connect('decide-policy',self.policy)
@@ -64,6 +73,8 @@ class Host:
         self.window.set_decorated(False)
         self.window.add(self.web)
         self.window.connect('destroy',Gtk.main_quit)
+        self.crashes=0
+        self.failed=False
         self.pending_resize=0
         self.requests=concurrent.futures.ThreadPoolExecutor(max_workers=4)
         self.screen=self.window.get_screen()
@@ -72,12 +83,15 @@ class Host:
         self.geometry()
         self.window.show_all()
         self.web.load_uri(self.url)
-        self.crashes=0
 
     def process_terminated(self,web,reason):
         self.crashes+=1
-        if self.crashes<=2: web.reload()
-        else: self.window.destroy()
+        print(f'Magnesium web process terminated: {reason.value_nick}',file=sys.stderr,flush=True)
+        if self.crashes == 1:
+            web.reload()
+        else:
+            self.failed=True
+            self.window.destroy()
 
     def policy(self,web,decision,kind):
         if kind in (WebKit2.PolicyDecisionType.NAVIGATION_ACTION,WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION):
@@ -171,6 +185,7 @@ def main():
     host=Host()
     Gtk.main()
     host.requests.shutdown(wait=False,cancel_futures=True)
+    return 1 if host.failed else 0
 
 if __name__=='__main__':
-    main()
+    sys.exit(main())

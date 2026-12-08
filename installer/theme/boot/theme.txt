@@ -1,0 +1,34 @@
+title-text: ""
+desktop-image: "wallpaper.png"
+desktop-image-scale-method: "crop"
+desktop-color: "#252524"
+terminal-font: "Unifont Regular 16"
+terminal-left: "2%"
+terminal-top: "2%"
+terminal-width: "96%"
+terminal-height: "96%"
+
++ label {
+  left = 7%
+  top = 16%
+  width = 82%
+  height = 28
+  text = "OS2121 Magnesium"
+  font = "Unifont Regular 16"
+  color = "#f5f4ef"
+}
+
++ boot_menu {
+  left = 7%
+  top = 27%
+  width = 83%
+  height = 58%
+  item_font = "Unifont Regular 16"
+  item_color = "#d3d0c9"
+  selected_item_color = "#ffffff"
+  selected_item_pixmap_style = "selected_*.png"
+  item_height = 30
+  item_padding = 5
+  item_spacing = 3
+  scrollbar = false
+}

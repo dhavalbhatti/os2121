@@ -1,0 +1,6 @@
+#!/bin/sh
+. /usr/share/debconf/confmodule
+db_title 'OS2121 Magnesium'
+db_input critical os2121/welcome || true
+db_go || exit 0
+touch /tmp/os2121-welcome-seen

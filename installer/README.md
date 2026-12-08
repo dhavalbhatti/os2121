@@ -1,21 +1,23 @@
-# OS2121 Magnesium installer
+# OS2121 Magnesium 0.1.4 installer
 
-The full 0.1.3 image uses the official Debian 13.8 ARM64 netinst CD. The smaller internet image uses Debian's official graphical netboot mini.iso and matching text installer. Select **Graphical install** in VMware Fusion on Apple silicon for Debian's graphical interface, or **Install** for keyboard-based setup. Connect the guest network adapter and allow access to a Debian package mirror. The full CD includes Debian's installer modules and base system. The compact image downloads these from a Debian mirror. Both fetch additional packages for Chromium and the full Magnesium desktop.
+This release adapts the installer from the original Voice OS 0.4.0 Internet ARM64 ISO. That release used Debian 13.8's graphical netboot installer and an installer recipe named installer030. The OS2121 build uses its graphical-first boot flow, native welcome and completion dialogs, keyboard/account/disk questions, and package-mirror defaults. Use it on VMware Fusion with an ARM64 UEFI guest and internet access.
 
-## What the user sees
+## Install
 
-Debian owns the installer screens, questions, mouse and keyboard input, partitioning, package selection, progress, errors and restart. The normal graphical screens use OS2121 header artwork fitted to the original header dimensions. Debian's fonts, widgets and translations remain available. Expert, rescue and accessibility options are available from the Debian boot menu.
+Boot the ISO and let the highlighted graphical entry start. Debian's GTK installer handles mouse and keyboard input. Choose the language, keyboard, local account and virtual disk. The network preflight checks the signed Debian archive index before partitioning. Review the selected disk before confirming any partition changes. The installer chooses the Magnesium package set and downloads its Debian dependencies. A separate keyboard entry is available.
 
-The standard **Software selection** screen stays available. For a small installation, clear the Debian desktop environment and other desktop environments, and keep standard system utilities. OS2121 adds Magnesium separately. Set appearance, display scaling and AI accounts on the installed desktop.
+Disconnect the ISO at the completion prompt, restart and sign in with the local Linux account. The installed desktop launches the existing Magnesium workspace chooser. ChatGPT, Claude and Gemini sign-in takes place inside the desktop.
 
-## How the desktop is installed
+## Build an ARM64 internet ISO
 
-The installer carries six OS2121 packages. Its pre-pkgsel hook stages their files inside the target and adds them to Debian's extra-package list, preserving previous entries. Debian's own software-installation step resolves the dependencies, including VMware guest tools, and reports package download failures. Its finish-install hook checks the package states, enables the Magnesium login session and cleans the staging directory. Both OS2121 hooks skip rescue mode. The OS2121 checks write to the installer syslog and to the target's /var/log/installer/os2121-install.log. If a package install fails, use Debian's installer menu to retry **Select and install software** after restoring mirror access.
+Use Python 3.11 or later, curl, gzip, cpio, xorriso and Debian package tools. Building the desktop packages also requires GnuPG. From the repository root:
 
-## Rebuild and refresh
+```sh
+tools/build-packages out/debs
+tools/build-iso --netboot --debs out/debs --output out/OS2121-Magnesium-0.1.4-arm64-internet.iso
+sha256sum out/OS2121-Magnesium-0.1.4-arm64-internet.iso
+```
 
-Use the repository's tools/build-packages and tools/build-iso commands. Pass --base-iso with a local copy of debian-13.8.0-arm64-netinst.iso to reuse a download. The builder checks the source image digest before modifying release media. The original netinst CD, SHA512SUMS and SHA512SUMS.sign are published together in Debian's versioned arm64/iso-cd directory.
+To rebuild from the historical media, pass --base-iso with Voice-OS-0.4.0-Internet-arm64.iso and --text-initrd with Debian's matching ARM64 text initrd.gz. The original Voice OS image has SHA-256 335ebb1cbe914c70657d912b1387e370e821d4f5dc67ec703fa97c5fa7a0340a. The OS2121 image carries its own six packages. Their installed applications, provider sessions and data belong to OS2121.
 
-For the compact image, add --netboot to tools/build-iso. In this mode --base-iso accepts the pinned graphical mini.iso, and --text-initrd accepts Debian's matching ARM64 text initrd. Their checksums are published in the ARM64 Debian Installer image manifest authenticated by trixie InRelease. A compact netboot image depends on its kernel still matching the installer modules on the chosen mirror.
-
-When updating the installer to a new Debian point release, verify the CD checksum file against the Debian CD signing key, pin the new image digest, and review the native media layout, artwork locations and Debian package hook contracts. Rebuild the ISO to deliver the new installer. Previously installed guests get desktop and system packages through signed APT updates.
+The Debian mirror must carry installer components matching the image's kernel. For a new Debian point release, update the pinned installer inputs and their digests together, then build new media. Desktop updates for installed guests use APT.

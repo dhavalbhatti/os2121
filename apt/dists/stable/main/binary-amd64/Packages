@@ -107,6 +107,22 @@ Description: Magnesium desktop session, display and native user controls
  An X11 session with VMware guest integration, automatic display sizing,
  native file handling and a narrowly scoped desktop bridge.
 
+Package: os2121-platform
+Version: 0.1.4-1
+Architecture: all
+Maintainer: OS2121 Project <maintainers@os2121.com>
+Depends: poppler-utils, mpv, plymouth, plymouth-themes, python3, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, libgl1-mesa-dri, openbox, xserver-xorg, x11-xserver-utils, x11-utils, xterm, wmctrl, xdotool, lightdm, lightdm-gtk-greeter, dbus-user-session, dbus-daemon, open-vm-tools, open-vm-tools-desktop, chromium, network-manager, network-manager-gnome, pipewire-audio, wireplumber, pavucontrol, lxpolkit, xsettingsd, light-locker, gnome-keyring, libpam-gnome-keyring, thunar, blueman, bluez, xfce4-screenshooter, gnome-sound-recorder, brightnessctl, zenity
+Filename: pool/main/os2121-platform_0.1.4-1_all.deb
+Size: 403444
+MD5sum: f7564bec16fec1a8f80f3ecbcc162dff
+SHA1: 7292c9a2acc6df73e4fa4a8b0c96c4ad5ccced6d
+SHA256: e4d2fd2317d7a5bc966008f355c5793b3227f3c535a2f91761eccb16f0ba31bb
+Section: x11
+Priority: optional
+Description: Magnesium desktop session, display and native user controls
+ An X11 session with VMware guest integration, automatic display sizing,
+ native file handling and a narrowly scoped desktop bridge.
+
 Package: os2121-shell
 Version: 0.1.0-1
 Architecture: all

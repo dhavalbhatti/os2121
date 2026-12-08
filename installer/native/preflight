@@ -1,0 +1,28 @@
+#!/bin/sh
+# Verifies the selected archive before partman starts on the network installer.
+[ "$(debconf-get rescue/enable || true)" != true ] || exit 0
+. /usr/share/debconf/confmodule
+db_capb backup
+db_get mirror/protocol || true
+case "$RET" in https) protocol=https ;; *) protocol=http ;; esac
+db_get "mirror/$protocol/hostname" || true
+host=${RET:-deb.debian.org}
+db_get "mirror/$protocol/directory" || true
+directory=${RET:-/debian}
+db_get "mirror/$protocol/proxy" || true
+if [ -n "$RET" ]; then
+    export http_proxy="$RET" https_proxy="$RET"
+fi
+db_get mirror/suite || true
+suite=${RET:-trixie}
+index=/tmp/os2121-preflight.InRelease
+trap 'rm -f "$index"' 0
+while :; do
+    if wget -q -t 1 -T 15 -O "$index" "$protocol://$host${directory%/}/dists/$suite/InRelease" &&
+       gpgv --keyring /usr/share/keyrings/debian-archive-keyring.gpg "$index" >/dev/null 2>&1; then
+        exit 0
+    fi
+    db_fset os2121/mirror-unavailable seen false
+    db_input critical os2121/mirror-unavailable || true
+    db_go || exit 10
+done

@@ -6,21 +6,29 @@ set -eu
 log=/target/var/log/installer/os2121-install.log
 stage=/var/cache/os2121-installer
 
-# finish-install treats status 10 as a request to return to its own main menu.
-# Keep the target mounted if software installation or session setup was incomplete.
-trap 'result=$?; if [ "$result" -ne 0 ]; then
-    logger -t os2121 "Magnesium setup failed. Check /var/log/syslog and rerun Debian Select and install software before Finish the installation."
-    exit 10
-fi' 0
-
 mkdir -p /target/var/log/installer
+/os2121/stage-packages >> "$log" 2>&1
 in-target /bin/sh -ec '
-    for component in desktop shell platform agents updates feedback; do
-        status=$(dpkg-query -W -f="\${db:Status-Status}" "os2121-$component")
-        if [ "$status" != installed ]; then
-            echo "Missing installed package: os2121-$component" >&2
-            exit 1
+    cd /var/cache/os2121-installer
+    # A user can skip pkgsel or return to this stage following a mirror outage.
+    # Repair that case with the archives on this ISO, then verify every component.
+    install_needed=false
+    for pkg in ./os2121-*.deb; do
+        name=$(dpkg-deb -f "$pkg" Package)
+        wanted=$(dpkg-deb -f "$pkg" Version)
+        current=$(dpkg-query -W -f="\${Status} \${Version}" "$name" 2>/dev/null || true)
+        if [ "$current" != "install ok installed $wanted" ]; then
+            install_needed=true
         fi
+    done
+    if "$install_needed"; then
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get -o Acquire::Retries=3 -y --no-install-recommends install ./os2121-*.deb
+    fi
+    for pkg in ./os2121-*.deb; do
+        name=$(dpkg-deb -f "$pkg" Package)
+        wanted=$(dpkg-deb -f "$pkg" Version)
+        test "$(dpkg-query -W -f="\${Status} \${Version}" "$name")" = "install ok installed $wanted"
     done
     test -r /usr/share/xsessions/magnesium.desktop
     # Debian may have installed a second desktop chosen in tasksel. Give this
@@ -33,7 +41,7 @@ in-target /bin/sh -ec '
         debconf-set-selections
     systemctl enable --force lightdm.service
     systemctl set-default graphical.target
-' || {
+' >> "$log" 2>&1 || {
     echo 'Software or desktop configuration incomplete. See installer syslog.' >> "$log"
     exit 1
 }

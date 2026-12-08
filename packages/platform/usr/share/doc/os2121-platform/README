@@ -18,3 +18,11 @@ sign-in occurs exclusively in a separate browser process.
 Display scale is session-wide in this X11 implementation. A single VM screen
 is the release target. Mixed-density multi-monitor layouts and physical
 drivers require separate hardware verification.
+
+At sign-in Magnesium uses the logged-in user's D-Bus session. Its GTK shell
+uses Gdk 3 and Gtk 3. VMware uses software rendering for the desktop shell;
+other applications keep the normal session renderer. On other hardware the
+shell can retry in software. If it still cannot open, the signed-in session
+offers Files, Terminal, its startup log, retry, and sign-out. Startup output
+is kept in ~/.local/state/os2121/session.log (or $XDG_STATE_HOME/os2121).
+The previous sign-in's log is retained alongside it as session.previous.log.

@@ -1,0 +1,4 @@
+# Sourced by Debian Installer after it selects its native frontend.
+if [ ! -e /tmp/os2121-welcome-seen ] && [ "$(debconf-get rescue/enable || true)" != true ]; then
+    debconf -o d-i /os2121/welcome || true
+fi

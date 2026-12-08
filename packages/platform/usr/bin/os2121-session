@@ -6,28 +6,71 @@ export XDG_SESSION_DESKTOP=magnesium
 export XDG_SESSION_TYPE=x11
 export GDK_BACKEND=x11
 export GDK_SCALE=1
-runtime="${XDG_RUNTIME_DIR:?A running login session is required}/os2121"
-mkdir -p "$runtime"
-dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE >/dev/null 2>&1 || true
-/usr/lib/os2121/mg-display prepare
-openbox --config-file "$runtime/rc.xml" &
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+# Prefer the existing user bus so already running desktop services remain visible.
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    if [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+        export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+    else
+        exec dbus-run-session -- "$0" "$@"
+    fi
+fi
+
+runtime="$XDG_RUNTIME_DIR/os2121"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/os2121"
+mkdir -p "$runtime" "$state"
+log="$state/session.log"
+if [ -f "$log" ]; then mv -f "$log" "$state/session.previous.log"; fi
+exec >>"$log" 2>&1
+printf 'Starting Magnesium: %s\n' "$(date -Is)"
+dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE || true
+if /usr/lib/os2121/mg-display prepare; then
+    rc="$runtime/rc.xml"
+else
+    printf 'Could not prepare display preferences; using the installed window manager configuration.\n'
+    rc=/usr/share/os2121/platform/openbox.xml
+fi
+openbox --config-file "$rc" &
 wm=$!
 trap 'kill "$wm" 2>/dev/null || true' EXIT
 light-locker &
 for agent in /usr/bin/lxpolkit /usr/libexec/lxpolkit /usr/lib/*/lxpolkit /usr/lib/lxpolkit/lxpolkit; do
     if [ -x "$agent" ] && [ ! -d "$agent" ]; then "$agent" & break; fi
 done
-if [ "$(systemd-detect-virt --vm 2>/dev/null || true)" = vmware ]; then
+vm=$(systemd-detect-virt --vm 2>/dev/null || true)
+if [ "$vm" = vmware ]; then
     /usr/bin/vmware-user-suid-wrapper &
 fi
 if [ -x /usr/bin/nm-applet ]; then nm-applet --indicator >/dev/null 2>&1 & fi
-xsettingsd -c "$runtime/xsettings.conf" &
-echo "$!" > "$runtime/xsettings.pid"
-tries=0
-while [ "$tries" -lt 3 ]; do
-    if /usr/bin/os2121-shell; then exit 0; fi
-    tries=$((tries + 1))
-    if [ "$tries" -lt 3 ]; then sleep 1; fi
+if [ -f "$runtime/xsettings.conf" ]; then
+    xsettingsd -c "$runtime/xsettings.conf" &
+    echo "$!" > "$runtime/xsettings.pid"
+fi
+
+# Use the software renderer for the shell on Fusion. A physical desktop gets
+# its usual accelerated renderer first and the identical shell in software on failure.
+while :; do
+    if [ "$vm" != vmware ]; then
+        printf 'Starting Magnesium with the default renderer.\n'
+        if /usr/bin/os2121-shell; then exit 0; else printf 'Desktop exited with status %s.\n' "$?"; fi
+    fi
+    printf 'Starting Magnesium with the software renderer.\n'
+    if OS2121_SHELL_RENDERER=software /usr/bin/os2121-shell; then exit 0
+    else printf 'Software desktop exited with status %s.\n' "$?"; fi
+
+    while :; do
+        action=$(zenity --list --title='OS2121 Magnesium Recovery' --width=540 --height=370 \
+            --text='Your account is signed in. Choose how to continue.' \
+            --column='Action' --column='Description' --hide-column=1 --print-column=1 \
+            retry 'Retry Magnesium' log 'View startup log' files 'Open home folder' \
+            terminal 'Open terminal' logout 'Sign out') || exit 0
+        case "$action" in
+            retry) break ;;
+            log) zenity --text-info --title='Magnesium startup log' --filename="$log" --width=780 --height=460 || true ;;
+            files) thunar "$HOME" & ;;
+            terminal) xterm -T 'Magnesium recovery terminal' & ;;
+            logout) exit 0 ;;
+        esac
+    done
 done
-zenity --error --title='OS2121 Magnesium' --text='Magnesium could not open. Sign in again or choose Openbox from the login screen to repair this installation.'
-exit 1

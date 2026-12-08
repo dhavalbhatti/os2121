@@ -1,0 +1,38 @@
+Template: os2121/welcome
+Type: note
+Description: Install OS2121 Magnesium
+ Keep your virtual machine connected to the internet. Choose your language,
+ keyboard, local login and installation disk on the following screens.
+ Debian will ask you to confirm any changes to the disk.
+ .
+ After installation, sign in with the local username and password you create here.
+ You can then connect a ChatGPT, Claude or Gemini account in Magnesium.
+
+Template: os2121/mirror-unavailable
+Type: error
+Description: Cannot reach a verified Debian mirror
+ The installer could not retrieve and verify the Debian package index.
+ Check that the VMware network adapter is connected. Choose Continue to
+ retry, or Go Back to change network or mirror settings in the installer menu.
+
+Template: os2121/provision-error
+Type: error
+Description: Magnesium desktop installation is incomplete
+ Check that the virtual machine is connected to the internet. Choose Continue
+ to retry, or Go Back to return to Debian's installer menu.
+ Details are in /target/var/log/installer/os2121-install.log and /var/log/syslog.
+
+Template: os2121/completed
+Type: note
+Description: OS2121 Magnesium is installed
+ Disconnect the installer ISO from the VMware CD/DVD drive. Choose Continue
+ to restart, then sign in with the local username and password you created.
+ The desktop will offer the ChatGPT, Claude and Gemini workspaces.
+
+Template: finish-install/progress/install-os2121
+Type: text
+Description: Configuring the Magnesium desktop and VMware guest tools
+
+Template: partman/progress/init/os2121network
+Type: text
+Description: Checking the Debian package mirror

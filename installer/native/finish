@@ -1,0 +1,10 @@
+#!/bin/sh
+[ "$(debconf-get rescue/enable || true)" != true ] || exit 0
+. /usr/share/debconf/confmodule
+db_capb backup
+while ! /os2121/install-target; do
+    logger -t os2121 'Desktop provisioning incomplete. See the target installer log and Debian syslog.'
+    db_fset os2121/provision-error seen false
+    db_input critical os2121/provision-error || true
+    db_go || exit 10
+done
