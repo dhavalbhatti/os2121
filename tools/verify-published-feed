@@ -98,7 +98,9 @@ def main():
     signed = (directory / "InRelease").read_bytes()
     plain = (directory / "Release").read_bytes()
     with tempfile.TemporaryDirectory() as work:
-        if verified_release(directory, Path(work)) != plain:
+        # GNU gpgv emits the LF separating the signed text from its armor.
+        # Sequoia omits it. Everything up to that separator must match exactly.
+        if verified_release(directory, Path(work)) not in (plain, plain + b"\n"):
             raise ValueError("Local Release differs from its signed metadata.")
     metadata = plain.decode("utf-8")
     current_date = re.search(r"^Date: (.+)$", metadata, re.M).group(1)

@@ -2,7 +2,10 @@ name: Verify published package feed
 on:
   push:
     branches: [main]
-    paths: ['apt/dists/stable/InRelease']
+    paths:
+      - apt/dists/stable/InRelease
+      - tools/verify-published-feed
+      - .github/workflows/verify-package-feed.yml
 
 permissions:
   contents: read
@@ -19,12 +22,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Check signed release and refresh legacy update mirrors
-        env:
-          PREVIOUS: ${{ github.event.before }}
         run: |
           args=(--purge --wait 240)
-          if [[ "$PREVIOUS" != 0000000000000000000000000000000000000000 ]]; then
-            args+=(--previous "$PREVIOUS")
+          previous=$(git log -2 --format=%H -- apt/dists/stable/InRelease | sed -n '2p')
+          if [[ -n "$previous" ]]; then
+            args+=(--previous "$previous")
           fi
           tools/verify-published-feed "$GITHUB_SHA" "${args[@]}"
