@@ -67,8 +67,9 @@ def configure(scale=None, refresh=True):
     root=ET.fromstring(OPENBOX.read_text())
     ns={'o':'http://openbox.org/3.4/rc'}
     ET.register_namespace('',ns['o'])
-    for key,size in [('top',52),('bottom',64)]:
-        root.find('o:margins/o:'+key,ns).text=str(round(size*scalar))
+    for key,lower,fraction,upper in [('top',44,.058,60),('bottom',55,.075,77)]:
+        pixels=max(lower*scalar,min(info['height']*fraction,upper*scalar))
+        root.find('o:margins/o:'+key,ns).text=str(round(pixels))
     ob=ET.tostring(root,encoding='unicode')
     config=RUNTIME/'rc.xml'
     changed=not config.exists() or config.read_text()!=ob

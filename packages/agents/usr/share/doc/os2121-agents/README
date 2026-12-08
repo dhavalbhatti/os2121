@@ -17,6 +17,14 @@ os2121-agent assistant chatgpt|claude|gemini
   shown by the provider in the terminal. A numeric code is entered only into
   the provider's own UI. OS2121 does not read session tokens or store passwords.
 
+  Open the native desktop assistant from the workspace whose desktop you want
+  to use. “Open Files”, “Tile Notes and Files”, and “Create a note named
+  Plan with this text” can invoke open_app, tile_apps and create_note. You
+  review and authorize each request inside Magnesium. A newly created note
+  appears in Notes the next time it opens. The eye controls window sharing.
+  Opening the same ChatGPT web conversation does not connect that thread
+  to these local desktop tools.
+
   To analyze a file, ask the client to use share_selected_text. Pick a CSV,
   Markdown, or text file (up to 32 KiB) and review the exact text before
   choosing to send it to the active provider.

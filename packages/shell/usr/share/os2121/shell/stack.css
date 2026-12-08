@@ -1,0 +1,6 @@
+.stack-preview-row{display:grid!important;grid-template-columns:67px 1fr auto;align-items:center;column-gap:12px}
+.mini-window{display:grid;position:relative;place-items:center;width:64px;height:41px;border:1px solid var(--line);background:var(--surface-2);color:var(--muted);overflow:hidden;contain:strict;user-select:none;pointer-events:none}
+.mini-canvas{position:absolute;display:block;inset:0 auto auto 0;width:640px;height:410px;overflow:hidden;transform:scale(.1);transform-origin:top left;background:var(--surface);color:var(--text);font-size:16px;line-height:1.4;text-align:left;pointer-events:none}
+.mini-action,.mini-field{display:inline-block;border:1px solid var(--line);padding:4px 10px;margin:2px;min-width:18px}
+.stack-drop-zones{display:flex;gap:8px;margin:12px 0 0;color:var(--muted);font-size:12px}
+.stack-drop-zones>span{flex:1;padding:10px 2px;text-align:center;border:1px dashed var(--line)}

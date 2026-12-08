@@ -1,0 +1,14 @@
+/* Native app content follows the Magnesium split canvas and finish palette. */
+.appbody > input[type="search"] {width:min(100%,36rem);margin:0 0 1rem}
+.transcript-turn {margin:1rem 0 1.5rem;border-block-start:1px solid var(--line);padding-block-start:1rem}
+.transcript-turn p {white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);margin-top:.5rem}
+.archive-list span {overflow-wrap:anywhere}
+.activity-line {display:grid;grid-template-columns:minmax(6rem,auto) 1fr auto;gap:1.2rem;align-items:baseline;border-block-end:1px solid var(--line);padding:.9rem 0}
+.activity-line time,.activity-line small {color:var(--muted);font-size:.8rem}
+.activity-line small {display:block;overflow-wrap:anywhere}
+.tracker-form {display:flex;align-items:end;gap:.8rem;flex-wrap:wrap;margin-block:1rem}
+.tracker-form label {display:grid;gap:.35rem}
+.tracker-form label input {max-width:14rem}
+@media(max-width:720px){.activity-line{grid-template-columns:1fr;gap:.2rem}}
+.excerpt-review {margin-block:1rem;border-block:1px solid var(--line);padding:1.2rem 0}
+.excerpt-review textarea {display:block;width:100%;min-height:7rem;margin-top:1rem}

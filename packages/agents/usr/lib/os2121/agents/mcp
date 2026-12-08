@@ -7,7 +7,14 @@ import sys
 def schema(properties):
     return {"type":"object","properties":properties,"required":list(properties),"additionalProperties":False}
 
+APP = {"type":"string","enum":["files","notes","settings","calculator","history","builder"]}
 TOOLS = [
+    {"name":"open_app","description":"Open one built-in Magnesium app in the active provider’s desktop after user approval.",
+     "inputSchema":schema({"app": APP})},
+    {"name":"tile_apps","description":"Place two different built-in Magnesium apps side by side after user approval.",
+     "inputSchema":schema({"left": APP, "right": APP})},
+    {"name":"create_note","description":"Propose a new local note. The desktop shows the title and full text before saving it in Magnesium Notes.",
+     "inputSchema":schema({"title":{"type":"string","minLength":1,"maxLength":96},"text":{"type":"string","minLength":1,"maxLength":32000}})},
     {"name":"share_window_context",
      "description":"Ask the user for a one-time share of one application window. The user chooses a window and reviews its title and app or a still JPEG before sending it. The desktop awareness switch must be on.",
      "inputSchema":{"type":"object","properties":{"mode":{"type":"string","enum":["details","screenshot"],"default":"details"}},"additionalProperties":False}},
@@ -16,19 +23,21 @@ TOOLS = [
     {"name":"set_volume","description":"Ask the user to set the output volume on the Magnesium desktop to a percentage.","inputSchema":schema({"percent":{"type":"integer","minimum":0,"maximum":100}})},
 ]
 
+TOOL_NAMES = frozenset(tool['name'] for tool in TOOLS)
+
 def dispatch(method, params):
     if method == 'initialize':
         supported = ('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
         requested = params.get('protocolVersion')
         return {'protocolVersion': requested if requested in supported else supported[0],
-                'capabilities': {'tools': {}}, 'serverInfo': {'name':'OS2121 Magnesium','version':'0.1.0-2'}}
+                'capabilities': {'tools': {}}, 'serverInfo': {'name':'OS2121 Magnesium','version':'0.1.5'}}
     if method == 'ping':
         return {}
     if method == 'tools/list':
         return {'tools': TOOLS}
     if method == 'tools/call':
         key = params.get('name')
-        if key not in ('set_volume', 'save_draft','share_selected_text','share_window_context'):
+        if not isinstance(key, str) or key not in TOOL_NAMES:
             raise ValueError('Unknown tool')
         payload = {'op':key,'arguments':params.get('arguments',{})}
         try:

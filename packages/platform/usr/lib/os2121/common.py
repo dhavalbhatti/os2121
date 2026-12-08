@@ -16,7 +16,7 @@ RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 
 FINISHES = ('magnesium', 'magnesium-matte', 'storm-matte', 'snow', 'space', 'storm')
 SCALES = ('auto', '1', '1.25', '1.5', '1.75', '2')
 PROVIDERS = ('chatgpt', 'claude', 'gemini')
-DEFAULTS = dict(workspace='', finish='magnesium', scale='auto', onboarded=False, lastApp='', lastNote='', layout=[], motion=True, customApps=[], appData={})
+DEFAULTS = dict(workspace='', finish='magnesium', scale='auto', onboarded=False, lastApp='', lastNote='', layout=[], pins=[], motion=True, extensions={}, customApps=[], appData={})
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds')
@@ -74,6 +74,9 @@ def set_setting(con, key, value):
              key in ('onboarded', 'motion') and isinstance(value, bool) or
              key in ('lastApp','lastNote') and isinstance(value,str) and len(value)<=100 or
              key == 'layout' and isinstance(value,list) and len(value)<=2 and all(isinstance(v,str) and len(v)<=100 for v in value) or
+             key == 'extensions' and isinstance(value,dict) and
+             all(k in ('wordCount','readingTime') and type(v) is bool for k,v in value.items()) or
+             key == 'pins' and isinstance(value,list) and len(value)<=96 and all(isinstance(v,str) and 0<len(v)<=100 for v in value) or
              key == 'workspace' and value in PROVIDERS or
              key == 'customApps' and isinstance(value,list) and len(json.dumps(value))<=65536 or
              key == 'appData' and isinstance(value,dict) and len(json.dumps(value))<=524288)
@@ -83,6 +86,8 @@ def set_setting(con, key, value):
     return states(con)
 
 def notes(con, method, args):
+    if method == 'index':
+        return [dict(row) for row in con.execute('SELECT id, title, updated FROM notes ORDER BY updated DESC')]
     if method=='list':
         return [dict(row) for row in con.execute('SELECT * FROM notes ORDER BY updated DESC')]
     if method=='save':
@@ -98,6 +103,19 @@ def notes(con, method, args):
         con.execute('INSERT OR REPLACE INTO notes VALUES(:id,:title,:text,:updated)',note)
         if not existed: note_event(con,'Created note',name)
         return note
+    if method == 'trash':
+        return [dict(row) for row in con.execute('SELECT id, title, updated FROM deleted_notes ORDER BY updated DESC')]
+    if method == 'restore':
+        note_id = args.get('id')
+        row = con.execute('SELECT * FROM deleted_notes WHERE id=?', (note_id,)).fetchone()
+        if row is None:
+            raise ValueError('This note is no longer in Recently deleted.')
+        if con.execute('SELECT 1 FROM notes WHERE id=?', (note_id,)).fetchone():
+            raise ValueError('A note with this identifier already exists.')
+        con.execute('INSERT INTO notes SELECT * FROM deleted_notes WHERE id=?', (note_id,))
+        con.execute('DELETE FROM deleted_notes WHERE id=?', (note_id,))
+        note_event(con, 'Restored note', row['title'])
+        return True
     if method=='delete':
         id_=args.get('id')
         row=con.execute('SELECT * FROM notes WHERE id=?',(id_,)).fetchone()

@@ -1,6 +1,11 @@
 #!/bin/sh
 set -e
 if [ "$1" = configure ]; then
+    # The 0.1.5 update changes the desktop only. Install the existing boot
+    # artwork on fresh installs and upgrades from the older boot artwork.
+    if [ -n "${2:-}" ] && dpkg --compare-versions "$2" ge 0.1.4-1; then
+        exit 0
+    fi
     if [ -z "${2:-}" ] && command -v plymouth-set-default-theme >/dev/null 2>&1; then
         plymouth-set-default-theme magnesium
     fi

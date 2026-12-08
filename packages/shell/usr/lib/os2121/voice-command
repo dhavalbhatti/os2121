@@ -1,8 +1,9 @@
 #!/usr/bin/python3
-"""Recognize a short, locally captured English desktop command."""
+"""Recognize local English dictation or grammar-limited desktop shortcuts."""
 import array
 import json
 import os
+import re
 import selectors
 import subprocess
 import sys
@@ -58,29 +59,47 @@ def record():
         return None
     return data
 
-def recognize(data):
-    if data is None:
-        return ''
+def recognize(data, mode):
+    if not data:
+        raise RuntimeError('The input was silent. Check the microphone level, mute switch and VMware input.')
+    samples = array.array('h')
+    samples.frombytes(data)
+    if sys.byteorder != 'little':
+        samples.byteswap()
+    if max(map(abs, samples), default=0) < 40:
+        raise RuntimeError('The input was silent. Check the microphone level, mute switch and VMware input.')
     with tempfile.TemporaryDirectory(prefix='os2121-speech-') as tmp:
-        path = Path(tmp) / 'command.wav'
+        path = Path(tmp) / 'speech.wav'
         with wave.open(str(path),'wb') as wav:
             wav.setparams((1,2,RATE,0,'NONE','not compressed'))
             wav.writeframes(data)
-        result = subprocess.run(['pocketsphinx_continuous','-infile',str(path),'-hmm',str(MODEL/'en-us'),
-                                '-dict',str(MODEL/'cmudict-en-us.dict'),'-jsgf',str(GRAMMAR),
-                                '-samprate',str(RATE),'-logfn','/dev/null'],
-                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=7)
+        language = ['-jsgf', str(GRAMMAR)] if mode == 'shortcut' else ['-lm', str(MODEL/'en-us.lm.bin')]
+        cmd = ['pocketsphinx_continuous','-infile',str(path),'-hmm',str(MODEL/'en-us'),
+               '-dict',str(MODEL/'cmudict-en-us.dict'),*language,'-samprate',str(RATE),'-logfn','/dev/null']
+        result = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=45)
         if result.returncode:
-            raise RuntimeError('The speech recognizer could not process this recording.')
-    for line in reversed(result.stdout.lower().splitlines()):
-        candidate = line.strip()
-        if candidate in COMMANDS:
-            return candidate
-    return ''
+            raise RuntimeError('The English speech recognizer could not decode this recording.')
+    lines = []
+    for line in result.stdout.splitlines():
+        line = re.sub(r'^\s*\d+\s*:\s*', '', line.lower()).strip()
+        if line and line not in ('ready....', 'listening...', '(null)'):
+            lines.append(line)
+    if mode == 'shortcut':
+        return next((line for line in reversed(lines) if line in COMMANDS), '')
+    return ' '.join(lines).strip()
 
-if __name__ == '__main__':
+if __name__=='__main__':
     try:
-        print(json.dumps({'command': recognize(record())}))
-    except (OSError,RuntimeError,subprocess.TimeoutExpired) as error:
+        if sys.argv[1:] in (['--decode','dictation'], ['--decode','shortcut']):
+            mode = sys.argv[2]
+            data = sys.stdin.buffer.read(RATE*2*24+1)
+            if len(data) > RATE*2*24 or len(data) % 2:
+                raise ValueError('Invalid microphone recording.')
+        elif not sys.argv[1:]:
+            mode, data = 'shortcut', record()
+        else:
+            raise ValueError('Invalid microphone request.')
+        print(json.dumps({'command': recognize(data, mode)}))
+    except (OSError,RuntimeError,ValueError,subprocess.TimeoutExpired) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

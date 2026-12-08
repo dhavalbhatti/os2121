@@ -7,6 +7,7 @@
   <desktops><number>1</number></desktops>
   <margins><top>52</top><bottom>64</bottom><left>0</left><right>0</right></margins>
   <keyboard>
+    <keybind key="W-S-space"><action name="Execute"><command>/usr/lib/os2121/show-voice</command></action></keybind>
     <keybind key="W-space"><action name="Execute"><command>wmctrl -k on</command></action></keybind>
     <keybind key="A-Tab"><action name="NextWindow"/></keybind>
     <keybind key="A-S-Tab"><action name="PreviousWindow"/></keybind>

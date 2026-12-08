@@ -1,4 +1,7 @@
 """Bounded local document previews and recoverable UTF-8 edits for Magnesium."""
+from archive_view import listing as archive_listing, extract as unpack_zip
+from chat_exports import transcript
+
 import base64
 import fcntl
 import hashlib
@@ -168,6 +171,7 @@ def preview(con,path,page=1):
     if not path.is_file(): raise ValueError('Select a regular file.')
     suffix=path.suffix.lower()
     if suffix in TEXT_SUFFIXES:return text_preview(con,path)
+    if suffix=='.zip':return archive_listing(path)
     if suffix=='.pdf':return pdf_page(path,page)
     if suffix in IMAGE_SUFFIXES:
         if path.stat().st_size>40*1024*1024:raise ValueError('Use Open original for images larger than 40 MiB.')
@@ -186,3 +190,9 @@ def preview(con,path,page=1):
         except (BadZipFile,KeyError,ElementTree.ParseError) as e:
             raise ValueError('This Office document could not be previewed.') from e
     return {'kind':'other'}
+
+def extract_archive(con, path):
+    from common import note_event
+    folder = unpack_zip(path)
+    note_event(con, 'Extracted ZIP', folder)
+    return {'folder': folder}

@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 from pathlib import Path
+import subprocess
 import threading
 import uuid
 from urllib.request import Request, urlopen
@@ -12,9 +13,17 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk
 
-VERSION = "0.1.0"
 DIRECTORY = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "os2121/feedback"
 CONFIG = Path("/etc/os2121/feedback-url")
+
+
+def desktop_version():
+    try:
+        return subprocess.check_output(
+            ["dpkg-query", "-W", "-f=${Version}", "os2121-desktop"],
+            text=True, stderr=subprocess.DEVNULL, timeout=2).strip() or "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
 
 
 def endpoint():
@@ -124,7 +133,7 @@ class Feedback(Gtk.Window):
         if same and old.get("delivered"):
             self.label("A delivery receipt is already saved.")
             return
-        record = dict(id=key, kind=kind, message=message, version=VERSION,
+        record = dict(id=key, kind=kind, message=message, version=old.get("version") if same and old.get("version") else desktop_version(),
                       created=old.get("created") if same else datetime.datetime.now(datetime.timezone.utc).isoformat())
         try:
             save(record)

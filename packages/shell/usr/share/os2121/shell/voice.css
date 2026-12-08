@@ -1,0 +1,11 @@
+.voice-controls {display:grid;gap:10px}
+.voice-controls .config-row {gap:12px}
+.voice-controls select {max-width:58%;min-width:0}
+.voice-controls .drawer-note:empty {display:none}
+.voice-level {display:flex;align-items:center;gap:12px}
+.voice-level meter {width:100%;height:12px;accent-color:var(--accent)}
+.voice-level output {font-variant-numeric:tabular-nums;min-width:2em;text-align:right}
+.voice-review {display:grid;gap:8px}
+.voice-review textarea {box-sizing:border-box;width:100%;min-height:6em;resize:vertical}
+.voice-controls [hidden] {display:none}
+#mic[aria-pressed=true] {box-shadow:inset 0 0 0 1px var(--accent)}

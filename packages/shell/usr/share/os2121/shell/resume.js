@@ -7,8 +7,14 @@ window.MagnesiumProjects = (() => {
     list: () => bridge('list'),
     save: record => bridge('save', record),
     open: id => bridge('open', {id}),
-    handoff: (location, name, workspace) => bridge('handoff', {location, name, workspace})
+    handoff: (location, name, workspace, directory='') => bridge('handoff', {location, directory, name, workspace})
   };
+
+  async function resume(id, c) {
+    const record = await api.open(id);
+    await window.MagWork.restoreSelection({folder: record.filesTab, directory:record.directory||'', name: record.fileName, noteId: record.noteId}, c);
+    await c.restoreLayout(record);
+  }
 
   async function projects(root, c) {
     const name = c.el('input');
@@ -31,11 +37,7 @@ window.MagnesiumProjects = (() => {
       }
       for (const item of records) {
         const date = new Date(item.updated).toLocaleDateString();
-        saved.append(c.list(item.name, date, async () => {
-          const record = await api.open(item.id);
-          await window.MagWork.restoreSelection({folder: record.filesTab, name: record.fileName, noteId: record.noteId}, c);
-          await c.restoreLayout(record);
-        }));
+        saved.append(c.list(item.name, date, () => resume(item.id, c)));
       }
     }
 
@@ -49,7 +51,7 @@ window.MagnesiumProjects = (() => {
         const selected = await window.MagWork.workspaceSelection(c);
         const layout = c.getLayout();
         const record = await api.save({...layout, name: projectName, filesTab: selected.folder,
-                                      fileName: selected.name, noteId: selected.noteId || ''});
+                                      directory:selected.directory||'', fileName: selected.name, noteId: selected.noteId || ''});
         name.value = '';
         await refreshList();
         c.notify('Saved layout for ' + record.name + '.');
@@ -77,7 +79,12 @@ window.MagnesiumProjects = (() => {
   async function handoff(root, c) {
     const selected = await window.MagWork.workspaceSelection(c);
     const active = c.getLayout().workspace;
-    const location = selector(c, 'Folder', folders.map(folder => [folder, folder]));
+    const places=folders.map(folder => [folder, folder]);
+    if(selected.directory)places.unshift(['current',selected.folder+' / '+selected.directory]);
+    const location=selector(c,'Folder',places);
+    function folderSelection(){
+      return location.select.value==='current'?{location:selected.folder,directory:selected.directory}:{location:location.select.value,directory:''};
+    }
     const file = selector(c, 'File', []);
     const destination = selector(c, 'Second opinion from', Object.entries(providers).filter(([id]) => id !== active));
     const result = c.el('div');
@@ -87,7 +94,8 @@ window.MagnesiumProjects = (() => {
       const place = location.select.value, name = file.select.value, workspace = destination.select.value;
       copy.disabled = true;
       try {
-        const staged = await api.handoff(place, name, workspace);
+        const source=folderSelection();
+        const staged = await api.handoff(source.location, name, workspace, source.directory);
         if (file.select.value !== name || location.select.value !== place || destination.select.value !== workspace) return;
         result.replaceChildren(c.el('p', `Ready in Shared/${staged.name}. Attach this file in ${providers[workspace]} when you want to share it.`, 'drawer-note'),
                                c.button('Open ' + providers[workspace], () => c.activateWorkspace(workspace, true)));
@@ -95,7 +103,7 @@ window.MagnesiumProjects = (() => {
         copy.disabled = !file.select.value || file.select.disabled;
       }
     }, 'primary');
-    location.select.value = folders.includes(selected.folder) ? selected.folder : folders[0];
+    location.select.value = selected.directory?'current':folders.includes(selected.folder)?selected.folder:folders[0];
     root.append(location.label, file.label, destination.label,
                 c.el('p', 'Prepare a local copy of a UTF-8 text file up to 1 MiB. Choose what to attach after opening the provider.', 'drawer-note'), copy, result);
     let revision = 0;
@@ -105,7 +113,7 @@ window.MagnesiumProjects = (() => {
       file.select.disabled = true;
       copy.disabled = true;
       file.select.replaceChildren();
-      const items = await c.call('files.list', {location: location.select.value});
+      const items = await c.call('files.list', folderSelection());
       if (token !== revision) return;
       for (const item of items) {
         if (item.isDir || item.size > 1048576 || !/\.(txt|md|csv|tsv|json|log)$/i.test(item.name)) continue;
@@ -140,5 +148,5 @@ window.MagnesiumProjects = (() => {
       root.append(c.el('p', error.message || String(error), 'drawer-note'));
     }
   }
-  return Object.freeze({...api, mount});
+  return Object.freeze({...api, resume, mount});
 })();

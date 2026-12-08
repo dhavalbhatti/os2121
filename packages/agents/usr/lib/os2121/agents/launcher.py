@@ -22,8 +22,9 @@ PROVIDERS = {
     'gemini': ('Gemini', 'agy', 'https://antigravity.google/cli/install.sh'),
 }
 URLS = {
-    'chatgpt': {'chat':'https://chatgpt.com/', 'library':'https://chatgpt.com/', 'images':'https://chatgpt.com/images', 'projects':'https://chatgpt.com/'},
-    'claude': {'chat':'https://claude.ai/new', 'projects':'https://claude.ai/projects','artifacts':'https://claude.ai/artifacts','skills':'https://claude.ai/'},
+    'chatgpt': {'chat':'https://chatgpt.com/', 'library':'https://chatgpt.com/', 'images':'https://chatgpt.com/images', 'projects':'https://chatgpt.com/',
+                'gpts':'https://chatgpt.com/gpts', 'canvas':'https://chatgpt.com/'},
+    'claude': {'chat':'https://claude.ai/new', 'projects':'https://claude.ai/projects','artifacts':'https://claude.ai/artifacts','skills':'https://claude.ai/customize'},
     'gemini': {'chat':'https://gemini.google.com/app','images':'https://gemini.google.com/app','canvas':'https://gemini.google.com/app','gems':'https://gemini.google.com/gems/view'},
 }
 AUTH_HOSTS = {
@@ -249,6 +250,21 @@ def handle(provider,request):
         return share_selected_text(label)
     if op=='save_draft':
         return save_draft(label,args)
+    if op in ('open_app', 'tile_apps', 'create_note'):
+        # Only the broker can reach the host bus. The running shell checks the
+        # selected provider, previews and confirms each request, and reports
+        # completion after the UI or database actually applies it.
+        from gi.repository import Gio, GLib
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+            result = bus.call_sync('com.os2121.Magnesium', '/com/os2121/Magnesium',
+                                   'com.os2121.Magnesium.Actions', 'Request',
+                                   GLib.Variant('(sss)', (provider, op, json.dumps(args, ensure_ascii=False))),
+                                   GLib.VariantType.new('(bs)'), Gio.DBusCallFlags.NO_AUTO_START, 180000, None)
+        except GLib.Error:
+            return {'ok': False, 'message': 'The active Magnesium desktop did not acknowledge this request.'}
+        ok, message = result.unpack()
+        return {'ok': ok, 'message': message}
     if op=='set_volume' and set(args)=={'percent'}:
         value=args['percent']
         if type(value) is not int or not 0<=value<=100:
@@ -287,7 +303,7 @@ def service(provider,endpoint,box):
 
 def terminal(provider):
     label=PROVIDERS[provider][0]
-    print(f'{label} · official client\nChoose your personal account or subscription when prompted. Usage is governed by your plan.\nDesktop actions: share a chosen window or text file, save a Markdown draft to Generated, or set volume. Each action asks for your approval.\n')
+    print(f'{label} · official client\nChoose your personal account or subscription when prompted. Usage is governed by your plan.\nDesktop actions: open or tile apps, create a note, share a chosen window or text file, save a draft, or set volume. Each action asks for your approval.\n')
     with tempfile.TemporaryDirectory(prefix='os2121-client-') as tmp:
         workspace=Path(tmp)/'work';workspace.mkdir()
         box=isolated(provider,workspace)

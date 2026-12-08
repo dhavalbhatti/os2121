@@ -1,0 +1,17 @@
+OS2121 Magnesium 0.1.5
+Desktop update for existing installations
+
+Workspace
+Start at a project or create one. The Hub, voice bar, sound, network, clock and window stack occupy fixed positions. Preview and apply a finish from Appearance. Split windows, switch apps or return to a saved project.
+
+Voice
+Open the microphone in the bottom bar or press Super+Shift+Space in the guest. Select your input, press Record and speak. The meter shows the sound reaching Debian. Choose Finish and review the English transcript. Save it to Notes or copy it and open your provider, then paste and send when ready. Desktop shortcuts include “open files” and “tile notes and files.” On VMware Fusion the guest needs an audio input and Fusion needs macOS microphone permission.
+
+Provider apps
+ChatGPT, Claude and Gemini each have their own feature entries. Prepare and save drafts locally. Open the provider’s service to use your account and its available features. The provider handles prompts you send there. Window sharing uses the separate desktop assistant, which asks you to choose and approve a window for each request.
+
+Files and apps
+Browse subfolders and preview documents, images, media and ZIP contents. Import a ChatGPT or Claude JSON or ZIP conversation export in Files → Chats and read the imported copy offline. Library brings local notes, files and conversations together. Restore deleted notes. Create a checklist, writing pad, counter, timer or tracker in App Builder, or import a compatible JSON recipe.
+
+After upgrading
+Sign out and back in to reload the desktop. If the updater requests a restart after other system updates, restart the guest. Keep your existing Linux account, files and provider profiles.

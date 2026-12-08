@@ -1,5 +1,5 @@
 Package: os2121-agents
-Version: 0.1.0-2
+Version: 0.1.5-1
 Architecture: all
 Maintainer: OS2121 Project <maintainers@os2121.com>
 Depends: python3, chromium, xterm, bubblewrap, python3-gi, gir1.2-gtk-3.0, python3-xlib, python3-pil, ca-certificates, curl, bash, zenity, wireplumber, tar, gzip, xz-utils, coreutils, libatomic1, jq, procps, util-linux

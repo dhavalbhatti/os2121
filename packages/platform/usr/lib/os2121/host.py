@@ -83,6 +83,18 @@ class Host:
         self.geometry()
         self.window.show_all()
         self.web.load_uri(self.url)
+        try:
+            from agent_actions import DesktopActions
+            self.agent_actions = DesktopActions(self, manager)
+        except (ImportError, RuntimeError, TypeError, ValueError, GLib.Error) as error:
+            print(f'Magnesium desktop actions unavailable: {error}', file=sys.stderr, flush=True)
+
+        # Users can open local files in Magnesium from Chromium or another app.
+        try:
+            from file_open import listen_for_files
+            self.file_open_bus = listen_for_files(self)
+        except (ImportError, RuntimeError, TypeError, ValueError, GLib.Error) as error:
+            print(f'Magnesium external file opening unavailable: {error}', file=sys.stderr, flush=True)
 
     def process_terminated(self,web,reason):
         self.crashes+=1
@@ -140,6 +152,13 @@ class Host:
         return result.result()
 
     def work(self,action,params):
+        if action == 'system.power' and isinstance(params,dict) and params.get('action') == 'logout':
+            if not self.ask('confirm','Sign out of Magnesium?', 'Save your work before closing this desktop session.'):
+                return False
+            # os2121-session returns to LightDM when this particular host exits
+            # successfully. Other sessions (including the host Mac) stay active.
+            GLib.idle_add(self.window.destroy)
+            return True
         con=database()
         try:
             with con:

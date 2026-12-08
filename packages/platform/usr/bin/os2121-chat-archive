@@ -1,0 +1,132 @@
+#!/usr/bin/python3
+"""Import conversation data from a chosen export, entirely on device."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+import threading
+import zipfile
+
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk
+
+MAX_SOURCE = 64 * 1024 * 1024
+MAX_OUTPUT = 15 * 1024 * 1024
+MEMBER = re.compile(r"conversations?(?:[-_][0-9]+)?\.json$", re.I)
+
+
+def json_sources(path):
+    if path.suffix.lower() != ".zip":
+        with path.open("rb") as source:
+            yield source.read(MAX_SOURCE + 1)
+        return
+    with zipfile.ZipFile(path) as archive:
+        members = [entry for entry in archive.infolist()
+                   if not entry.is_dir() and MEMBER.fullmatch(Path(entry.filename).name)]
+        if not members:
+            raise ValueError("The ZIP contains no conversations JSON file.")
+        if len(members) > 100 or sum(entry.file_size for entry in members) > MAX_SOURCE:
+            raise ValueError("Select a conversations JSON file up to 64 MiB from this export.")
+        for entry in members:
+            with archive.open(entry) as source:
+                yield source.read(MAX_SOURCE + 1)
+
+
+def groups(data):
+    if len(data) > MAX_SOURCE:
+        raise ValueError("Choose a conversations JSON file up to 64 MiB.")
+    records = json.loads(data)
+    if not isinstance(records, list):
+        records = [records]
+    batch = []
+    size = 2
+    for record in records:
+        if not isinstance(record, dict) or not (isinstance(record.get("mapping"), dict)
+                                                or isinstance(record.get("chat_messages"), list)):
+            continue
+        encoded = json.dumps(record, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if len(encoded) + 2 > MAX_OUTPUT:
+            raise ValueError("A single conversation exceeds the local reader’s 15 MiB import limit.")
+        if batch and (size + len(encoded) + 1 > MAX_OUTPUT or len(batch) == 2000):
+            yield b"[" + b",".join(batch) + b"]"
+            batch, size = [], 2
+        batch.append(encoded)
+        size += len(encoded) + 1
+    if batch:
+        yield b"[" + b",".join(batch) + b"]"
+
+
+def import_file(path):
+    chats = Path.home() / "OS2121" / "Chats"
+    chats.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=chats, prefix=".chat-import-") as private:
+        stage = Path(private)
+        for raw in json_sources(path):
+            for batch in groups(raw):
+                digest = hashlib.sha256(batch).hexdigest()
+                target = stage / ("Conversations-" + digest[:16] + ".json")
+                target.write_bytes(batch)
+        files = sorted(stage.iterdir())
+        if not files:
+            raise ValueError("Choose a ChatGPT or Claude export containing conversations.")
+        new = 0
+        for source in files:
+            target = chats / source.name
+            try:
+                os.link(source, target)
+            except FileExistsError:
+                if (target.is_symlink() or not target.is_file() or target.stat().st_size != source.stat().st_size
+                        or source.read_bytes() != target.read_bytes()):
+                    raise ValueError("A different file already has the import name in Chats.")
+            else:
+                new += 1
+        if not new:
+            return "This export is already in Files → Chats."
+        return "Open Files → Chats to read the imported conversations."
+
+
+def main():
+    os.umask(0o077)
+    picker = Gtk.FileChooserDialog(title="Import chat export", action=Gtk.FileChooserAction.OPEN)
+    picker.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Import", Gtk.ResponseType.OK)
+    types = Gtk.FileFilter()
+    types.set_name("ChatGPT or Claude export (ZIP or JSON)")
+    types.add_mime_type("application/zip")
+    types.add_mime_type("application/json")
+    types.add_pattern("*.zip")
+    types.add_pattern("*.json")
+    picker.add_filter(types)
+    picker.set_extra_widget(Gtk.Label(label="Conversation files are saved on this device in Files → Chats."))
+    path = picker.get_filename() if picker.run() == Gtk.ResponseType.OK else None
+    picker.destroy()
+    if not path:
+        return
+
+    info = Gtk.MessageDialog(text="Importing conversations…", buttons=Gtk.ButtonsType.CLOSE)
+    info.set_title("Import chat export")
+    info.format_secondary_text(Path(path).name)
+    info.connect("response", lambda *_: info.destroy())
+    info.connect("destroy", lambda *_: Gtk.main_quit())
+    info.show_all()
+
+    def finish(message):
+        info.set_markup("Chat export")
+        info.format_secondary_text(message)
+        return False
+
+    def work():
+        try:
+            message = import_file(Path(path))
+        except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, RecursionError, UnicodeError) as error:
+            message = "Import could not finish. " + str(error)
+        GLib.idle_add(finish, message)
+
+    threading.Thread(target=work, daemon=True).start()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

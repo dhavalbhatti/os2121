@@ -1,0 +1,10 @@
+#!/usr/bin/python3 -I
+"""Present the voice controls in the current Magnesium session."""
+from gi.repository import Gio, GLib
+
+try:
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    bus.call_sync('com.os2121.Magnesium', '/com/os2121/Magnesium', 'com.os2121.Magnesium.Actions',
+                  'ShowVoice', None, None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
+except GLib.Error:
+    raise SystemExit(1)

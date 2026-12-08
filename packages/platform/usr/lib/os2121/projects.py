@@ -20,7 +20,7 @@ def clean_text(value, limit, label):
 
 
 def snapshot(args):
-    from native import folders
+    from native import folder_parts, folders
     name = clean_text(args.get('name'), 96, 'project name').strip()
     if not name:
         raise ValueError('Enter a project name.')
@@ -35,11 +35,12 @@ def snapshot(args):
     folder = args.get('filesTab', 'Projects')
     if folder not in folders():
         raise ValueError('Select a Files folder.')
+    directory='/'.join(folder_parts(args.get('directory','')))
     name_on_disk = clean_text(args.get('fileName') or '', 255, 'file name')
     if name_on_disk and (name_on_disk in ('.', '..') or Path(name_on_disk).name != name_on_disk):
         raise ValueError('Select a file from Files.')
     return name, dict(workspace=provider, layout=panes, activeApp=active if active in panes else next(iter(panes), ''),
-                      noteId=clean_text(args.get('noteId') or '', 100, 'note'), filesTab=folder, fileName=name_on_disk)
+                      noteId=clean_text(args.get('noteId') or '', 100, 'note'), filesTab=folder, directory=directory, fileName=name_on_disk)
 
 
 def read_text_file(path):
@@ -112,7 +113,7 @@ def project_action(con, method, args):
                 'selection TEXT NOT NULL, updated TEXT NOT NULL)')
     if method == 'list':
         return [dict(row) for row in con.execute(
-            'SELECT id, name, updated FROM workspace_projects ORDER BY updated DESC, name_key')]
+            "SELECT id, name, updated, json_extract(selection,'$.workspace') AS workspace FROM workspace_projects ORDER BY updated DESC, name_key")]
     if method == 'save':
         name, selected = snapshot(args)
         stamp = now()

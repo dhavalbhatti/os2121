@@ -11,6 +11,8 @@ import tempfile
 from common import PROVIDERS, check, output, launch, notes, states, set_setting, note_event
 from display import display_info, virtual
 import file_preview
+from surface_windows import windows, launch_browser
+import provider_features
 
 def bounded(value):
     if isinstance(value,bool) or not isinstance(value,(int,float)) or not 0<=value<=100:
@@ -34,20 +36,62 @@ def status():
 def folders():
     return {k:Path.home()/'OS2121'/k for k in ['Projects','Shared','Generated','Chats']} | {'Downloads':Path.home()/'Downloads'}
 
+def folder_parts(value):
+    if not isinstance(value,str) or len(value)>2048:
+        raise ValueError('Invalid folder path.')
+    parts=value.split('/') if value else []
+    if len(parts)>48 or any(not name or name.startswith('.') or chr(0) in name or len(os.fsencode(name))>255 for name in parts):
+        raise ValueError('Select a folder within Files.')
+    return parts
+
 def file_path(args, with_name=True):
     root=folders().get(args.get('location'))
     if root is None: raise ValueError('Unknown file location.')
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
+    for part in folder_parts(args.get('directory','')):
+        root=root/part
+        if root.is_symlink() or not root.is_dir():
+            raise ValueError('This folder is no longer available.')
     if not with_name: return root
     name=args.get('name')
-    if not isinstance(name,str) or not name or name in ('.','..') or Path(name).name!=name:
+    if not isinstance(name,str) or not name or name in ('.','..') or chr(0) in name or Path(name).name!=name:
         raise ValueError('Select one file in this folder.')
     path=root/name
     if path.is_symlink(): raise ValueError('Open symbolic links from the native file manager.')
     path.stat()
     return path
 
+def library_index(root):
+    rows=[]
+    scanned=0
+    for directory, children, names in os.walk(root,followlinks=False):
+        where=Path(directory)
+        children[:]=sorted(d for d in children if not d.startswith('.') and not (where/d).is_symlink())
+        relative=where.relative_to(root).as_posix()
+        if relative=='.':relative=''
+        if len(relative)>2048 or len(relative.split('/'))>=48:children.clear()
+        scanned+=1
+        for name in sorted(names):
+            if name.startswith('.'):continue
+            try:
+                st=(where/name).lstat()
+                if not stat.S_ISREG(st.st_mode):continue
+                rows.append(dict(name=name,directory=relative,mtime=datetime.datetime.fromtimestamp(st.st_mtime,datetime.timezone.utc).isoformat()))
+            except (OSError,ValueError,OverflowError):continue
+            if len(rows)>=3000:return dict(items=rows,partial=True)
+        if scanned>=3000:return dict(items=rows,partial=True)
+    return dict(items=rows,partial=False)
+
 def files(con,method,args,dialog):
+    if method=='index':return library_index(file_path(args,False))
+    if method=='mkdir':
+        root=file_path(args,False)
+        name=args.get('name')
+        if not isinstance(name,str) or not name.strip() or len(folder_parts(name))!=1:
+            raise ValueError('Give the new folder a name.')
+        (root/name).mkdir(mode=0o700)
+        note_event(con,'Created folder',name)
+        return True
     if method=='list':
         root=file_path(args,False)
         rows=[]
@@ -72,6 +116,8 @@ def files(con,method,args,dialog):
         note_event(con,'Imported file',dest.name)
         return True
     p=file_path(args)
+    if method=='extract': return file_preview.extract_archive(con,p)
+    if method=='transcript': return file_preview.transcript(p,args.get('index'))
     if method=='preview':
         return file_preview.preview(con,p,args.get('page',1))
     if method in ('draft','save','discard'):
@@ -114,46 +160,10 @@ def atomic_copy(src,dest):
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
 
-def window_list():
-    result=[]
-    for line in output(['wmctrl','-lx']).splitlines():
-        parts=line.split(None,4)
-        if len(parts)<5: continue
-        wid,desk,kind,host,title=parts
-        if 'os2121-shell' in kind.lower() or title=='OS2121 Magnesium Desktop': continue
-        if re.fullmatch(r'0x[0-9a-fA-F]+',wid) and desk!='-1':
-            result.append({'id':wid,'title':title,'class':kind})
-    return result
-
-def windows(method,args):
-    if method=='list': return window_list()
-    if method=='desktop':
-        check(['wmctrl','-k','on']);return True
-    wid=args.get('id')
-    if not any(x['id']==wid for x in window_list()): raise ValueError('This window has closed.')
-    if method=='minimize': check(['xdotool','windowminimize',str(int(wid,16))])
-    elif method=='close': check(['wmctrl','-ic',wid])
-    elif method=='focus':
-        check(['wmctrl','-k','off']); check(['wmctrl','-ia',wid])
-    elif method=='restore':
-        check(['wmctrl','-ia',wid]);check(['wmctrl','-ir',wid,'-b','add,maximized_vert,maximized_horz'])
-    elif method=='tile':
-        side=args.get('side')
-        if side not in ('left','right'): raise ValueError('Choose a side.')
-        rect=re.search(r'WA:\s*(-?\d+),(-?\d+)\s+(\d+)x(\d+)',output(['wmctrl','-d']))
-        if not rect: raise ValueError('The window manager is unavailable.')
-        x,y,w,h=map(int,rect.groups())
-        left=w//2
-        if side=='right': x+=left;w-=left
-        else: w=left
-        check(['wmctrl','-ir',wid,'-b','remove,maximized_vert,maximized_horz'])
-        check(['wmctrl','-ir',wid,'-e',f'0,{x},{y},{w},{h}'])
-    else: raise ValueError('Unsupported window control.')
-    return True
-
-FEATURES={'chatgpt':{'chat','library','images','projects'},'claude':{'chat','artifacts','projects','skills'},'gemini':{'chat','gems','images','canvas'}}
+FEATURES=provider_features.FEATURES
 APPS={
   'chromium':['chromium','--no-first-run','--new-window'], 'browser':['chromium','--no-first-run','--new-window'],
+  'chat-archive':['/usr/bin/os2121-chat-archive'],
   'network':['nm-connection-editor'], 'audio':['pavucontrol'],'bluetooth':['blueman-manager'],
   'files':['thunar'], 'recorder':['gnome-sound-recorder'], 'capture':['xfce4-screenshooter'],
   'updates':['/usr/bin/os2121-updates'], 'feedback':['/usr/bin/os2121-feedback'],
@@ -161,6 +171,11 @@ APPS={
 
 def dispatch(con,action,args,dialog):
     if not isinstance(args,dict): raise ValueError('Invalid action parameters.')
+    if action.startswith('features.'):
+        return provider_features.dispatch(con,action.split('.',1)[1],args)
+    if action in ('voice.inputs','voice.select','voice.start','voice.status','voice.stop','voice.cancel','voice.copy'):
+        import voice
+        return voice.dispatch(action.split('.',1)[1],args)
     if action=='state.get': return states(con)
     if action=='settings.set':
         key=args.get('key')
@@ -179,8 +194,12 @@ def dispatch(con,action,args,dialog):
                 raise ValueError('Unknown application.')
             cmd=['os2121-agent','assistant',provider] if feature=='assistant' else ['os2121-agent','open',provider,feature or 'chat']
         output(['wmctrl','-k','off'])
-        launch(cmd);note_event(con,'Opened application',name)
-        return True
+        if name in ('browser','chromium') or (name not in APPS and feature!='assistant'):
+            result=launch_browser(cmd,name if name in APPS else provider)
+        else:
+            result=launch(cmd)
+        note_event(con,'Opened application',name)
+        return result
     if action=='agents.status': return json.loads(check(['os2121-agent','status']))
     if action=='system.status': return status()
     if action=='system.volume': check(['wpctl','set-volume','@DEFAULT_AUDIO_SINK@',str(bounded(args.get('value')))+'%']);return True
