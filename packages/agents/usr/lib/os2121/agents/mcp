@@ -7,7 +7,7 @@ import sys
 def schema(properties):
     return {"type":"object","properties":properties,"required":list(properties),"additionalProperties":False}
 
-APP = {"type":"string","enum":["files","notes","settings","calculator","history","builder"]}
+APP = {"type":"string","enum":["files","notes","settings","calculator","history","builder","word","library","store"]}
 TOOLS = [
     {"name":"open_app","description":"Open one built-in Magnesium app in the active provider’s desktop after user approval.",
      "inputSchema":schema({"app": APP})},
@@ -30,7 +30,7 @@ def dispatch(method, params):
         supported = ('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
         requested = params.get('protocolVersion')
         return {'protocolVersion': requested if requested in supported else supported[0],
-                'capabilities': {'tools': {}}, 'serverInfo': {'name':'OS2121 Magnesium','version':'0.1.5'}}
+                'capabilities': {'tools': {}}, 'serverInfo': {'name':'OS2121 Magnesium','version':'0.1.6'}}
     if method == 'ping':
         return {}
     if method == 'tools/list':

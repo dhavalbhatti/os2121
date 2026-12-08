@@ -48,8 +48,10 @@ def display_info(scale=None):
     raw=output(['xrandr','--current'])
     w,h,target=modes(raw)
     active=output(['systemctl','is-active','open-vm-tools.service'])=='active' if virtual()=='vmware' else False
-    user_agent=bool(output(['pgrep','-u',str(os.getuid()),'-x','vmtoolsd'])) if active else False
-    return dict(width=w,height=h,scale=scale,resolvedScale=resolve(scale,target,target.get('width',w),virtual()),vmwareTools=active,autoFit=user_agent,output=target.get('name',''))
+    user_agent=bool(output(['pgrep','-u',str(os.getuid()),'-f',r'^(/usr/bin/)?vmtoolsd -n vmusr( |$)'])) if active else False
+    return dict(width=w,height=h,scale=scale,resolvedScale=resolve(scale,target,target.get('width',w),virtual()),
+                vmwareTools=active,autoFit=user_agent,vmblockMounted=os.path.ismount('/run/vmblock-fuse'),
+                output=target.get('name',''))
 
 def atomic(path, data):
     fd,tmp=tempfile.mkstemp(dir=path.parent)

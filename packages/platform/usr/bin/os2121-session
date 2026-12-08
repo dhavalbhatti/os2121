@@ -6,6 +6,7 @@ export XDG_SESSION_DESKTOP=magnesium
 export XDG_SESSION_TYPE=x11
 export GDK_BACKEND=x11
 export GDK_SCALE=1
+export XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
 # Prefer the existing user bus so already running desktop services remain visible.
@@ -24,7 +25,7 @@ log="$state/session.log"
 if [ -f "$log" ]; then mv -f "$log" "$state/session.previous.log"; fi
 exec >>"$log" 2>&1
 printf 'Starting Magnesium: %s\n' "$(date -Is)"
-dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE || true
+dbus-update-activation-environment --systemd DISPLAY XAUTHORITY GDK_BACKEND XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE || true
 if /usr/lib/os2121/mg-display prepare; then
     rc="$runtime/rc.xml"
 else
@@ -33,14 +34,21 @@ else
 fi
 openbox --config-file "$rc" &
 wm=$!
-trap 'kill "$wm" 2>/dev/null || true' EXIT
+vm=$(systemd-detect-virt --vm 2>/dev/null || true)
+end_session() {
+    if [ "$vm" = vmware ]; then
+        /usr/lib/os2121/guest-tools stop || true
+        if mountpoint -q "$runtime/host-folders"; then fusermount3 -uz "$runtime/host-folders" || true; fi
+    fi
+    kill "$wm" 2>/dev/null || true
+}
+trap end_session EXIT
 light-locker &
 for agent in /usr/bin/lxpolkit /usr/libexec/lxpolkit /usr/lib/*/lxpolkit /usr/lib/lxpolkit/lxpolkit; do
     if [ -x "$agent" ] && [ ! -d "$agent" ]; then "$agent" & break; fi
 done
-vm=$(systemd-detect-virt --vm 2>/dev/null || true)
 if [ "$vm" = vmware ]; then
-    /usr/bin/vmware-user-suid-wrapper &
+    /usr/lib/os2121/guest-tools start &
 fi
 if [ -x /usr/bin/nm-applet ]; then nm-applet --indicator >/dev/null 2>&1 & fi
 if [ -f "$runtime/xsettings.conf" ]; then
@@ -69,7 +77,7 @@ while :; do
             retry) break ;;
             log) zenity --text-info --title='Magnesium startup log' --filename="$log" --width=780 --height=460 || true ;;
             files) thunar "$HOME" & ;;
-            terminal) xterm -T 'Magnesium recovery terminal' & ;;
+            terminal) /usr/bin/os2121-terminal & ;;
             logout) exit 0 ;;
         esac
     done

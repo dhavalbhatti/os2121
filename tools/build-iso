@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -55,6 +56,7 @@ def copy_asset(source, dest, mode):
 
 
 def install_payload(root, packages):
+    release = None
     for component in COMPONENTS:
         name = "os2121-" + component
         matches = list(packages.glob(name + "_*.deb"))
@@ -65,6 +67,11 @@ def install_payload(root, packages):
         arch = subprocess.check_output(["dpkg-deb", "-f", package, "Architecture"], text=True).strip()
         if actual != name or arch not in ("all", "arm64"):
             raise SystemExit(f"Unexpected package identity: {package.name}, {actual}, {arch}")
+        if component == "desktop":
+            version = subprocess.check_output(["dpkg-deb", "-f", package, "Version"], text=True).strip()
+            release = version.rsplit("-", 1)[0]
+            if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", release):
+                raise SystemExit(f"Unexpected desktop release version: {version}")
         copy_asset(package, root / "os2121/debs" / package.name, 0o644)
     copy_asset(INSTALLER / "prepare-packages", root / "usr/lib/pre-pkgsel.d/50os2121", 0o755)
     native = INSTALLER / "native"
@@ -80,18 +87,31 @@ def install_payload(root, packages):
     )
     for source, name, mode in files:
         copy_asset(source, root / name, mode)
+    return release
 
 
-def brand_installer(root, medium):
+def brand_installer(root, medium, release):
     # Debian Installer reads its display title from lsb-release. The release
     # identity and installation medium still belong to the upstream installer.
     path = root / "etc/lsb-release"
     path.parent.mkdir(exist_ok=True)
     path.write_text(
-        'DISTRIB_ID=Debian\nDISTRIB_DESCRIPTION="OS2121 Magnesium 0.1.4 Internet Installer"\n'
+        f'DISTRIB_ID=Debian\nDISTRIB_DESCRIPTION="OS2121 Magnesium {release} Internet Installer"\n'
         'DISTRIB_RELEASE="13 (trixie) - installer build 20250803+deb13u8"\n'
         f'X_INSTALLATION_MEDIUM={medium}\n'
     )
+
+
+def stamp_gtk_banner(source, target, release):
+    from PIL import Image, ImageDraw, ImageFont
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(source) as banner:
+        draw = ImageDraw.Draw(banner)
+        font = ImageFont.truetype("DejaVuSans.ttf", 16)
+        draw.text((344, banner.height // 2), f"Internet installer  /  {release}",
+                  anchor="lm", font=font, fill="#e5e3dc")
+        banner.save(target)
 
 
 def append_payload(initrd, root, epoch):
@@ -159,18 +179,18 @@ def build(base, packages, dest, work, text_initrd=None):
         # Use Debian's actual text initrd for the stock text menu entries.
         shutil.copyfile(text_initrd, staged[initrds[0]])
     payload = work / "payload"
-    install_payload(payload, packages)
+    release = install_payload(payload, packages)
     if text_initrd is not None:
         copy_asset(INSTALLER / "native/preflight", payload / "usr/lib/partman/init.d/00os2121network", 0o755)
     epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "1795262400"))
     if text_initrd is not None:
-        brand_installer(payload, "netboot")
+        brand_installer(payload, "netboot", release)
     append_payload(staged[initrds[0]], payload, epoch)
     for name, target in (("header.png", "logo_debian.png"), ("header-dark.png", "logo_debian_dark.png")):
-        copy_asset(INSTALLER / "theme" / name, payload / "usr/share/graphics" / target, 0o644)
+        stamp_gtk_banner(INSTALLER / "theme" / name, payload / "usr/share/graphics" / target, release)
     copy_asset(INSTALLER / "theme/gtkrc", payload / "etc/gtk-2.0/gtkrc", 0o644)
     if text_initrd is not None:
-        brand_installer(payload, "netboot-gtk")
+        brand_installer(payload, "netboot-gtk", release)
     append_payload(staged[initrds[1]], payload, epoch)
 
     # Adapt the earlier Voice OS graphical-first menu. Let the Debian frontends
@@ -179,11 +199,11 @@ def build(base, packages, dest, work, text_initrd=None):
     native = INSTALLER / "native"
     grub = tree / "boot/grub/grub.cfg"
     grub.parent.mkdir(parents=True, exist_ok=True)
-    cfg = (native / "grub.cfg").read_text().replace("@KERNEL@", kernel)
+    cfg = (native / "grub.cfg").read_text().replace("@KERNEL@", kernel).replace("@RELEASE@", release)
     grub.write_text(cfg.replace("@GRAPHICAL_INITRD@", "/" + initrds[1]).replace("@TEXT_INITRD@", "/" + initrds[0]))
     info = tree / ".disk/info"
     info.parent.mkdir(exist_ok=True)
-    info.write_text("OS2121 Magnesium 0.1.4 ARM64 Internet Installer - Debian 13 (trixie)\n")
+    info.write_text(f"OS2121 Magnesium {release} ARM64 Internet Installer - Debian 13 (trixie)\n")
     branding = {"boot/grub/grub.cfg": grub, ".disk/info": info}
     for source in sorted((INSTALLER / "theme/boot").iterdir()):
         branding["boot/grub/themes/os2121/" + source.name] = source
@@ -203,8 +223,9 @@ def build(base, packages, dest, work, text_initrd=None):
     # Reproduce the boot catalog, system area and appended EFI partition from the
     # pinned base. Firmware loaders and the kernel remain upstream.
     result = work / "system.iso"
+    volume_id = "OS2121_" + release.replace(".", "") + "_NET"
     subprocess.run(["xorriso", "-abort_on", "FAILURE", "-indev", base, "-outdev", result,
-                    "-volid", "OS2121_014_NET", *changes, "-boot_image", "any", "replay",
+                    "-volid", volume_id, *changes, "-boot_image", "any", "replay",
                     "-commit", "-end"], check=True)
     os.replace(result, dest)
 

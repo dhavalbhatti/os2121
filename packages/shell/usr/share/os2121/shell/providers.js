@@ -135,9 +135,7 @@ window.MagProviders = (() => {
 
   let observed = [], observer, scheduled = 0;
   let layout = Promise.resolve();
-  function schedulePlacement() {
-    cancelAnimationFrame(scheduled);
-    scheduled = requestAnimationFrame(() => {
+  function placeCurrent() {
       layout = layout.catch(()=>{}).then(async () => {
         if (document.querySelector('#drawer:not([hidden])')) return;
         const slots=[];
@@ -150,8 +148,12 @@ window.MagProviders = (() => {
             top:bound(box.top,innerHeight),right:bound(box.right,innerWidth),bottom:bound(box.bottom,innerHeight)});
         }
         if (slots.length) await window.os2121.call('windows.place',{slots});
-      }).catch(e=>console.warn(e.message));
-    });
+      });
+      return layout;
+  }
+  function schedulePlacement() {
+    cancelAnimationFrame(scheduled);
+    scheduled = requestAnimationFrame(() => placeCurrent().catch(e=>console.warn(e.message)));
   }
   function present(root) {
     if (!root) return;
@@ -161,5 +163,5 @@ window.MagProviders = (() => {
     for (const pane of observed) observer.observe(pane);
     schedulePlacement();
   }
-  return Object.freeze({apps,has:id=>Object.hasOwn(apps,id),render,present});
+  return Object.freeze({apps,has:id=>Object.hasOwn(apps,id),render,present,placeCurrent});
 })();

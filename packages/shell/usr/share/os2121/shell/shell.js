@@ -2,16 +2,18 @@
 (() => {
   const q = s => document.querySelector(s);
   const providers = {chatgpt:'ChatGPT',claude:'Claude',gemini:'Gemini'};
+  const assistantNames = {chatgpt:'Codex',claude:'Claude Code',gemini:'Antigravity'};
 
   const finishes = {'storm-matte':'Storm Matte','magnesium-matte':'Magnesium Matte',snow:'Snow',space:'Space',storm:'Storm',magnesium:'Magnesium'};
-  const local = {files:'Files',notes:'Notes',history:'What changed?',calculator:'Calculator',builder:'App Builder',library:'Library',store:'Extensions',settings:'Settings',...MagProviders.apps};
+  const local = {files:'Files',word:'Word',notes:'Notes',history:'What changed?',calculator:'Calculator',builder:'App Builder',library:'Library',store:'Extensions',settings:'Settings',...MagProviders.apps};
   let state = {}, machine = {}, open = [], visible = [], active = '', popup = '', systemSection = 'Display', toastTimer;
   let layoutWrite=Promise.resolve(), layoutKey=null;
   let setupChoice = null;
+  const setupSharing = new Set();
   let awareness = false, stackHover, stackPinned = false;
   let windows = [], sound = false;
   let appearance = false, restored = '', project = null, projectRequest = 0;
-  const nativeApps = {chromium:'Chromium',capture:'Screenshot',recorder:'Audio recorder',updates:'Updates',feedback:'Feedback'};
+  const nativeApps = {chromium:'Chromium',terminal:'Terminal',capture:'Screenshot',recorder:'Audio recorder',updates:'Updates',feedback:'Feedback'};
   const nativeId = id => /^native-0x[0-9a-f]+$/i.test(id || '');
   const available = id => !MagProviders.has(id) || id.startsWith(state.workspace + '-');
   const storedApp = id => !nativeId(id) && (Object.hasOwn(local,id) || state.customApps?.some(item=>item.id===id)) && available(id);
@@ -36,6 +38,7 @@
     return svg;
   }
   strokes.pin='m8 3 9 3-2 2-1 5 2 3-1 1-5-2-5 6-1-1 4-7-4-4 1-1 3 1 3-4z';
+  strokes.terminal='M3 4h18v16H3z M6 9l3 3-3 3 M12 15h5';
   document.querySelectorAll('[data-icon]').forEach(item=>item.replaceWith(icon(item.dataset.icon)));
   function iconButton(name,caption,handler,text='') {
     const b=button('',handler,''); b.title=caption; b.setAttribute('aria-label',caption);
@@ -123,25 +126,59 @@
     control.title=(pinned?'Unpin ':'Pin ')+control.dataset.appName+(pinned?' from desktop':' to desktop');
     control.setAttribute('aria-label',control.title);
   }
+  function buildSetupWall(){
+    const wall=q('#setup-tiles');
+    const rows=['112222333444','122223334445','223333444455','122233444455','112223333444','111222333444'];
+    for(const [y,row] of rows.entries())for(const [x,tone] of Array.from(row).entries()){
+      const tile=el('i');
+      tile.style.backgroundColor='var(--tile-'+tone+')';
+      if(x===(3*y+2)%12){tile.className='setup-light';tile.style.animationDelay=y*120+'ms'}
+      wall.append(tile);
+    }
+  }
+  function connectionOptions(host,id){
+    const intro=el('div',null,'setup-intro'), actions=el('div',null,'setup-options');
+    intro.append(el('div','First login','kicker'),el('h1',providers[id]),
+      el('p','Choose how to sign in. You can open either workspace from the Hub later.'));
+    const permission=el('input');permission.type='checkbox';permission.checked=setupSharing.has(id);
+    permission.onchange=()=>permission.checked?setupSharing.add(id):setupSharing.delete(id);
+    const check=el('label',null,'setup-permission');
+    check.append(permission,el('span','Enable screen awareness for '+providers[id]));
+    const enter=async web=>{
+      if(permission.checked)await call('settings.awareness',{provider:id,enabled:true});
+      await choose(id,web);
+      setupChoice=null;
+      if(!web)await launch(id+'-assistant');
+    };
+    function option(name,detail,web){
+      const b=button('',()=>enter(web),'setup-option');
+      b.append(el('span',name),el('small',detail));return b;
+    }
+    actions.append(option('Open web workspace','Sign in to '+providers[id]+' in Chromium.',true),
+      option('Connect desktop assistant','Use '+assistantNames[id]+' with the files and windows you select.',false),
+      check,el('p','The eye in the bottom bar lets you review one window image, then paste it into an existing chat. A connected desktop assistant can also request a window.','share-hint'),
+      group(button('Try microphone',()=>panel('voice'),'text-action'),button('Back',()=>{setupChoice=null;home()},'text-action')));
+    host.append(intro,actions);
+  }
   function home(){
     const n=q('#home'),first=!state.onboarded;
     n.replaceChildren();n.classList.toggle('setup-home',first);
-    n.append(el('div',first?'First login':'Current project','kicker'));
+    n.classList.toggle('setup-provider',first&&!!setupChoice);
+    q('#setup-tiles').hidden=!first;
+    q('#stage').classList.toggle('first-login',first);
+    q('#stage').classList.toggle('provider-setup',first&&!!setupChoice);
     if(first){
       if(setupChoice){
-        const id=setupChoice,opts=el('div',null,'choices');n.append(el('h1',providers[id]),opts);
-        opts.append(button('Open web workspace',()=>{setupChoice=null;return choose(id,true)},''),
-          button('Connect desktop assistant',async()=>{setupChoice=null;await choose(id,false);await launch(id+'-assistant')},''),
-          button('Back',()=>{setupChoice=null;home()},''));
+        connectionOptions(n,setupChoice);
       }else{
-        n.append(el('h1','Choose a workspace'));const choices=el('div',null,'choices');
+        n.append(el('div','First login','kicker'),el('h1','Choose a workspace'));const choices=el('div',null,'choices');
         for(const [id,name] of Object.entries(providers))choices.append(button(name,()=>{setupChoice=id;home()},''));
         n.append(choices,button('Set up account later',async()=>{await setting('onboarded',true);paint()},'text-action'));
       }
       return;
     }
     const latest=project;
-    n.append(el('h1',latest?.name||'Start a project'));
+    n.append(el('div','Current project','kicker'),el('h1',latest?.name||'Start a project'));
     const source=latest ? [latest.fileName||latest.filesTab, providers[latest.workspace]].filter(Boolean).join('  ／  ') :
                          [providers[state.workspace], 'Projects'].filter(Boolean).join('  ／  ');
     n.append(el('p',source,'project-source'));
@@ -152,10 +189,9 @@
   function chrome(){
     const hasWindow=visible.length>0,pair=visible.length>1;
     q('#agent-name').textContent=providers[state.workspace]||'Workspace';
-    const eye=q('#eye');eye.disabled=!state.workspace;
-    eye.setAttribute('aria-pressed',String(awareness));eye.replaceChildren(icon(awareness?'eye':'eyeOff'));
-    const assistant={chatgpt:'Codex',claude:'Claude Code',gemini:'Antigravity'}[state.workspace]||'Desktop assistant';
-    eye.title=awareness?assistant+' can request one window. You review each share.':'Allow the desktop assistant to request a window';
+    const eye=q('#eye');
+    eye.dataset.enabled=String(awareness);eye.replaceChildren(icon(awareness?'eye':'eyeOff'));
+    eye.title='Screen awareness · '+(awareness?'On':'Off');
     eye.setAttribute('aria-label',eye.title);
     q('#wordmark').hidden=hasWindow;q('#context').hidden=hasWindow;q('#app-title').hidden=!hasWindow;
     q('#context').textContent=appearance?'Appearance':state.onboarded?'Workspace':'First login';
@@ -175,7 +211,7 @@
       acts.append(iconButton('bell','Notifications',()=>panel('activity')),iconButton('sliders','Quick settings',()=>panel('quick')));
     }
     }
-    for(const [id,menu] of [['hub','hub'],['stack','stack'],['hardware','quick'],['agent','agents']])q('#'+id).setAttribute('aria-expanded',String(popup===menu));
+    for(const [id,menu] of [['hub','hub'],['stack','stack'],['hardware','quick'],['agent','agents'],['eye','awareness']])q('#'+id).setAttribute('aria-expanded',String(popup===menu));
     q('#count').textContent=String(open.filter(x=>!nativeId(x)).length+windows.length);
     q('#focus').setAttribute('aria-pressed',String(!!sound));
   }
@@ -216,11 +252,36 @@
     const enabled=await call('settings.awareness',{provider});
     if(provider===state.workspace)awareness=enabled;
   }
-  async function toggleAwareness(){
-    const provider=state.workspace;if(!provider)return;
-    const enabled=await call('settings.awareness',{provider,enabled:!awareness});
-    if(provider===state.workspace){awareness=enabled;chrome()}
-    notify(enabled?providers[provider]+' desktop assistant can request one window. You review each share.':'Window sharing is off for '+providers[provider]+'.');
+  function awarenessControls(host){
+    const provider=state.workspace;
+    if(!provider){
+      host.append(caption('Choose a workspace to share an image with a chat or desktop assistant.'),list('Choose a workspace','',()=>panel('agents')));
+      return;
+    }
+    const allowed=button(awareness?'Turn off':'Turn on',async()=>{
+      allowed.disabled=true;
+      try{
+        const enabled=await call('settings.awareness',{provider,enabled:!awareness});
+        if(provider!==state.workspace)return;
+        awareness=enabled;chrome();host.replaceChildren();awarenessControls(host);
+      }finally{allowed.disabled=false}
+    });
+    allowed.setAttribute('aria-label',(awareness?'Turn off':'Turn on')+' screen awareness for '+providers[provider]);
+    host.append(field(providers[provider],awareness?'Screen awareness on':'Screen awareness off',allowed),
+      caption('Choose a window or the VM display, then review the image. Paste it into your open chat with Ctrl+V, or save it to attach as a file.'));
+    const capture=async method=>{
+      if(state.workspace!==provider)return;
+      closePanel(false);
+      if(visible.some(nativeId))await MagProviders.placeCurrent();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const ok=await call('screen.'+method,{provider});
+      if(ok)notify(method==='copy'?'Screenshot copied. Paste it in your chat with Ctrl+V, then send.':'Screenshot saved.');
+    };
+    const copy=button('Copy screenshot',()=>capture('copy'),'primary');
+    const save=button('Save screenshot…',()=>capture('save'));
+    copy.disabled=save.disabled=!awareness;
+    host.append(group(copy,save),caption('In '+assistantNames[provider]+', ask “Show me the window I select.” You approve each request.'),
+      list('Open '+assistantNames[provider],'Desktop assistant',()=>launch(provider+'-assistant')));
   }
   function reveal(){call('windows.desktop').catch(e=>console.warn(e.message))}
   function paint(){
@@ -237,6 +298,7 @@
       const inner=el('div',null,'pane-content');p.append(inner);
       if(nativeId(id)){inner.dataset.nativeWindow=id.slice(7);inner.classList.add('native-surface')}
       else if(id==='settings')settings(inner);
+      else if(id==='word')invoke(()=>MagWord.mount(inner,context()))();
       else if(MagProviders.has(id))invoke(()=>MagProviders.render(id,inner,context()))();
       else invoke(()=>window.MagWork.render(id,inner,context()))();
     }
@@ -255,9 +317,9 @@
     if(popup==='voice'&&name!=='voice')window.webkit?.messageHandlers?.magnesiumVoiceDismissed?.postMessage('clear');
     reveal();
     const d=q('#drawer');popup=name;d.hidden=false;d.dataset.panel=name;
-    const locations={hub:'left-panel',quick:'quick-panel',agents:'center-panel',voice:'center-panel',tools:'center-panel',stack:'stack-panel',activity:'activity-panel',projects:'left-panel'};
+    const locations={hub:'left-panel',quick:'quick-panel',agents:'center-panel',voice:'center-panel',awareness:'center-panel',tools:'center-panel',stack:'stack-panel',activity:'activity-panel',projects:'left-panel'};
     d.className=locations[name]||'right-panel';d.replaceChildren();chrome();
-    const labels={hub:'Hub',agents:'Workspaces',quick:'Quick settings',stack:'Window stack',voice:'Voice input',tools:'Agent tools',split:'Split view',projects:'Projects',handoff:'Second opinion',activity:'Notifications'};
+    const labels={hub:'Hub',agents:'Workspaces',quick:'Quick settings',stack:'Window stack',voice:'Voice input',awareness:'Screen awareness',tools:'Agent tools',split:'Split view',projects:'Projects',handoff:'Second opinion',activity:'Notifications'};
     d.setAttribute('aria-label',labels[name]||'Desktop menu');
     const head=el('div',null,'row drawer-title');const dismiss=iconButton('close','Close '+(labels[name]||'menu'),dismissPanel);dismiss.className='icon-button';
     head.append(el('h2',labels[name]||'Menu'),dismiss);d.append(head);
@@ -266,8 +328,8 @@
       const tabs=el('div',null,'tabs');tabs.setAttribute('aria-label','Hub sections');
       for(const t of ['Apps','Workspaces','System']){const b=button(t,()=>panel('hub',t),'');b.setAttribute('aria-selected',String(t===tab));tabs.append(b)}
       if(tab==='Apps'){
-        const search=el('input');search.type='search';search.placeholder='Find an app';search.setAttribute('aria-label','Find an app');search.style.width='100%';
-        const results=el('div');d.append(search,tabs,results);
+        const search=el('input');search.type='search';search.placeholder='Search apps and settings';search.setAttribute('aria-label','Search apps and settings');search.style.width='100%';
+        const results=el('div',null,'hub-scroll');d.append(search,tabs,results);
         const installed=Object.entries(local).filter(([id])=>!MagProviders.has(id)).map(([id,n])=>[id,n,()=>app(id)]);
         const systemApps=nativeApps;
         const localApps=[['projects','Projects',()=>panel('projects')],...installed,...Object.entries(systemApps).map(([id,n])=>[id,n,()=>launch(id)])];
@@ -277,7 +339,7 @@
           ['tools','Desktop assistant',()=>panel('tools')]
         ]:[];
         const custom=(state.customApps||[]).map(a=>[a.id,a.name,()=>app(a.id)]);
-        const mark={projects:'files',chat:'globe',settings:'sliders',calculator:'apps',chromium:'globe',recorder:'mic',library:'files'};
+        const mark={projects:'files',word:'notes',chat:'globe',settings:'sliders',calculator:'apps',chromium:'globe',recorder:'mic',library:'files'};
         function filterApps(){
           results.replaceChildren();const query=search.value.trim().toLowerCase();
           for(const [caption,items] of [['On this device',localApps],[names,providerApps],['Your apps',custom]]){
@@ -291,14 +353,28 @@
             }
             results.append(section);
           }
-          if(!results.children.length)results.append(el('p','No matching apps.','empty'));
+          if(query){
+            const settingsPages=[
+              ['Display','resolution refresh input scaling retina vmware clipboard',()=>{systemSection='Display';return app('settings')}],
+              ['Appearance','theme finish snow magnesium',openAppearance],
+              ['Sound & network','microphone voice audio wi-fi bluetooth',()=>{systemSection='Sound & network';return app('settings')}],
+              ['Screen awareness','privacy share screenshot window',()=>panel('awareness')],
+              ['Quick settings','controls volume network',()=>panel('quick')],
+              ['Notifications','activity',()=>panel('activity')]
+            ];
+            const hits=settingsPages.filter(([name,terms])=>(name+' '+terms).toLowerCase().includes(query));
+            if(hits.length){const section=el('section',null,'hub-group');section.append(el('h3','Settings'));
+              for(const [name,,go] of hits)section.append(list(name,'',go));results.append(section)}
+          }
+          if(!results.children.length)results.append(el('p','No matching apps or settings.','empty'));
+          results.scrollTop=0;
         }
         search.addEventListener('input',filterApps);filterApps();search.focus();
       }else{
         d.append(tabs);
         if(tab==='Workspaces'){workspaceList(d);d.append(list('Agent tools','',()=>panel('tools')))}
         if(tab==='System')for(const [n,fn] of [
-          ['Settings',()=>app('settings')],['Appearance',openAppearance],['Updates',()=>launch('updates')],
+          ['Settings',()=>app('settings')],['Appearance',openAppearance],['Updates',()=>launch('updates')],['Terminal',()=>launch('terminal')],
           ['Feedback',()=>launch('feedback')],['Lock',()=>call('system.power',{action:'lock'})],
           ['Sign out',()=>call('system.power',{action:'logout'})],['Restart',()=>call('system.power',{action:'restart'})],['Shut down',()=>call('system.power',{action:'shutdown'})]
         ])d.append(list(n,'',fn));
@@ -307,7 +383,9 @@
       d.append(field('Network',machine.online?'Connected':'Network connections',button('Manage',()=>launch('network'))));
       if(Number.isFinite(machine.volume)){const slider=el('input');slider.type='range';slider.min=0;slider.max=100;slider.value=machine.volume;slider.ariaLabel='Volume';const value=el('output',machine.volume+'%');slider.oninput=()=>value.textContent=slider.value+'%';slider.onchange=invoke(async()=>{await call('system.volume',{value:Number(slider.value)});await status()});d.append(field('Volume','',group(slider,value)),list(machine.muted?'Unmute':'Mute','',async()=>{await call('system.mute');await status();panel('quick')}))}
       if(Number.isFinite(machine.brightness)){const brightness=el('input');brightness.type='range';brightness.min=1;brightness.max=100;brightness.value=machine.brightness;brightness.ariaLabel='Brightness';brightness.onchange=invoke(()=>call('system.brightness',{value:Number(brightness.value)}));d.append(field('Brightness','',brightness))}
-      for(const [id,n] of [['audio','Sound devices'],['bluetooth','Bluetooth']])d.append(list(n,'',()=>launch(id)));d.append(list('Display settings','',()=>{systemSection='Display';return app('settings')}))
+      for(const [id,n] of [['audio','Sound devices'],['bluetooth','Bluetooth']])d.append(list(n,'',()=>launch(id)));d.append(list('Display settings','',()=>{systemSection='Display';return app('settings')}),list('Screen awareness',awareness?'On':'Off',()=>panel('awareness')))
+    } else if(name==='awareness'){
+      const controls=el('section');d.append(controls);awarenessControls(controls);
     } else if(name==='activity'){
       const log=el('div');d.append(log);
       invoke(async()=>{
@@ -373,19 +451,26 @@
   }
   function caption(text){return el('p',text,'drawer-note')}
   function settings(n){
-    const grid=el('div',null,'appgrid'), side=el('nav',null,'appnav'), body=el('div',null,'appbody');n.append(grid);grid.append(side,body);side.append(el('h3','Settings'));
-    for(const page of ['Appearance','Display','Accounts','Sound & network','System']){const b=button(page,()=>{systemSection=page;paint()},'');b.setAttribute('aria-current',String(systemSection===page));side.append(b)}
-    title(body,systemSection,'Settings');
+    const grid=el('div',null,'appgrid settings-grid'), side=el('nav',null,'appnav'), body=el('div',null,'appbody');n.append(grid);grid.append(side,body);side.append(el('h3','Settings'));
+    for(const page of ['Display','Appearance','Accounts','Sound & network','Privacy','System']){const b=button(page,()=>{systemSection=page;paint()},'');b.setAttribute('aria-current',String(systemSection===page));side.append(b)}
+    title(body,systemSection);
     if(systemSection==='Appearance'){
       body.append(field('Finish',finishes[state.finish]||'Magnesium',button('Choose a finish',openAppearance)),
         field('Motion','Material and panel transitions',pick({on:'On',off:'Reduced'},state.motion===false?'off':'on',async v=>{await setting('motion',v==='on');applyAppearance()})));
     }
     if(systemSection==='Display'){const disp=machine.display||{};body.append(field('Display scale',disp.width&&disp.height?disp.width+' × '+disp.height:'Guest display',pick({auto:'Automatic','1':'100%','1.25':'125%','1.5':'150%','1.75':'175%','2':'200%'},state.scale||'auto',async v=>{await setting('scale',v);await status();notify('Display scale updated.')})));
-      if(machine.virtualization==='vmware'){body.append(field('VMware guest tools',disp.vmwareTools?'Running':'Check guest integration',button('Fit guest display',async()=>{await call('display.fit');await status();paint()})))}
+      if(machine.virtualization==='vmware'){
+        body.append(field('VMware guest tools',disp.vmwareTools?'System service running':'Guest service unavailable',button('Fit guest display',async()=>{await call('display.fit');await status();paint()})),
+          field('Shared clipboard',disp.autoFit?'Desktop agent running. Enable copy and paste in Fusion → Settings → Isolation.':'Desktop agent unavailable',button('Reconnect',async()=>{await call('display.reconnect');await status();paint()})));
+      }
+      MagDisplay.mount(body,{call,notify,status});
       if(disp.width&&disp.height){
         const figure=el('figure',null,'display-preview'),screen=el('div',disp.width+' × '+disp.height,'display-screen');
         screen.style.aspectRatio=String(disp.width/disp.height);figure.append(screen,el('figcaption',disp.output||'Guest display'));body.append(figure);
       }
+    }
+    if(systemSection==='Privacy'){
+      const sharing=el('section');body.append(el('h3','Screen awareness'),sharing);awarenessControls(sharing);
     }
     if(systemSection==='Accounts'){body.append(el('p','Sign in inside each provider’s own window. Your browser profile is kept on this device.','drawer-note'));workspaceList(body);if(state.workspace){body.append(list('Desktop assistant',providers[state.workspace],()=>launch(state.workspace+'-assistant')));const text={chatgpt:'Library and Projects are available from the ChatGPT sidebar when enabled for your account.',claude:'Manage Skills inside Claude settings when enabled for your account.',gemini:'Canvas and image generation are available from the Gemini prompt controls when enabled for your account.'};body.append(caption(text[state.workspace]))}}
     if(systemSection==='Sound & network'){for(const [id,n] of [['network','Network connections'],['audio','Sound and microphone'],['bluetooth','Bluetooth devices']])body.append(list(n,'',()=>launch(id)));body.append(list('Voice input','',()=>panel('voice')))}
@@ -406,6 +491,8 @@
   function tick(){q('#clock').textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
   async function focus(force){const desired=force??!sound;await MagnesiumFocus.set(desired);sound=MagnesiumFocus.active;chrome()}
   const actions={'open files':()=>app('files'),'open notes':()=>app('notes'),'open settings':()=>app('settings'),'open calculator':()=>app('calculator'),'open browser':()=>launch('chromium'),'show desktop':desktop,'start focus':()=>focus(true),'stop focus':()=>focus(false),'show windows':()=>panel('stack'),'open updates':()=>launch('updates'),'open agent':()=>panel('tools'),'open workspace':()=>state.workspace?launch(state.workspace):panel('agents'),'tile notes and files':()=>{if(!open.includes('files'))open.push('files');active='files';split('notes')},'help':()=>panel('voice')};
+  actions['open terminal']=()=>launch('terminal');
+  actions['open word']=()=>app('word');
   async function run(raw){
     const command=raw.trim().toLowerCase().replace(/[.!?]+$/,'');if(!command)return;
     if(!Object.hasOwn(actions,command)){await MagVoice.review(raw,context());return}
@@ -414,7 +501,7 @@
   function listen(){return MagVoice.toggle(context(),run)}
   async function init(){
     const s=await call('state.get');state=Object.assign({finish:'magnesium',customApps:[],appData:{}},s);
-    bindFinishes();markFinishes();applyAppearance();await loadAwareness();await status();
+    buildSetupWall();bindFinishes();markFinishes();applyAppearance();await loadAwareness();await status();
     if(state.onboarded&&Array.isArray(state.layout)){open=Array.from(new Set(state.layout)).filter(storedApp).slice(0,2);visible=open.slice();active=visible[0]||''}
     layoutKey=JSON.stringify(visible);paint();invoke(refreshWindows)();invoke(refreshProject)();
     window.addEventListener('magnesium-file-open',invoke(async e=>{
@@ -440,7 +527,7 @@
   q('#finish-done').onclick=invoke(()=>{appearance=false;applyAppearance();return desktop()});
   q('#hardware').onclick=()=>popup==='quick'?closePanel():panel('quick');
   q('#hub').onclick=()=>popup==='hub'?closePanel():panel('hub');
-  q('#focus').onclick=invoke(()=>focus());q('#agent').onclick=()=>panel('agents');q('#eye').onclick=invoke(toggleAwareness);
+  q('#focus').onclick=invoke(()=>focus());q('#agent').onclick=()=>panel('agents');q('#eye').onclick=()=>popup==='awareness'?closePanel():panel('awareness');
   q('#stack').onclick=invoke(async()=>{if(popup==='stack'&&stackPinned){closePanel();return}await refreshWindows();panel('stack');stackPinned=true});
   q('#stack').addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!popup)stackHover=setTimeout(()=>{if(!popup)panel('stack')},190)});
   q('#stack').addEventListener('pointerleave',()=>clearTimeout(stackHover));

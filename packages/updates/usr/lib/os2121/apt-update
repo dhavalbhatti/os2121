@@ -1,13 +1,16 @@
 #!/usr/bin/python3 -I
-"""Privilege boundary for the two actions shown in Magnesium Updates."""
+"""Privileged update actions for Magnesium and its background timer."""
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import subprocess
 import sys
 import tempfile
+import time
 
 APT = "/usr/bin/apt-get"
 ENV = {
@@ -19,11 +22,16 @@ ENV = {
 }
 OPTIONS = ["-o", "DPkg::Lock::Timeout=45"]
 UPGRADE = ["--with-new-pkgs", "--no-remove", "upgrade"]
+FEED = ["-o", "Dir::Etc::sourcelist=/etc/apt/sources.list.d/os2121.sources",
+        "-o", "Dir::Etc::sourceparts=-", "-o", "APT::Get::List-Cleanup=false"]
+COMPONENTS = ["os2121-" + name for name in
+              ("agents", "desktop", "feedback", "platform", "shell", "updates")]
+STATE = Path("/var/lib/os2121-updates")
 
 
-def run(args):
+def run(args, program=APT, cwd="/"):
     with tempfile.TemporaryFile() as output:
-        done = subprocess.run([APT, *OPTIONS, *args], cwd="/", env=ENV,
+        done = subprocess.run([program, *OPTIONS, *args], cwd=cwd, env=ENV,
                               stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
         if done.returncode:
             output.seek(max(0, output.tell() - 2400))
@@ -31,6 +39,58 @@ def run(args):
         output.seek(0)
         return output.read().decode(errors="replace")
 
+
+def automatic_versions():
+    """Select installed, unheld components from the signed OS2121 source alone."""
+    policy = run([*FEED, "policy", *COMPONENTS], program="/usr/bin/apt-cache")
+    held = set(run(["showhold"], program="/usr/bin/apt-mark").splitlines())
+    upgrades = []
+    for name, installed, candidate in re.findall(
+            r"^(\S+):\n  Installed: (\S+)\n  Candidate: (\S+)", policy, re.M):
+        if name not in COMPONENTS or name in held or "(none)" in (installed, candidate):
+            continue
+        newer = subprocess.run(["/usr/bin/dpkg", "--compare-versions", candidate, "gt", installed],
+                               env=ENV).returncode
+        if newer == 0:
+            upgrades.append(f"{name}={candidate}")
+    return upgrades
+
+
+def automatic():
+    if (STATE / "paused").exists():
+        return
+    status = STATE / "automatic.json"
+    try:
+        previous = json.loads(status.read_text())
+    except (OSError, ValueError):
+        previous = {}
+    now = int(time.time())
+    if 0 <= now - previous.get("last_success", 0) < 86400:
+        return
+    result = {"checked": now, "last_success": previous.get("last_success", 0)}
+    try:
+        run([*FEED, "-o", "APT::Update::Error-Mode=any", "update"])
+        packages = automatic_versions()
+        if packages:
+            # Restrict the archives themselves to the signed OS2121 source. Then
+            # APT can resolve any new runtime dependencies using normal Debian sources.
+            with tempfile.TemporaryDirectory(dir="/var/cache", prefix="os2121-update-") as stage:
+                os.chown(stage, pwd.getpwnam("_apt").pw_uid, -1)
+                run([*FEED, "download", *packages], cwd=stage)
+                archives = sorted(str(path) for path in Path(stage).glob("*.deb"))
+                if len(archives) != len(packages):
+                    raise RuntimeError("Could not stage all signed Magnesium update packages.")
+                run(["-o", "APT::Update::Error-Mode=any", "update"])
+                run(["-y", "--no-remove", "--no-install-recommends",
+                     "-o", "Dpkg::Options::=--force-confold", "install", *archives])
+        result.update(last_success=now, installed=len(packages))
+    finally:
+        # The update window is allowed to read the result, never to modify it.
+        # Inspect the service journal for the underlying APT error on failure.
+        pending = STATE / "automatic.json.new"
+        pending.write_text(json.dumps(result) + "\n")
+        os.chmod(pending, 0o644)
+        pending.replace(status)
 
 def plan():
     output = run(["--simulate", *UPGRADE])
@@ -47,9 +107,16 @@ def plan():
     return packages, digest
 
 
-def main(args):
-    if os.geteuid() != 0:
-        raise RuntimeError("Administrator authorization is required.")
+def action(args):
+    if args == ["auto-run"]:
+        automatic()
+        return {}
+    if args in (["auto-on"], ["auto-off"]):
+        if args == ["auto-on"]:
+            (STATE / "paused").unlink(missing_ok=True)
+        else:
+            (STATE / "paused").touch()
+        return {}
     if args == ["check"]:
         run(["-o", "APT::Update::Error-Mode=any", "update"])
         items, digest = plan()
@@ -66,6 +133,20 @@ def main(args):
     return {"installed": len(items), "session": any(name.startswith("os2121-") for name in names),
             "restart": Path("/run/reboot-required").exists() or
                        any(name.startswith(("linux-image-", "linux-base", "firmware-")) for name in names)}
+
+
+def main(args):
+    if os.geteuid() != 0:
+        raise RuntimeError("Administrator authorization is required.")
+    STATE.mkdir(mode=0o755, exist_ok=True)
+    with (STATE / "operation.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if args == ["auto-run"]:
+                return {}
+            raise RuntimeError("Another Magnesium update is running. Try again after it finishes.")
+        return action(args)
 
 
 if __name__ == "__main__":

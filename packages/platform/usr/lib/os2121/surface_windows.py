@@ -13,6 +13,7 @@ TARGETS = {
     'gemini': ('os2121-gemini', 'gemini.google.com.'),
     'chromium': ('chromium',),
     'browser': ('chromium',),
+    'terminal': ('xterm',),
 }
 
 
@@ -32,7 +33,7 @@ def window_list():
     return result
 
 
-def launch_browser(cmd, target):
+def launch_window(cmd, target):
     with LAUNCH_LOCK:
         before = {row['id'] for row in window_list()}
         launch(cmd)

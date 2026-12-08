@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+unit=os2121-vmware-desktop.service
+wrapper=/usr/bin/vmware-user-suid-wrapper
+if systemctl --user show-environment >/dev/null 2>&1; then
+    case "${1:-}" in
+        start|stop|restart) exec systemctl --user "$1" "$unit" ;;
+        *) exit 2 ;;
+    esac
+fi
+
+# A private D-Bus session may lack a systemd user manager. The vendor
+# wrapper can still use the active login's X server directly.
+case "${1:-}" in
+    start|restart)
+        if ! pgrep -u "$(id -u)" -f '^(/usr/bin/)?vmtoolsd -n vmusr( |$)' >/dev/null; then
+            exec "$wrapper"
+        fi ;;
+    stop) : ;; # The unmanaged desktop agent exits when its X server closes.
+    *) exit 2 ;;
+esac

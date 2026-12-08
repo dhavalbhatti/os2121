@@ -1,4 +1,4 @@
-# OS2121 Magnesium 0.1.4 installer
+# OS2121 Magnesium 0.1.6 installer
 
 This release adapts the installer from the original Voice OS 0.4.0 Internet ARM64 ISO. That release used Debian 13.8's graphical netboot installer and an installer recipe named installer030. The OS2121 build uses its graphical-first boot flow, native welcome and completion dialogs, keyboard/account/disk questions, and package-mirror defaults. Use it on VMware Fusion with an ARM64 UEFI guest and internet access.
 
@@ -10,12 +10,12 @@ Disconnect the ISO at the completion prompt, restart and sign in with the local 
 
 ## Build an ARM64 internet ISO
 
-Use Python 3.11 or later, curl, gzip, cpio, xorriso and Debian package tools. Building the desktop packages also requires GnuPG. From the repository root:
+Use Python 3.11 or later with Pillow, DejaVu Sans, curl, gzip, cpio, xorriso and Debian package tools. Building the desktop packages also requires GnuPG. The GTK banner and boot menu take the release number from the desktop package. From the repository root:
 
 ```sh
 tools/build-packages out/debs
-tools/build-iso --netboot --debs out/debs --output out/OS2121-Magnesium-0.1.4-arm64-internet.iso
-sha256sum out/OS2121-Magnesium-0.1.4-arm64-internet.iso
+tools/build-iso --netboot --debs out/debs --output out/OS2121-Magnesium-0.1.6-arm64-internet.iso
+sha256sum out/OS2121-Magnesium-0.1.6-arm64-internet.iso
 ```
 
 To rebuild from the historical media, pass --base-iso with Voice-OS-0.4.0-Internet-arm64.iso and --text-initrd with Debian's matching ARM64 text initrd.gz. The original Voice OS image has SHA-256 335ebb1cbe914c70657d912b1387e370e821d4f5dc67ec703fa97c5fa7a0340a. The OS2121 image carries its own six packages. Their installed applications, provider sessions and data belong to OS2121.

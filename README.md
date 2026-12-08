@@ -2,22 +2,18 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
-## Magnesium 0.1.5 desktop update
+## Magnesium 0.1.6
 
-Existing installations can get 0.1.5 through **Hub → System → Updates → Check for updates → Install updates**. Sign out and back in when prompted. The six OS2121 packages show version `0.1.5-1` in **System details**. The installer for new VMs is still 0.1.4.
+The ARM64 internet installer includes all six 0.1.6-1 Magnesium packages. The native Debian installer uses the updated Magnesium banners. After local sign-in, a geometric first-use screen lets you choose ChatGPT, Claude or Gemini, review screen sharing, and open the web workspace or its separate desktop assistant.
 
-[Read the desktop release notes](packages/desktop/usr/share/doc/os2121-desktop/whats-new.txt).
+The desktop uses the material artwork from the approved HTML preview, its six finishes and fixed controls around the app canvas. Open the Hub to find Word, Files, Notes, Library, Projects, Chromium, the window stack and utilities. For the native terminal select **Hub → Apps → Terminal** or press **Ctrl+Alt+T** in the guest. In Terminal use **Ctrl+Shift+C** for a selection and **Ctrl+Shift+V** to paste. Other guest apps use **Ctrl+C/V**.
 
-## Magnesium 0.1.4
-
-The ARM64 internet installer adapts the original AI Voice OS 0.4.0 graphical installation flow to OS2121 Magnesium. Its graphical welcome leads into Debian's language, keyboard, local account and disk setup. The installer selects the Magnesium desktop packages automatically. First desktop login opens the OS2121 workspace chooser.
-
-This release fixes a startup conflict between the GTK 3 Magnesium shell and the GTK 4 libraries installed for other apps. The desktop now selects GDK 3 explicitly before loading its window and WebKit interface. Fusion uses a software renderer for the shell. If startup still fails, the local session offers retry, files, a terminal and the startup log at ~/.local/state/os2121/session.log.
+The eye opens the screenshot controls from the first session. Choose a window or the full guest display, review the still, then copy it or save it. Paste or attach the result in the provider conversation and send it. A supported desktop assistant can also request a selected window through the local bridge.
 
 ## Install in VMware Fusion
 
-1. Use an ARM64 Linux virtual machine with UEFI on an Apple silicon Mac. Power off the VM, attach the 0.1.4 internet ISO to its CD/DVD drive, connect the guest network adapter, and choose manual installation if Fusion offers the choice.
-2. A starting configuration is 4 virtual CPUs, 8 GB RAM and a 40 GB virtual disk. For high-DPI displays, enable full-resolution Retina display and automatic guest resizing in Fusion if offered. Voice input requires a guest sound device and permission for Fusion to use the Mac microphone.
+1. Use an ARM64 Linux virtual machine with UEFI on an Apple silicon Mac. Power off the VM, attach the 0.1.6 internet ISO to its CD/DVD drive, connect the guest network adapter, and choose manual installation if Fusion offers the choice.
+2. A starting configuration is 4 virtual CPUs, 8 GB RAM and a 40 GB virtual disk. For high-DPI displays, enable full-resolution Retina display and automatic guest resizing in Fusion if offered. Enable **Settings → Isolation → Enable Copy and Paste** in Fusion for host–guest text exchange. Voice input requires a guest sound device and permission for Fusion to use the Mac microphone.
 3. Start the VM from the ISO. The first boot entry opens graphical setup. A keyboard installer is also available. Use the native dialogs to set the Linux username and password. Review the virtual disk and confirm before writing partitions. The installer downloads Debian dependencies from a package mirror.
 4. Disconnect the ISO when setup asks you to restart. At the sign-in screen, use the Linux username and password created in step 3. The Magnesium desktop then offers ChatGPT, Claude and Gemini, with a choice to connect later.
 
@@ -38,11 +34,11 @@ This release fixes a startup conflict between the GTK 3 Magnesium shell and the 
 
 Open **Hub → System → Updates**, check the repositories, review the packages and install. Use the administrator password created during installation. Reopen the affected app, sign out for session changes, or restart for kernel/firmware changes as indicated. Debian supplies its own packages. OS2121 packages come from the signed APT feed in this repository. The installer contains the OS2121 public signing key. The update-signing private key is outside this repository.
 
-The 0.1.4 ISO includes **System details** in Updates. Earlier installations can receive the revised desktop, workspace integrations and updater from this same signed feed. Use the new ISO to get the revised pre-installation experience on a new virtual disk.
+Signed Magnesium package updates run automatically. The timer checks after boot, then hourly, and skips work for 24 hours after a successful check. While the guest is powered off it cannot fetch updates. The Updates window shows the last result and provides pause/resume and manual controls. The installer installs a prioritized list of two transports for the same signed archive. APT verifies the signed release, indexes and package contents on either path. System details lists the installed versions. Manual review and installation also cover available Debian updates.
 
 ## Rebuild
 
-The release-0.1.4 branch contains the release source. See [installer build instructions](installer/README.md) for the media, package and rebuild commands. This release targets VMware Fusion on Apple silicon.
+The main branch contains the installer and package source. See [installer build instructions](installer/README.md) for the media, package and rebuild commands. This release targets VMware Fusion on Apple silicon.
 
 ## Publish a package update
 

@@ -12,7 +12,8 @@ PATH = '/com/os2121/Magnesium'
 INTERFACE = 'com.os2121.Magnesium.Actions'
 APPS = {
     'files': 'Files', 'notes': 'Notes', 'settings': 'Settings',
-    'calculator': 'Calculator', 'history': 'Activity', 'builder': 'App Builder'
+    'calculator': 'Calculator', 'history': 'Activity', 'builder': 'App Builder',
+    'word': 'Word', 'library': 'Library', 'store': 'Extensions'
 }
 PROVIDERS = {'chatgpt': 'ChatGPT', 'claude': 'Claude', 'gemini': 'Gemini'}
 XML = '''<node><interface name="com.os2121.Magnesium.Actions">

@@ -1,5 +1,5 @@
 Types: deb
-URIs: https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt
+URIs: mirror+file:/usr/share/os2121/updates/mirrors.txt
 Suites: stable
 Components: main
 Signed-By: /usr/share/keyrings/os2121-archive-keyring.gpg

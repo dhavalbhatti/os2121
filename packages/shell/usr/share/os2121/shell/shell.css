@@ -50,11 +50,30 @@ svg.ico { width: 17px; height: 17px; display: inline-block; flex: none; vertical
 .project-open:hover:not(:disabled) { background: var(--material-ink); color: var(--surface); }
 .text-action { display: block; color: var(--material-muted); font-size: .86em; padding: 0; margin-top: 13px; text-decoration: underline; text-underline-offset: 3px; }
 #home .text-action:hover { color: var(--material-ink); background: transparent; }
-#home.setup-home { left: 11.85%; top: 12.5%; max-height: 82%; }
-#home.setup-home h1 { font-size: clamp(31px,2.55vw,44px); line-height: 1.09; letter-spacing: -.047em; font-weight: 420; margin: 10px 0 17px; }
+#home.setup-home { left: 10.2%; top: clamp(36px,13.3vh,145px); max-height: 82%; }
+#home.setup-home h1 { font-size: clamp(28px,3vw,50px); line-height: 1.09; letter-spacing: -.047em; font-weight: 420; margin: 10px 0 clamp(16px,4vh,40px); }
 #home .choices { display: grid; gap: 3px; }
-#home .choices button { padding: 2px 0; font-size: clamp(19px,1.65vw,29px); letter-spacing: -.032em; }
-#home .choices button:hover { background: transparent; text-decoration: underline; }
+#home .choices button { justify-self: start; padding: 5px 0; min-height: clamp(46px,7.4vh,82px); font-size: clamp(22px,2.15vw,38px); letter-spacing: -.047em; color: var(--material-muted); }
+#home .choices button:hover { background: transparent; color: var(--material-ink); }
+#setup-tiles { position: absolute; inset: 0 0 auto; display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); align-content: start; height: 76%; overflow: hidden; }
+#setup-tiles i { display: block; aspect-ratio: 1; }
+.first-login .material-field { background: linear-gradient(164deg,var(--surface-3),var(--surface-2) 46%,var(--surface)); }
+.first-login .material-field::before { inset: 0; z-index: 1; opacity: 1; background: linear-gradient(90deg,color-mix(in srgb,var(--surface) 35%,transparent),transparent 65%); }
+.first-login .material-mark { z-index: 2; }
+.provider-setup .material-mark { display: none; }
+#home.setup-provider { left: 7.35%; right: 7.35%; width: auto; top: clamp(26px,12.2vh,125px); max-height: calc(100% - clamp(36px,15vh,150px)); display: grid; grid-template-columns: minmax(0,.72fr) minmax(0,1.12fr); gap: clamp(30px,6.7vw,115px); padding: 3px; }
+.setup-intro p { max-width: 32ch; }
+.setup-option { display: block; width: 100%; border-block-end: 1px solid var(--line); padding: 14px 0; }
+.setup-option:first-child { border-block-start: 1px solid var(--line); }
+.setup-option span { display: block; font-size: clamp(18px,1.52vw,24px); letter-spacing: -.035em; }
+.setup-option small { display: block; margin-top: 4px; font-size: clamp(13px,1vw,16px); color: var(--material-muted); }
+.setup-options .setup-permission { display: flex; align-items: center; gap: .6em; margin: 1em 0 .35em; }
+.setup-permission input { width: 1.1em; height: 1.1em; flex: none; margin: 0; accent-color: var(--accent); }
+#home .share-hint { max-width: 52ch; font-size: clamp(12px,1vw,16px); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.reduce-motion) .setup-light { animation: setup-glint 1.9s ease-in-out 1; }
+  @keyframes setup-glint { 36% { opacity: .6; } }
+}
 #appearance-surface { position: absolute; left: 11.9%; top: clamp(24px,12.5%,135px); max-height: 86%; overflow: auto; padding: 2px 12px 8px 4.2%; margin-left: -4.2%; scrollbar-width: thin; color: var(--material-ink); }
 #appearance-surface h1 { margin: 0 0 clamp(15px,2.3vh,26px); font-size: clamp(13px,1.05vw,18px); letter-spacing: -.018em; }
 .finish-list { display: flex; flex-direction: column; }
@@ -71,7 +90,7 @@ body > footer button { height: clamp(32px,4.2vh,43px); padding: 0 clamp(6px,.7vw
 #command { border: 0; background: none; width: clamp(100px,11vw,214px); padding: 0 4px; font-size: clamp(12px,.9vw,16px); }
 #command::placeholder { color: var(--muted); opacity: 1; }
 #eye { border-left: 1px solid var(--line); width: clamp(33px,3.2vw,52px); }
-body > footer button[aria-pressed=true] { background: var(--selected); color: var(--accent); }
+body > footer button[aria-pressed=true], #eye[data-enabled=true] { background: var(--selected); color: var(--accent); }
 #stack { padding-right: 0; }
 #count { min-width: 17px; text-align: center; font: 500 12px/18px ui-monospace,monospace; color: var(--muted); border: 1px solid var(--line); }
 #panes { position: absolute; inset: 0; display: flex; overflow: hidden; }
@@ -121,6 +140,13 @@ body > footer button[aria-pressed=true] { background: var(--selected); color: va
 .listbtn small,.muted,.drawer-note,.config-row small,.event p,.tiny { color: var(--muted); font-size: 13px; }
 .hub-grid .listbtn { display: flex; justify-content: flex-start; padding: 11px 4px; gap: 9px; font-size: clamp(13px,1.09vw,18px); min-height: 44px; }
 .hub-grid .listbtn span { overflow-wrap: anywhere; }
+.left-panel:has(.hub-scroll) { display: flex; flex-direction: column; overflow: hidden; }
+.left-panel:has(.hub-scroll) > :not(.hub-scroll) { flex: none; }
+.hub-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.settings-grid { align-content: start; padding-top: clamp(45px,11.9vh,122px); }
+.settings-grid .appnav button { color: var(--muted); }
+.settings-grid .appnav button:is(:hover,[aria-current=true]) { color: var(--text); }
+.settings-grid .config-row { min-height: clamp(50px,8vh,86px); }
 .drawer-note { padding: 9px 0; }
 .stack-row { display: flex; border-top: 1px solid var(--rule); }
 .stack-row .listbtn { border: 0; justify-content: flex-start; flex: 1; min-width: 0; }
@@ -155,10 +181,12 @@ label { display: grid; gap: 4px; }
   .panesplit { flex-direction: column; }
   .pane + .pane { border-left: 0; border-top: 1px solid var(--line); }
   .appgrid { grid-template-columns: 26% minmax(0,1fr); padding: 5% 0 0 4%; }
+  #home.setup-provider { left: 6%; right: 6%; gap: 5%; }
   #appearance-surface { left: 8%; max-width: 92%; }.finish-list button {font-size: clamp(22px,4.7vw,32px)}
   #stack > span { display: none; }
 }
 @media (max-width:510px) {
+  #home.setup-provider { grid-template-columns: 1fr; gap: 12px; top: 5%; max-height: 91%; }
   #topbar,body > footer { gap: 3px; padding: 0 8px; }
   .left button > span { display: none; }
   #agent { width: 65px; }#command { width: clamp(53px,16vw,78px); font-size: 11px; }

@@ -217,7 +217,7 @@ window.MagVoice = (() => {
     const refresh = button('Refresh inputs', () => populateInputs(w,ctx));
     const shortcuts = el('details');
     shortcuts.append(el('summary', 'Available desktop shortcuts'));
-    const phrases = ['Open files','Open notes','Open settings','Open calculator','Open browser',
+    const phrases = ['Open files','Open Word','Open notes','Open terminal','Open settings','Open calculator','Open browser',
       'Open updates','Open agent','Open workspace','Show desktop','Show windows',
       'Start focus','Stop focus','Tile notes and files','Help'];
     const phrasesList = el('ul');

@@ -1,3 +1,3 @@
 #JSGF V1.0;
 grammar magnesium;
-public <command> = open (files | notes | settings | calculator | browser | updates | agent | workspace) | show (desktop | windows) | (start | stop) focus | tile notes and files | help;
+public <command> = open (files | word | notes | terminal | settings | calculator | browser | updates | agent | workspace) | show (desktop | windows) | (start | stop) focus | tile notes and files | help;

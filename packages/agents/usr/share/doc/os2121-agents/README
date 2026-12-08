@@ -44,6 +44,14 @@ os2121-agent assistant chatgpt|claude|gemini
   $XDG_CONFIG_HOME/os2121/window-awareness.json (or ~/.config/os2121),
   with independent boolean keys inside the "providers" object.
 
+  To show an existing web chat what you see, open the eye on the command bar,
+  enable screen awareness for the current workspace, and choose to copy or
+  save a screenshot. Select a window or explicitly choose Entire display.
+  Review the still, then copy it and press Ctrl+V in the existing chat, or
+  save it as a JPEG and attach it. Send the message to share it. This works
+  using a provider's browser UI wherever its account accepts image attachments.
+  No desktop assistant installation or API key is needed for this route.
+
   Try: "Save a Markdown draft called Meeting Notes with these three points
   in Files → Generated." The official client calls the Magnesium tool, the
   desktop shows the requested text, and you choose Save draft or Cancel.

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from common import database
+from common import database, states
 
 # Mesa/WebKit read these at startup. The local host can use the software path
 # without changing the renderer of the Chromium workspaces it launches.
@@ -21,7 +21,7 @@ gi.require_version('WebKit2','4.1')
 from gi.repository import Gdk, GLib, Gtk, WebKit2
 from display import configure
 from native import dispatch
-from awareness import preference
+from awareness import preference, screenshot
 from projects import project_action
 from recovery import reset_layout
 
@@ -61,7 +61,7 @@ class Host:
         settings.set_property('enable-developer-extras',False)
         settings.set_property('javascript-can-open-windows-automatically',False)
         self.web.connect('decide-policy',self.policy)
-        self.web.connect('context-menu',lambda *args: True)
+        self.web.connect('context-menu',self.edit_menu)
         self.web.connect('permission-request',lambda view,request: (request.deny(), True)[1])
         self.web.connect('web-process-terminated',self.process_terminated)
         self.window=Gtk.Window(title='OS2121 Magnesium Desktop')
@@ -105,6 +105,14 @@ class Host:
             self.failed=True
             self.window.destroy()
 
+    def edit_menu(self, web, menu, event, hit):
+        allowed = {WebKit2.ContextMenuAction.COPY, WebKit2.ContextMenuAction.CUT,
+                   WebKit2.ContextMenuAction.PASTE, WebKit2.ContextMenuAction.SELECT_ALL}
+        for item in menu.get_items():
+            if item.get_stock_action() not in allowed:
+                menu.remove(item)
+        return menu.get_n_items() == 0
+
     def policy(self,web,decision,kind):
         if kind in (WebKit2.PolicyDecisionType.NAVIGATION_ACTION,WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION):
             uri=decision.get_navigation_action().get_request().get_uri()
@@ -142,7 +150,13 @@ class Host:
                     dialog=Gtk.FileChooserDialog(title=title,transient_for=self.window,modal=True,action=mode)
                     dialog.add_buttons('Cancel',Gtk.ResponseType.CANCEL,'Open' if kind=='open' else 'Save',Gtk.ResponseType.OK)
                     if kind=='save':
-                        dialog.set_do_overwrite_confirmation(True); dialog.set_current_name(extra or 'Document')
+                        dialog.set_do_overwrite_confirmation(True)
+                        if isinstance(extra, tuple):
+                            directory, basename = extra
+                            dialog.set_current_folder(str(directory))
+                            dialog.set_current_name(basename)
+                        else:
+                            dialog.set_current_name(extra or 'Document')
                     result.set_result(dialog.get_filename() if dialog.run()==Gtk.ResponseType.OK else None)
             except Exception as e:result.set_exception(e)
             finally:
@@ -169,6 +183,8 @@ class Host:
                     return False
                 if action == 'settings.awareness':
                     return preference(params)
+                if action in ('screen.copy', 'screen.save'):
+                    return screenshot(action, params, states(con)['workspace'])
                 if action.startswith('projects.'):
                     return project_action(con, action.split('.', 1)[1], params)
                 return dispatch(con,action,params,self.ask)

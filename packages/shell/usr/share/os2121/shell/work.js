@@ -73,10 +73,32 @@ window.MagWork = (() => {
     if(folder==='Chats'&&!sub)body.append(c.group(c.button('Import chat export…',()=>c.launch('chat-archive')),c.button('Refresh',()=>c.refresh())));
     const entries=await c.call('files.list',{location:copyFolder,directory:sub});if(!body.isConnected||copyFolder!==folder||directory!==sub)return;
     if(!entries.length){body.append(c.el('p',folder==='Chats'?'Saved conversations and exports placed here are available offline.':'This folder is empty.','empty'));return}
+    toolbar.append(c.button('Create ZIP…',()=>zipSelection(body,c,copyFolder,sub,entries)));
     for(const item of entries){const action=async()=>{
         if(item.isDir){directory=[sub,item.name].filter(Boolean).join('/');clearFile();c.refresh();return}
         clearFile();fileName=item.name;c.refresh()};
       body.append(c.list(item.name,item.isDir?'Folder':fileSize(item.size),action))}
+  }
+  function zipSelection(body,c,location,sub,entries){
+    body.replaceChildren();
+    c.title(body,'Create ZIP',[location,sub].filter(Boolean).join(' / '));
+    const chosen=new Set(),name=c.el('input');
+    name.value='Archive.zip';name.ariaLabel='ZIP filename';name.maxLength=200;
+    const save=c.button('Create ZIP',async()=>{
+      save.disabled=true;
+      try{
+        const archive=await c.call('files.createZip',{location,directory:sub,name:name.value.trim(),items:[...chosen]});
+        if(body.isConnected)c.refresh();
+        c.notify('Created '+archive+'.');
+      }finally{save.disabled=!chosen.size}
+    },'primary');
+    save.disabled=true;
+    body.append(c.group(name,save,c.button('Cancel',()=>c.refresh())));
+    for(const item of entries){
+      const box=c.el('input');box.type='checkbox';box.ariaLabel='Include '+item.name;
+      box.onchange=()=>{box.checked?chosen.add(item.name):chosen.delete(item.name);save.disabled=!chosen.size};
+      body.append(c.field(item.name,item.isDir?'Folder':fileSize(item.size),box));
+    }
   }
   function drawTranscript(body,c,name,data,sub){
     c.title(body,data.title||name,'Saved conversations');
@@ -166,6 +188,14 @@ window.MagWork = (() => {
     const doc=documentPreview,location=folder,sub=directory,name=fileName;
     c.title(b,name,[location,sub].filter(Boolean).join(' / '));const actions=c.group(c.button('Back to folder',()=>{clearFile();c.refresh()}),c.button('Open original',()=>c.call('files.open',{location,directory:sub,name})),c.button('Export copy',()=>c.call('files.export',{location,directory:sub,name})));
     b.append(actions);
+    if(name.toLowerCase().endsWith('.docx')){
+      actions.append(c.button('Edit text in Word',()=>MagWord.openFile({location,directory:sub,name},c)));
+    }
+    if(c.machine.virtualization==='vmware'){
+      actions.append(c.button('Send to host…',async()=>{
+        if(await c.call('files.hostExport',{location,directory:sub,name}))c.notify('Copied to the shared folder.');
+      }));
+    }
     const editable=fileType==='csv'||fileType==='text';
     if(editable){
       if(editingFile||liveDrafts.has([location,sub,name].join('\u0000'))){fileEditor(b,c,doc,location,sub,name);return}
@@ -187,10 +217,35 @@ window.MagWork = (() => {
     if(fileType==='pdf'){
       const controls=c.group(),pageLabel=c.el('span','Page '+doc.page+' of '+doc.pages,'muted');
       const turn=async n=>{const next=await c.call('files.preview',{location,directory:sub,name,page:n});
-        if(b.isConnected&&folder===location&&fileName===name){documentPreview=next;c.refresh()}};
+        if(b.isConnected&&folder===location&&directory===sub&&fileName===name){
+          next.find=doc.find;documentPreview=next;c.refresh();
+        }};
       const previous=c.button('Previous',()=>turn(doc.page-1)),next=c.button('Next',()=>turn(doc.page+1));
       previous.disabled=doc.page<=1;next.disabled=doc.page>=doc.pages;
-      controls.append(previous,pageLabel,next);b.append(controls);previewImage(c,b,doc.url,'Page '+doc.page);return
+      controls.append(previous,pageLabel,next);b.append(controls);
+      const form=c.el('form',null,'toolbar'),query=c.el('input'),find=c.el('button','Find'),results=c.el('div');
+      query.type='search';query.ariaLabel='Find in PDF';query.placeholder='Find in PDF';query.maxLength=160;
+      query.value=doc.find?.query||'';find.type='submit';results.setAttribute('aria-live','polite');
+      function show(data){
+        results.replaceChildren();
+        if(!data)return;
+        if(!data.matches.length){results.append(c.el('p',data.hasText?'No matching pages.':'This PDF has no searchable text layer.','muted'));return}
+        const group=c.el('details');
+        group.open=Boolean(doc.find?.expanded);
+        group.append(c.el('summary',data.limited?'First 100 matching pages':data.matches.length+' matching '+(data.matches.length===1?'page':'pages')));
+        for(const hit of data.matches)group.append(c.list('Page '+hit.page,hit.snippet,()=>{doc.find.expanded=false;return turn(hit.page)}));
+        results.append(group);
+      }
+      form.onsubmit=async e=>{
+        e.preventDefault();const value=query.value.trim();if(find.disabled||!value)return;
+        find.disabled=true;results.textContent='Searching…';
+        try{
+          const data=await c.call('files.pdfSearch',{location,directory:sub,name,query:value});
+          if(b.isConnected){doc.find={query:value,data,expanded:true};show(data)}
+        }catch(error){if(b.isConnected)results.textContent=error.message}
+        finally{find.disabled=false}
+      };
+      form.append(query,find);b.append(form,results);show(doc.find?.data);previewImage(c,b,doc.url,'Page '+doc.page);return
     }
     if(fileType==='image'){previewImage(c,b,doc.url,name);return}
     if(fileType==='audio'||fileType==='video'){

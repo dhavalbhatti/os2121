@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ] && ! systemd-detect-virt --quiet --chroot; then
+    deb-systemd-invoke stop os2121-auto-update.timer
+fi

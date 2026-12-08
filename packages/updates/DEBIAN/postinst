@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    timer=os2121-auto-update.timer
+    if deb-systemd-helper --quiet was-enabled "$timer"; then
+        deb-systemd-helper enable "$timer"
+    fi
+    if [ -d /run/systemd/system ] && ! systemd-detect-virt --quiet --chroot; then
+        systemctl daemon-reload
+        if systemctl --quiet is-enabled "$timer"; then
+            deb-systemd-invoke start "$timer"
+        fi
+    fi
+fi

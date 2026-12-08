@@ -1,5 +1,6 @@
-"""Host-only, one-shot X11 window sharing for native provider clients."""
+"""Host-only, one-shot X11 capture for Magnesium and native provider clients."""
 import base64
+from datetime import datetime
 import io
 import json
 import os
@@ -100,18 +101,26 @@ def pick(Gtk, display, X, error, mode, name):
             continue
         choices.append((win, app, title))
         picker.append_text(f'{app}  ·  {title}')
+    manual = mode in ('copy', 'save')
+    if manual:
+        choices.append((screen.root, 'Entire display', 'All visible windows'))
+        picker.append_text('Entire display (all visible windows)')
     if not choices:
         raise ValueError('No visible application windows are available.')
     picker.set_active(next((i for i, (win, _, _) in enumerate(choices) if win.id in active), 0))
-    detail = 'You will review a still image before sharing.' if mode == 'screenshot' else 'You will review the application name and title before sharing.'
+    if manual:
+        detail = 'Select a window or choose the entire display to include every visible window.'
+    elif mode == 'screenshot':
+        detail = 'You will review a still image before sharing.'
+    else:
+        detail = 'You will review the application name and title before sharing.'
     def selected():
         index = picker.get_active()
         return choices[index] if index >= 0 else None
-    return dialog(Gtk, f'Choose a window for {name}', detail, 'Preview', picker, selected)
+    return dialog(Gtk, 'Choose what to capture' if manual else f'Choose a window for {name}', detail, 'Preview', picker, selected)
 
 
-def jpeg(window, display, X, error):
-    from PIL import Image
+def window_pixmap(window, display, error):
     from Xlib.ext import composite
     if not display.has_extension('Composite'):
         raise ValueError('Individual window capture is unavailable on this display.')
@@ -131,10 +140,16 @@ def jpeg(window, display, X, error):
     display.sync()
     if name_error.get_error():
         raise ValueError('The selected window could not provide an image.')
+    return pix
+
+
+def jpeg(window, display, X, error, whole_display, manual):
+    from PIL import Image
+    source = display.screen().root if whole_display else window_pixmap(window, display, error)
     try:
-        geom = pix.get_geometry()
-        if not (0 < geom.width * geom.height <= 20_000_000):
-            raise ValueError('Resize the selected window and try again.')
+        geom = source.get_geometry()
+        if not (0 < geom.width * geom.height <= 24_000_000):
+            raise ValueError('Choose a smaller window or display resolution and try again.')
         visual = window.get_attributes().visual
         visuals = (v for depth in display.screen().allowed_depths for v in depth.visuals)
         masks = next(((v.red_mask, v.green_mask, v.blue_mask) for v in visuals if v.visual_id == visual), None)
@@ -143,19 +158,44 @@ def jpeg(window, display, X, error):
         if (geom.depth not in (24, 32) or fmt is None or fmt.bits_per_pixel != 32
                 or display.display.info.image_byte_order != X.LSBFirst or masks != (0xff0000, 0xff00, 0xff)):
             raise ValueError('This window pixel format cannot be shared.')
-        shot = pix.get_image(0, 0, geom.width, geom.height, X.ZPixmap, 0xffffffff)
+        shot = source.get_image(0, 0, geom.width, geom.height, X.ZPixmap, 0xffffffff)
         if not shot:
             raise ValueError('The application did not provide an image.')
         image = Image.frombytes('RGB', (geom.width, geom.height), shot.data, 'raw', 'BGRX')
-        image.thumbnail((1440, 1024), Image.Resampling.LANCZOS)
+        image.thumbnail((2560, 1920) if manual else (1440, 1024), Image.Resampling.LANCZOS)
         with io.BytesIO() as out:
-            image.save(out, format='JPEG', quality=82, optimize=True)
+            image.save(out, format='JPEG', quality=90 if manual else 82, optimize=True)
             data = out.getvalue()
-        if len(data) > MAX_IMAGE_BYTES:
+        if len(data) > (5_000_000 if manual else MAX_IMAGE_BYTES):
             raise ValueError('Resize the window to share a smaller image.')
         return data
     finally:
-        pix.free()
+        if not whole_display:
+            source.free()
+
+
+def save_image(Gtk, Gio, GLib, data, provider):
+    chooser = Gtk.FileChooserDialog(title='Save screenshot', action=Gtk.FileChooserAction.SAVE)
+    chooser.set_keep_above(True)
+    chooser.add_buttons('Cancel', Gtk.ResponseType.CANCEL, 'Save', Gtk.ResponseType.OK)
+    chooser.set_do_overwrite_confirmation(True)
+    pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+    if pictures and Path(pictures).is_dir():
+        chooser.set_current_folder(pictures)
+    chooser.set_current_name(datetime.now().strftime('OS2121-%Y%m%d-%H%M%S.jpg'))
+    try:
+        if chooser.run() != Gtk.ResponseType.OK or not enabled(provider):
+            return False
+        path = chooser.get_filename()
+        if not path:
+            raise ValueError('Choose a local file for the screenshot.')
+        try:
+            Gio.File.new_for_path(path).replace_contents(data, None, False, Gio.FileCreateFlags.PRIVATE, None)
+        except GLib.Error as exc:
+            raise ValueError(f'The screenshot could not be saved. {exc.message}') from None
+        return True
+    finally:
+        chooser.destroy()
 
 
 def execute(provider, mode):
@@ -166,15 +206,17 @@ def execute(provider, mode):
         raise ValueError('Individual window sharing requires the Magnesium X11 session.')
     import gi
     gi.require_version('Gtk', '3.0')
-    from gi.repository import GdkPixbuf, Gtk
+    from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
     from Xlib import X, display as xdisplay, error
     ready, _ = Gtk.init_check()
     if not ready:
         raise ValueError('The desktop cannot show the window picker.')
-    scope = 'a still image' if mode == 'screenshot' else 'the application name and window title'
-    denied = {'ok': False, 'message': 'Window sharing was cancelled.'}
-    if not dialog(Gtk, f'Window request from {name}', f'{name} is requesting {scope} of one window. Choose which window to review.', 'Choose window'):
-        return denied
+    manual = mode in ('copy', 'save')
+    denied = {'ok': False, 'cancelled': True, 'message': 'Window sharing was cancelled.'}
+    if not manual:
+        scope = 'a still image' if mode == 'screenshot' else 'the application name and window title'
+        if not dialog(Gtk, f'Window request from {name}', f'{name} is requesting {scope} of one window. Choose which window to review.', 'Choose window'):
+            return denied
     if not enabled(provider):
         return denied
     display = xdisplay.Display()
@@ -183,15 +225,22 @@ def execute(provider, mode):
         if not chosen or not enabled(provider):
             return denied
         win, app, title = chosen
-        if identity(win, display, X) != (app, title):
+        whole_display = manual and win.id == display.screen().root.id
+        if not whole_display and identity(win, display, X) != (app, title):
             raise ValueError('The selected window changed. Choose it again.')
-        scoped_details = f'Application: {app}\nWindow title: {title}'
+        scoped_details = 'Entire display · All visible windows' if whole_display else f'Application: {app}\nWindow title: {title}'
         if mode == 'details':
             if not dialog(Gtk, f'Share window details with {name}?', scoped_details, 'Share these details'):
                 return denied
             result = {'ok': True, 'message': scoped_details}
         else:
-            data = jpeg(win, display, X, error)
+            if whole_display:
+                # Let windows underneath the just-dismissed picker repaint.
+                Gdk.Display.get_default().sync()
+                settle = GLib.MainLoop()
+                GLib.timeout_add(220, settle.quit)
+                settle.run()
+            data = jpeg(win, display, X, error, whole_display, manual)
             loader = GdkPixbuf.PixbufLoader.new_with_type('jpeg')
             loader.write(data)
             loader.close()
@@ -202,9 +251,16 @@ def execute(provider, mode):
             view.set_size_request(min(760, max(220, display.screen().width_in_pixels // 2)),
                                   min(450, max(150, display.screen().height_in_pixels // 3)))
             view.add(Gtk.Image.new_from_pixbuf(loader.get_pixbuf()))
-            if not dialog(Gtk, f'Share this window image with {name}?',
-                          f'{scoped_details}\nReview the image. It will be shared once.', 'Share this image', view):
+            preview_title = 'Review screenshot' if manual else f'Share this window image with {name}?'
+            hint, action = {
+                'copy': ('Paste it into your open chat, then send it when ready.', 'Copy image'),
+                'save': ('Save the image locally, then attach it in your open chat.', 'Choose where to save'),
+                'screenshot': ('The reviewed image will be shared once.', 'Share this image'),
+            }[mode]
+            if not dialog(Gtk, preview_title, f'{scoped_details}\n{hint}', action, view) or not enabled(provider):
                 return denied
+            if mode == 'save':
+                return {'ok': True} if save_image(Gtk, Gio, GLib, data, provider) else denied
             result = {'ok': True, 'message': scoped_details, 'jpeg': base64.b64encode(data).decode('ascii')}
         return result if enabled(provider) else denied
     except error.XError:
@@ -215,7 +271,7 @@ def execute(provider, mode):
 
 if __name__ == '__main__':
     try:
-        if len(sys.argv) != 3 or sys.argv[1] not in PROVIDERS or sys.argv[2] not in ('details','screenshot'):
+        if len(sys.argv) != 3 or sys.argv[1] not in PROVIDERS or sys.argv[2] not in ('details','screenshot','copy','save'):
             raise ValueError('Unsupported window request.')
         result = execute(sys.argv[1], sys.argv[2])
     except ValueError as exc:

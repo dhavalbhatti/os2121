@@ -1,17 +1,20 @@
-OS2121 Magnesium 0.1.5
-Desktop update for existing installations
+OS2121 Magnesium 0.1.6
+VMware Fusion · ARM64 internet installer
 
-Workspace
-Start at a project or create one. The Hub, voice bar, sound, network, clock and window stack occupy fixed positions. Preview and apply a finish from Appearance. Split windows, switch apps or return to a saved project.
+First sign-in
+Choose ChatGPT, Claude or Gemini on the Magnesium grid. The desktop preserves the selected workspace, uses the original material artwork and anchors the Hub, voice bar, window stack and hardware indicators around the app canvas. Appearance offers six finishes. Apps share the Magnesium window frame. Account pages open on their provider's site.
+
+Screen awareness
+Open the eye in the bottom bar, enable sharing for your chosen workspace and choose Copy screenshot or Save screenshot. Select a window or the full VM display and review the captured image. Paste or attach the saved image in your existing conversation, then send it. Providers can review what you send. Native desktop assistant sign-in is separate and supports one-time window requests.
+
+Terminal and clipboard
+Find Terminal in Hub → Apps or use Ctrl+Alt+T in the guest. In Terminal, copy selected text with Ctrl+Shift+C and paste with Ctrl+Shift+V. In guest application text fields use Ctrl+C and Ctrl+V. VMware clipboard sharing requires Enable Copy and Paste in the Mac's Fusion Isolation settings. In Settings → Display you can reconnect guest integration, select a display mode and adjust scaling.
+
+Documents and projects
+Word saves local drafts, imports the text of .docx files and exports a new .docx copy. For full formatting, use its Microsoft Word for web button and a Microsoft account. Files offers Projects, Downloads, Shared, Generated and Chats. Notes, Library, project resume, second-opinion handoff, previews, local focus audio, saved custom apps and provider feature launchers are included. Search text in local PDFs and jump to a matching page. Create a ZIP from selected files or folders. Host Drop exports a selected file to a folder shared by Fusion.
 
 Voice
-Open the microphone in the bottom bar or press Super+Shift+Space in the guest. Select your input, press Record and speak. The meter shows the sound reaching Debian. Choose Finish and review the English transcript. Save it to Notes or copy it and open your provider, then paste and send when ready. Desktop shortcuts include “open files” and “tile notes and files.” On VMware Fusion the guest needs an audio input and Fusion needs macOS microphone permission.
+Choose the microphone on the bottom bar or press Super+Shift+Space in the guest. Select the guest input and watch its live level while recording. Review English dictation, save it to Notes, copy it to a provider or use a listed desktop command. Fusion needs access to the host microphone.
 
-Provider apps
-ChatGPT, Claude and Gemini each have their own feature entries. Prepare and save drafts locally. Open the provider’s service to use your account and its available features. The provider handles prompts you send there. Window sharing uses the separate desktop assistant, which asks you to choose and approve a window for each request.
-
-Files and apps
-Browse subfolders and preview documents, images, media and ZIP contents. Import a ChatGPT or Claude JSON or ZIP conversation export in Files → Chats and read the imported copy offline. Library brings local notes, files and conversations together. Restore deleted notes. Create a checklist, writing pad, counter, timer or tracker in App Builder, or import a compatible JSON recipe.
-
-After upgrading
-Sign out and back in to reload the desktop. If the updater requests a restart after other system updates, restart the guest. Keep your existing Linux account, files and provider profiles.
+Updates
+Magnesium's six packages are included on the installer. The installed system checks automatically for signed Magnesium updates using two endpoints. Checks retry after missed or unsuccessful attempts. Open Hub → System → Updates to see the latest check, pause automatic updates, or review and install packages manually. All six OS2121 packages in System details should show 0.1.6-1 after installation, or a newer subsequently installed version.

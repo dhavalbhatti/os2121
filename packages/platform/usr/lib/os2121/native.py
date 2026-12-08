@@ -11,7 +11,7 @@ import tempfile
 from common import PROVIDERS, check, output, launch, notes, states, set_setting, note_event
 from display import display_info, virtual
 import file_preview
-from surface_windows import windows, launch_browser
+from surface_windows import windows, launch_window
 import provider_features
 
 def bounded(value):
@@ -115,7 +115,13 @@ def files(con,method,args,dialog):
                     raise
         note_event(con,'Imported file',dest.name)
         return True
+    if method=='createZip':
+        from archive_view import create
+        name=create(file_path(args,False),args.get('items'),args.get('name'))
+        note_event(con,'Created ZIP',name)
+        return name
     p=file_path(args)
+    if method=='pdfSearch': return file_preview.search_pdf(p,args.get('query'))
     if method=='extract': return file_preview.extract_archive(con,p)
     if method=='transcript': return file_preview.transcript(p,args.get('index'))
     if method=='preview':
@@ -128,6 +134,12 @@ def files(con,method,args,dialog):
         if not p.is_file() or p.suffix.lower() not in ('.txt','.md','.csv','.json','.log','.tsv'): raise ValueError('Choose a text document.')
         if p.stat().st_size>1024*1024: raise ValueError('Open files larger than 1 MiB in the native viewer.')
         return {'text':p.read_text(encoding='utf-8-sig')}
+    if method=='hostExport':
+        import host_drop
+        if not p.is_file(): raise ValueError('Choose a regular file.')
+        if not host_drop.export(p,dialog,atomic_copy): return False
+        note_event(con,'Sent file to host',p.name)
+        return True
     if method=='export':
         if not p.is_file(): raise ValueError('Choose a regular file.')
         name=dialog('save','Export '+p.name,p.name)
@@ -167,6 +179,7 @@ APPS={
   'network':['nm-connection-editor'], 'audio':['pavucontrol'],'bluetooth':['blueman-manager'],
   'files':['thunar'], 'recorder':['gnome-sound-recorder'], 'capture':['xfce4-screenshooter'],
   'updates':['/usr/bin/os2121-updates'], 'feedback':['/usr/bin/os2121-feedback'],
+  'terminal':['/usr/bin/os2121-terminal'],
 }
 
 def dispatch(con,action,args,dialog):
@@ -194,8 +207,8 @@ def dispatch(con,action,args,dialog):
                 raise ValueError('Unknown application.')
             cmd=['os2121-agent','assistant',provider] if feature=='assistant' else ['os2121-agent','open',provider,feature or 'chat']
         output(['wmctrl','-k','off'])
-        if name in ('browser','chromium') or (name not in APPS and feature!='assistant'):
-            result=launch_browser(cmd,name if name in APPS else provider)
+        if name in ('browser','chromium','terminal') or (name not in APPS and feature!='assistant'):
+            result=launch_window(cmd,name if name in APPS else provider)
         else:
             result=launch(cmd)
         note_event(con,'Opened application',name)
@@ -207,11 +220,16 @@ def dispatch(con,action,args,dialog):
     if action=='system.brightness':
         if not list(Path('/sys/class/backlight').glob('*/brightness')): raise ValueError('This display has no guest-controlled backlight.')
         check(['brightnessctl','--class=backlight','set',str(max(1,bounded(args.get('value'))))+'%']);return True
-    if action=='display.fit':
+    if action in ('display.modes', 'display.tryMode', 'display.keepMode', 'display.undoMode'):
+        import display_modes
+        return display_modes.dispatch(action.split('.', 1)[1], args)
+    if action in ('display.fit','display.reconnect'):
         info=display_info()
         if virtual()=='vmware':
             if not info['vmwareTools']: raise ValueError('VMware guest service is not running.')
-            if not info['autoFit']: launch(['vmware-user-suid-wrapper'])
+            if action=='display.reconnect' or not info['autoFit']:
+                check(['/usr/lib/os2121/guest-tools','restart'], timeout=20)
+        elif action=='display.reconnect': raise ValueError('Guest integration is available in VMware.')
         elif info['output']: check(['xrandr','--output',info['output'],'--auto'])
         else: raise ValueError('No connected display found.')
         return True
@@ -227,6 +245,9 @@ def dispatch(con,action,args,dialog):
         if not isinstance(result,dict) or not isinstance(result.get('command'),str): raise ValueError('The voice command was not recognized.')
         return {'command':result['command']}
     if action.startswith('windows.'): return windows(action[8:],args)
+    if action.startswith('word.'):
+        import word_document
+        return word_document.dispatch(con, action[5:], args, dialog, file_path)
     if action.startswith('files.'): return files(con,action[6:],args,dialog)
     if action=='notes.export':
         row=con.execute('SELECT * FROM notes WHERE id=?',(args.get('id'),)).fetchone()

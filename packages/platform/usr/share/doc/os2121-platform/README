@@ -10,6 +10,17 @@ physical density on monitors with reliable EDID. The display scale override
 persists per local user. External applications may need to reopen to pick up
 new DPI. Super+Space shows Magnesium; Alt+Tab selects a running window.
 
+Terminal opens in Hub > Apps and with Ctrl+Alt+T (Control+Option+T on a
+Mac keyboard). In Terminal use Ctrl+Shift+C to copy a selection and
+Ctrl+Shift+V to paste. GTK and Chromium apps use Ctrl+C and Ctrl+V.
+For Mac-to-guest clipboard sharing, enable copy and paste in Fusion's
+Virtual Machine > Settings > Isolation. The guest starts the VMware
+desktop agent at graphical sign-in. System settings can reconnect the
+agent while retaining open applications.
+In Files, Send to host saves a copy in a VMware shared folder after you
+choose a destination. First enable a writable share in Fusion's Sharing
+settings. Export copy saves to a local destination when sharing is off.
+
 Notes, application preferences and activity live in the regular user's data
 directory under os2121. Deleting a note retains its contents in deleted_notes
 inside the desktop database. Files are in ~/OS2121 and ~/Downloads. Provider

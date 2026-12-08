@@ -17,7 +17,7 @@ SECONDS = 4
 MODEL = Path('/usr/share/pocketsphinx/model/en-us')
 GRAMMAR = Path('/usr/share/os2121/shell/commands.gram')
 COMMANDS = {
-    'open files', 'open notes', 'open settings', 'open calculator', 'open browser',
+    'open files', 'open word', 'open notes', 'open terminal', 'open settings', 'open calculator', 'open browser',
     'open updates', 'open agent', 'open workspace', 'show desktop', 'show windows',
     'start focus', 'stop focus', 'tile notes and files', 'help'
 }

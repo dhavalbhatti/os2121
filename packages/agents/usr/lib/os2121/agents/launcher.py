@@ -33,7 +33,7 @@ AUTH_HOSTS = {
     'gemini': {'accounts.google.com','antigravity.google','auth.cloud.google','codeassist.google.com','antigravity.google.com'},
 }
 ROOT = Path.home()/'.local/share/os2121/providers'
-TERMINAL = '/usr/bin/xterm'
+TERMINAL = '/usr/bin/os2121-terminal' if Path('/usr/bin/os2121-terminal').is_file() else '/usr/bin/xterm'
 
 def browser(provider, url, app):
     profile = ROOT/provider/'browser'

@@ -49,7 +49,8 @@ with tempfile.TemporaryDirectory(prefix="os2121-verify-") as temp:
     index="main/binary-arm64/Packages.gz"
     sums=(tmp/"Release").read_text().split("SHA256:\n",1)[1]
     digest,size=next((h,s) for h,s,p in (line.split() for line in sums.splitlines() if line.strip()) if p==index)
-    fetch("dists/stable/"+index,tmp/"index.gz")
+    directory = "dists/stable/" + index.rsplit("/", 1)[0]
+    fetch(directory + "/by-hash/SHA256/" + digest, tmp/"index.gz")
     data=gzip.decompress(checked(tmp/"index.gz",digest,size)).decode()
     rows=[]
     for entry in data.strip().split("\n\n"):

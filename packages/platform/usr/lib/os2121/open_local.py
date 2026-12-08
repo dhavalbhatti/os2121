@@ -114,6 +114,25 @@ class Preview:
         reveal = Gtk.Button(label='Show in folder')
         reveal.connect('clicked', lambda *_: launch(['thunar', '--select', str(path)]))
         bar.pack_end(reveal, False, False, 0)
+        if path.suffix.lower() == '.pdf':
+            search = Gtk.Box(spacing=8)
+            search.set_border_width(8)
+            self.find_entry = Gtk.SearchEntry()
+            self.find_entry.set_placeholder_text('Find in PDF')
+            self.find_entry.set_max_length(160)
+            self.find_entry.connect('activate', self.find)
+            self.find_button = Gtk.Button(label='Find')
+            self.find_button.connect('clicked', self.find)
+            self.hits = Gtk.ComboBoxText()
+            self.hits.set_tooltip_text('Jump to matching page')
+            self.hits.connect('changed', self.select_hit)
+            self.find_status = Gtk.Label(xalign=0)
+            self.find_status.set_line_wrap(True)
+            search.pack_start(self.find_entry, True, True, 0)
+            search.pack_start(self.find_button, False, False, 0)
+            search.pack_start(self.hits, False, False, 0)
+            box.pack_start(search, False, False, 0)
+            box.pack_start(self.find_status, False, False, 0)
         self.view = WebKit2.WebView()
         settings = self.view.get_settings()
         settings.set_property('enable-javascript', False)
@@ -123,6 +142,40 @@ class Preview:
         self.window.connect('destroy', self.close)
         self.window.show_all()
         self.load(1)
+
+    def find(self, *_):
+        query = self.find_entry.get_text().strip()
+        if not query or not self.find_button.get_sensitive():
+            return
+        self.find_button.set_sensitive(False)
+        self.hits.remove_all()
+        self.find_status.set_text('Searching…')
+        future = self.pool.submit(file_preview.search_pdf, self.path, query)
+        future.add_done_callback(lambda result: GLib.idle_add(self.show_hits, result))
+
+    def show_hits(self, future):
+        if self.closed:
+            return False
+        self.find_button.set_sensitive(True)
+        try:
+            result = future.result()
+            hits = result['matches']
+            for hit in hits:
+                self.hits.append(str(hit['page']), f"Page {hit['page']} · {hit['snippet'][:40]}")
+            if hits:
+                status = 'First 100 matching pages' if result['limited'] else f"{len(hits)} matching page{'s' if len(hits) != 1 else ''}"
+                self.hits.set_active(0)
+            else:
+                status = 'No matching pages.' if result['hasText'] else 'This PDF has no searchable text layer.'
+        except Exception as exc:
+            status = str(exc)
+        self.find_status.set_text(status)
+        return False
+
+    def select_hit(self, combo):
+        page = combo.get_active_id()
+        if page:
+            self.load(int(page))
 
     def load(self, number):
         self.previous.set_sensitive(False)

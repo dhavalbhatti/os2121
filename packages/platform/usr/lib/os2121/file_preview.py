@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
+import unicodedata
 
 TEXT_SUFFIXES = {'.txt', '.md', '.csv', '.tsv', '.json', '.log'}
 IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.tif', '.tiff'}
@@ -111,6 +112,40 @@ def pdf_page(path, page):
                        stderr=subprocess.DEVNULL,check=True,timeout=18)
         data=out.with_suffix('.png').read_bytes()
     return {'kind':'pdf','page':page,'pages':pages,'url':image_url(data)}
+
+
+def search_pdf(path, query):
+    if path.suffix.lower() != '.pdf' or not path.is_file():
+        raise ValueError('Choose a PDF document.')
+    if not isinstance(query, str) or not query.strip() or len(query) > 160:
+        raise ValueError('Enter a search phrase of up to 160 characters.')
+    def normalize(text):
+        return ' '.join(unicodedata.normalize('NFKC', text).split())
+    pattern = re.compile(re.escape(normalize(query)), re.IGNORECASE)
+    limit = 12 * 1024 * 1024
+    with tempfile.TemporaryDirectory(prefix='os2121-pdf-find-') as tmp:
+        out = Path(tmp) / 'text'
+        try:
+            result = subprocess.run(['/usr/bin/prlimit', f'--fsize={limit}', '--as=1073741824',
+                                     '--', '/usr/bin/pdftotext', '-enc', 'UTF-8', str(path), str(out)],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+        except subprocess.TimeoutExpired:
+            raise ValueError('This PDF took too long to search. Choose Open original and use Ctrl+F.') from None
+        if result.returncode or not out.exists() or out.stat().st_size >= limit:
+            raise ValueError('This PDF is protected or exceeds the local search limit. Choose Open original and use Ctrl+F.')
+        text = out.read_text(encoding='utf-8', errors='replace')
+    matches = []
+    has_text = False
+    for number, page in enumerate(text.split('\f'), 1):
+        page = normalize(page)
+        has_text |= bool(page)
+        match = pattern.search(page)
+        if match:
+            if len(matches) == 100:
+                return {'matches':matches, 'limited':True, 'hasText':True}
+            start, end = max(0, match.start()-48), min(len(page), match.end()+74)
+            matches.append({'page':number, 'snippet':('…' if start else '') + page[start:end] + ('…' if end < len(page) else '')})
+    return {'matches':matches, 'limited':False, 'hasText':has_text}
 
 
 def office_preview(path):

@@ -16,6 +16,8 @@
   <script defer src="voice.js"></script>
   <script defer src="focus.js"></script>
   <script defer src="stack.js"></script>
+  <script defer src="display-options.js"></script>
+  <script defer src="word.js"></script>
   <script defer src="shell.js"></script>
 </head>
 <body>
@@ -33,7 +35,7 @@
     <div id="window-actions"></div>
   </header>
   <main id="stage">
-    <div class="material-field" aria-hidden="true"><div class="material-mark"></div></div>
+    <div class="material-field" aria-hidden="true"><div id="setup-tiles" hidden></div><div class="material-mark"></div></div>
     <section id="home" aria-label="Workspace"></section>
     <nav id="pinned" aria-label="Pinned apps" hidden></nav>
     <section id="appearance-surface" aria-label="Desktop appearance" hidden>
@@ -54,7 +56,7 @@
       <button id="agent" aria-label="Choose workspace"><span id="agent-name">Workspace</span><i data-icon="down"></i></button>
       <button id="mic" aria-label="Dictate or speak a desktop shortcut" title="Dictate or speak a desktop shortcut"><i data-icon="mic"></i></button>
       <form id="commands"><input id="command" aria-label="Type a command or prompt" placeholder="Type a command…" autocomplete="off"></form>
-      <button id="eye" aria-label="Allow this workspace to ask to see a window" aria-pressed="false" title="Window sharing is off"><i data-icon="eyeOff"></i></button>
+      <button id="eye" aria-label="Screen awareness" aria-expanded="false" aria-controls="drawer" title="Screen awareness"><i data-icon="eyeOff"></i></button>
     </div>
     <div class="right"><button id="stack" aria-label="Window stack"><i data-icon="stack"></i><span>Stack</span><output id="count">0</output></button></div>
   </footer>

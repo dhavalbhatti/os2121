@@ -1,0 +1,14 @@
+[Unit]
+Description=Install signed Magnesium desktop updates
+Wants=network-online.target
+After=network-online.target apt-daily.service apt-daily-upgrade.service
+ConditionPathExists=!/var/lib/os2121-updates/paused
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/os2121/apt-update auto-run
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=infinity
+KillMode=process
+TimeoutStopSec=900
