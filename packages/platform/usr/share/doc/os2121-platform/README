@@ -6,8 +6,11 @@ For a Retina Mac enable the Fusion VM's full-resolution Retina display and
 guest autofit options, then change the VM window size. A guest cannot change
 these host preferences. The guest screen's current size should follow the
 window. Magnesium follows the preferred resolution advertised by VMware.
-Keeping a manual resolution saves it for that output. Choose Fit guest
-display to resume automatic resizing. Automatic interface scaling uses the
+Keeping a manually selected advertised mode saves it for that output.
+Preview Retina and the additional VMware sizes follow subsequent host geometry
+changes when kept. On one virtual screen Magnesium can ask the vmwgfx driver
+for a real pixel size and read it back. This preview reverts unless confirmed.
+Choose Fit guest display to resume automatic resizing. Automatic interface scaling uses the
 guest output’s pixel dimensions in VMware and physical density on screens
 with reliable measurements. You can override the scale per user. Reopen an
 external application if it still uses the previous scale. In Display,
@@ -35,8 +38,9 @@ is the release target. Mixed-density multi-monitor layouts and physical
 drivers require separate hardware verification.
 
 At sign-in Magnesium uses the logged-in user's D-Bus session. Its GTK shell
-uses Gdk 3 and Gtk 3. VMware uses software rendering for the desktop shell;
-other applications keep the normal session renderer. On other hardware the
+uses Gdk 3 and Gtk 3. The session checks the OpenGL renderer at login. Fusion
+guests reporting hardware acceleration use WebKit's normal rendering policy.
+Software-only guests use lower-cost shell effects. A failed hardware-backed
 shell can retry in software. If it still cannot open, the signed-in session
 offers Files, Terminal, its startup log, retry, and sign-out. Startup output
 is kept in ~/.local/state/os2121/session.log (or $XDG_STATE_HOME/os2121).

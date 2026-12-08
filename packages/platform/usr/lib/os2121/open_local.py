@@ -10,14 +10,16 @@ import sys
 # The entrypoint runs isolated from the caller's Python modules and environment.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-# Match the shell's software-safe rendering on Fusion before WebKit initializes.
-os.environ.setdefault('WEBKIT_DISABLE_DMABUF_RENDERER', '1')
+from common import database, launch
+from rendering import graphics_details
+software_view = graphics_details()['graphicsAcceleration'] != 'hardware'
+if software_view:
+    os.environ.setdefault('WEBKIT_DISABLE_DMABUF_RENDERER', '1')
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 gi.require_version('WebKit2', '4.1')
 from gi.repository import Gio, GLib, Gtk, WebKit2
-from common import database, launch
 from file_open import request_open
 import file_preview
 
@@ -137,7 +139,8 @@ class Preview:
         settings = self.view.get_settings()
         settings.set_property('enable-javascript', False)
         settings.set_property('enable-developer-extras', False)
-        settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
+        if software_view:
+            settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
         box.pack_start(self.view, True, True, 0)
         self.window.connect('destroy', self.close)
         self.window.show_all()

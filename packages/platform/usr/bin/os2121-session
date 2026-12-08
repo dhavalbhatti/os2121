@@ -24,6 +24,9 @@ log="$state/session.log"
 if [ -f "$log" ]; then mv -f "$log" "$state/session.previous.log"; fi
 exec >>"$log" 2>&1
 printf 'Starting Magnesium: %s\n' "$(date -Is)"
+OS2121_OPENGL=$(/usr/bin/python3 -I /usr/lib/os2121/rendering.py)
+export OS2121_OPENGL
+printf 'Guest OpenGL: %s\n' "$OS2121_OPENGL"
 dbus-update-activation-environment --systemd DISPLAY XAUTHORITY GDK_BACKEND XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE || true
 if /usr/lib/os2121/mg-display prepare; then
     rc="$runtime/rc.xml"
@@ -55,10 +58,10 @@ if [ -f "$runtime/xsettings.conf" ]; then
     echo "$!" > "$runtime/xsettings.pid"
 fi
 
-# Use the software renderer for the shell on Fusion. A physical desktop gets
-# its usual accelerated renderer first and the identical shell in software on failure.
+# Let hardware-capable guests use WebKit's normal renderer. Unconfirmed and
+# software-only Fusion drivers keep the software startup path.
 while :; do
-    if [ "$vm" != vmware ]; then
+    if [ "$vm" != vmware ] || [ "${OS2121_OPENGL%%:*}" = hardware ]; then
         printf 'Starting Magnesium with the default renderer.\n'
         if /usr/bin/os2121-shell; then exit 0; else printf 'Desktop exited with status %s.\n' "$?"; fi
     fi

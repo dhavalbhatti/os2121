@@ -1,0 +1,1 @@
+APT::Update::Pre-Invoke { "if test -x /usr/lib/os2121/refresh-mirrors; then /usr/bin/timeout -k 1s 5s /usr/lib/os2121/refresh-mirrors || true; fi"; };

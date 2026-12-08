@@ -9,88 +9,260 @@ window.MagDisplay = (() => {
     control.replaceChildren(...values.map(value => new Option(label(value), value)));
     if (values.includes(selected)) control.value = selected;
   }
+  const dimensions = value => value.replace('x', ' × ');
+  const retinaSize = '3456x2168';
+  const sizeLabel = value => dimensions(value) + (value === retinaSize ? ' · Retina' : '');
 
-  function mount(parent, {machine, state, call, notify, status, setting, field, pick, button, el}) {
+  function mount(parent, {machine, state, call, notify, status, setting, field, button, el}) {
     const view = el('section');
     view.dataset.displaySettings = '';
     parent.append(view);
-
-    const scale = pick({auto:'Automatic', '1':'100%', '1.25':'125%', '1.5':'150%', '1.75':'175%', '2':'200%'}, state.scale || 'auto', async value => {
-      scale.disabled = true;
+    let activeOutput = '', modeKey, modeRevision = 0, monitors = {}, edited = false;
+    let busy = false, scaling = false, followsHost = false, previewTimer, preview, lastError = '';
+    const scale = el('select');
+    options(scale, ['auto','1','1.25','1.33','1.5','1.75','2','2.66','4'], state.scale || 'auto',
+      value => value === 'auto' ? 'Automatic' : Math.round(100 * Number(value)) + '%');
+    scale.onchange = async () => {
+      const value = scale.value;
+      scaling = true;
+      controls();
       try {
         await setting('scale', value);
         await status();
-      } finally {
+      } catch (err) { failure(err); }
+      finally {
         scale.value = state.scale || 'auto';
-        scale.disabled = false;
+        scaling = false;
+        controls();
       }
-    });
+    };
     scale.setAttribute('aria-label', 'Display scale');
     const scaleRow = field('Display scale', 'Reading scale…', scale);
     const scaleText = scaleRow.querySelector('small');
+
+    const form = el('section');
+    const output = el('select'), size = el('select'), rate = el('select');
+    output.setAttribute('aria-label', 'Display');
+    size.setAttribute('aria-label', 'Resolution');
+    rate.setAttribute('aria-label', 'Refresh rate');
+    const resolution = field('Resolution', 'Reading guest pixels…', size);
+    const message = el('p', '', 'drawer-note');
+    message.setAttribute('role', 'status');
+    function explain(text) {
+      message.textContent = text;
+      message.hidden = !text;
+    }
+    function failure(error) {
+      lastError = error.message || String(error);
+      explain(lastError);
+    }
+    const apply = button('Preview display mode', () => tryMode(false));
+    const retina = button('Preview Retina · 3456 × 2168', async () => {
+      size.value = retinaSize;
+      selectRates(monitors[output.value].rate);
+      await tryMode(true);
+    });
+    const rescan = button('Refresh modes', () => readModes(true));
+    const keep = button('Keep', () => answer('display.keepMode'));
+    const undo = button('Revert', () => answer('display.undoMode'));
+    const toolbar = el('div', null, 'toolbar');
+    toolbar.append(apply, retina, rescan, keep, undo);
+    form.append(field('Display', '', output), resolution, field('Refresh rate', '', rate), message, toolbar);
 
     const vm = el('section');
     vm.setAttribute('aria-label', 'VMware integration');
     const fit = button('Fit guest display', () => recover('display.fit'));
     const reconnect = button('Reconnect', () => recover('display.reconnect'));
     async function recover(method) {
-      fit.disabled = reconnect.disabled = true;
+      busy = true;
+      controls();
       try {
-        await call(method);
-        notify(method === 'display.fit' ? 'Automatic window resizing selected.' : 'VMware desktop connection restarted.');
-      } finally {
-        try { await status(); }
-        finally { fit.disabled = reconnect.disabled = false; }
-      }
+        const result = await call(method);
+        edited = false;
+        await status();
+        await readModes(false);
+        if (method === 'display.fit' && result?.changed === false) {
+          explain('VMware is still reporting the same guest size. Resize the Fusion window, or preview a larger resolution above.');
+        } else {
+          explain(method === 'display.fit' ? 'Following the VMware window size.' : 'VMware desktop connection restarted.');
+        }
+      } catch (err) { failure(err); }
+      finally { busy = false; controls(); }
     }
     const resizing = field('Window resizing', 'Reading guest sizing policy…', fit);
     const sizingText = resizing.querySelector('small');
-    vm.append(resizing,
-      field('Guest integration', 'Reconnect the desktop agent for resize and clipboard sharing.', reconnect));
     const diagnostics = el('details', null, 'display-diagnostics');
-    const item = name => {
-      const text = el('span', 'Unknown');
-      diagnostics.append(field(name, '', text));
-      return text;
-    };
     diagnostics.append(el('summary', 'VMware diagnostics & host settings'));
-    const service = item('System service'), session = item('Desktop agent'), fileTransfer = item('File transfer mount');
-    diagnostics.append(el('p', 'On your Mac, open Fusion’s virtual machine settings. Under Display, enable full resolution for Retina and choose to resize the virtual machine to fit its window. Under Isolation, enable copy and paste.', 'drawer-note'));
+    const readings = {};
+    for (const name of ['System service','Desktop agent','File transfer mount','OpenGL renderer','OpenGL acceleration','Shell rendering']) {
+      readings[name] = el('span', 'Unknown');
+      diagnostics.append(field(name, '', readings[name]));
+    }
+    diagnostics.append(el('p', 'In Fusion’s Display settings, enable full resolution for Retina. Under Single Window and Full Screen, choose the option that resizes the guest when the window changes.', 'drawer-note'));
     diagnostics.append(button('Copy display details', async () => {
       await status();
       const values = [
-        ['Display output', activeOutput || 'Unknown'],
-        ['Guest pixels', figure.hidden ? 'Unknown' : screen.textContent],
-        ['Display scale', scaleText.textContent],
-        ['Window resizing', sizingText.textContent],
-        ['System service', service.textContent],
-        ['Desktop agent', session.textContent],
-        ['File transfer mount', fileTransfer.textContent]
+        ['Display output', activeOutput || 'Unknown'], ['Guest pixels', figure.hidden ? 'Unknown' : screen.textContent],
+        ['Display scale', scaleText.textContent], ['Window resizing', sizingText.textContent],
+        ...Object.entries(readings).map(([name, node]) => [name, node.textContent]),
+        ...Object.entries(monitors).map(([name, m]) => [name + ' reported modes', Object.keys(m.sizes).join(', ') || 'None']),
+        ['Last display error', lastError || 'None']
       ];
       await call('voice.copy', {text:values.map(([key, value]) => key+' — '+value).join('\n')});
       notify('Display details copied.');
     }));
-    vm.append(diagnostics);
-
-    const form = el('section');
-    const figure = el('figure', null, 'display-preview');
-    const screen = el('div', '', 'display-screen');
-    const caption = el('figcaption');
+    vm.append(field('Guest integration', 'Reconnect the desktop agent for resize and clipboard sharing.', reconnect), diagnostics);
+    const figure = el('figure', null, 'display-preview'), screen = el('div', '', 'display-screen'), caption = el('figcaption');
     figure.append(screen, caption);
-    view.append(scaleRow, vm, form, figure);
+    view.append(resizing, scaleRow, form, vm, figure);
 
-    let modeKey, modeRevision = 0, edited = false, previewPending = false;
-    let activeOutput = '';
+    function controls() {
+      const m = monitors[output.value];
+      scale.disabled = scaling || busy || !!preview;
+      output.disabled = size.disabled = !m || scaling || busy || !!preview;
+      rate.disabled = size.disabled || rate.options.length < 2;
+      apply.hidden = rescan.hidden = !!preview;
+      const hasRetina = m && (m.sizes[retinaSize] || m.suggested?.includes(retinaSize));
+      const atRetinaSize = m?.size === retinaSize;
+      const needsAuto = (state.scale || 'auto') !== 'auto' || !followsHost;
+      retina.hidden = vm.hidden || !!preview || !hasRetina || (atRetinaSize
+        ? !needsAuto : Number(m.size.split('x')[0]) >= 3456);
+      retina.textContent = atRetinaSize ? 'Use automatic Retina sizing' : 'Preview Retina · 3456 × 2168';
+      retina.disabled = busy || scaling;
+      keep.hidden = undo.hidden = !preview;
+      apply.disabled = busy || scaling || !m || !size.value || (m.size === size.value && m.rate === rate.value);
+      rescan.disabled = keep.disabled = undo.disabled = busy;
+      fit.disabled = reconnect.disabled = busy || scaling || !!preview;
+    }
+    function selectRates(wanted) {
+      const m = monitors[output.value];
+      const rates = m.sizes[size.value] || [];
+      options(rate, rates.length ? rates : [''], wanted, hz => Number(hz) > 0 ? hz + ' Hz' : 'Driver default');
+      controls();
+    }
+    function selectSizes(wantedSize, wantedRate) {
+      const m = monitors[output.value];
+      if (!m) {
+        size.replaceChildren(); rate.replaceChildren();
+        resolution.querySelector('small').textContent = 'No connected output reported.';
+        controls(); return;
+      }
+      const reported = Object.keys(m.sizes);
+      const suggested = (m.suggested || []).filter(s => !reported.includes(s));
+      size.replaceChildren();
+      const append = (label, values) => {
+        if (!values.length) return;
+        const group = el('optgroup');
+        group.label = label;
+        group.append(...values.map(s => new Option(sizeLabel(s), s)));
+        size.append(group);
+      };
+      append('Reported resolutions', reported);
+      append('Additional VMware preview sizes', suggested);
+      // A visible list works without a native GTK popup in the shell window.
+      size.size = Math.min(7, Math.max(2, size.options.length + size.children.length));
+      const choices = [...reported, ...suggested];
+      size.value = choices.includes(wantedSize) ? wantedSize : choices.includes(m.size) ? m.size : choices[0] || '';
+      resolution.querySelector('small').textContent = m.size ? 'Current · '+dimensions(m.size)+' pixels' : 'Choose a size to preview.';
+      selectRates(size.value === wantedSize ? wantedRate : m.rate);
+    }
+    async function readModes(preserve) {
+      const revision = ++modeRevision;
+      try {
+        const next = await call('display.modes');
+        if (!view.isConnected || revision !== modeRevision || preview) return;
+        const selected = output.value, draftSize = size.value, draftRate = rate.value;
+        monitors = next || {};
+        const names = Object.keys(monitors);
+        const hold = preserve && edited && names.includes(selected);
+        options(output, names, hold ? selected : activeOutput, name => name);
+        const m = monitors[output.value];
+        selectSizes(hold ? draftSize : m?.size, hold ? draftRate : m?.rate);
+        edited = !!(hold && draftSize === size.value && draftRate === rate.value);
+        if (!names.length) explain('No adjustable display was reported. Reconnect the display, then refresh modes.');
+        else if (hold && !edited) explain('The previous choice is no longer offered. Choose a size from the refreshed list.');
+        else explain('');
+      } catch (err) {
+        if (view.isConnected && revision === modeRevision) failure(err);
+      }
+    }
+    output.onchange = () => { edited = true; selectSizes(monitors[output.value].size, monitors[output.value].rate); };
+    size.onchange = () => { edited = true; selectRates(monitors[output.value].rate); };
+    rate.onchange = () => { edited = true; controls(); };
+
+    async function refreshAfterPreview(text) {
+      clearTimeout(previewTimer);
+      preview = null;
+      edited = false;
+      await status();
+      await readModes(false);
+      explain(text);
+    }
+    async function retainedMessage(useAdaptive) {
+      if (!useAdaptive) return 'Display mode saved.';
+      try {
+        if ((state.scale || 'auto') !== 'auto') await setting('scale', 'auto');
+        scale.value = 'auto';
+        return 'Retina size kept. Window sizing and display scale are automatic.';
+      } catch (err) {
+        lastError = err.message || String(err);
+        return 'Display size kept. Select Automatic under Display scale. '+lastError;
+      }
+    }
+    async function tryMode(useAdaptive) {
+      busy = true;
+      ++modeRevision;
+      controls();
+      try {
+        const request = {output:output.value, size:size.value, rate:rate.value};
+        if (useAdaptive) request.followHost = true;
+        const result = await call('display.tryMode', request);
+        if (!result) {
+          await refreshAfterPreview(useAdaptive ? await retainedMessage(true) : 'Current display mode kept.');
+        } else {
+          const trial = {token:result.token, useAdaptive};
+          preview = trial;
+          const action = useAdaptive ? ' and enable automatic scaling' : '';
+          explain('Keep '+dimensions(size.value)+action+'? The previous mode returns in '+result.seconds+' seconds.');
+          previewTimer = setTimeout(async () => {
+            if (!view.isConnected || preview !== trial) return;
+            try { await refreshAfterPreview('Display preview expired.'); }
+            catch (err) { failure(err); }
+            finally { controls(); }
+          }, (result.seconds+1)*1000);
+        }
+      } catch (err) { failure(err); }
+      finally {
+        busy = false; controls();
+        if (preview) keep.focus();
+      }
+    }
+    async function answer(method) {
+      busy = true;
+      controls();
+      try {
+        const trial = preview;
+        const changed = await call(method, {token:trial.token});
+        let text = 'The display preview expired or the display changed.';
+        if (changed) text = method === 'display.keepMode' ? await retainedMessage(trial.useAdaptive) : 'Previous display mode restored.';
+        await refreshAfterPreview(text);
+      } catch (err) { failure(err); }
+      finally { busy = false; controls(); }
+    }
+
     function render(current) {
       const d = current.display || {};
-      vm.hidden = current.virtualization !== 'vmware';
+      followsHost = d.followHost === true;
+      vm.hidden = resizing.hidden = current.virtualization !== 'vmware';
       const known = (value, on, off) => typeof value === 'boolean' ? (value ? on : off) : 'Unknown';
-      sizingText.textContent = d.followHost === true ? 'Automatic · Use VMware’s preferred resolution.' :
-        d.followHost === false ? 'Manual resolution. Fit guest display to follow the VMware window.' :
-          'Fit the guest display to the VMware window.';
-      service.textContent = known(d.vmwareTools, 'Running', 'Stopped');
-      session.textContent = known(d.autoFit, 'Running on this display', 'Disconnected');
-      fileTransfer.textContent = known(d.vmblockMounted, 'Mounted', 'Unmounted');
+      sizingText.textContent = d.followHost === true ? 'Automatic · Follow Fusion when its window moves or changes size.' :
+        d.followHost === false ? 'Manual resolution. Select Fit guest display to follow the window.' : 'Fit the guest display to the VMware window.';
+      readings['System service'].textContent = known(d.vmwareTools, 'Running', 'Stopped');
+      readings['Desktop agent'].textContent = known(d.autoFit, 'Running on this display', 'Disconnected');
+      readings['File transfer mount'].textContent = known(d.vmblockMounted, 'Mounted', 'Unmounted');
+      readings['OpenGL renderer'].textContent = d.graphicsRenderer || 'Unknown';
+      readings['OpenGL acceleration'].textContent = ({hardware:'Hardware', software:'Software'})[d.graphicsAcceleration] || 'Unknown';
+      readings['Shell rendering'].textContent = ({automatic:'Automatic', software:'Software'})[d.shellRendering] || 'Unknown';
       const reasons = {'manual':'Selected manually','physical-size':'From display density','guest-pixels':'From guest pixel dimensions','default':'System default'};
       const density = d.scaleSource === 'physical-size' && d.detectedDpi > 0 ? ' · ' + Math.round(d.detectedDpi) + ' ppi' : '';
       scaleText.textContent = Number(d.resolvedScale) > 0 ? [Math.round(100*d.resolvedScale)+'%', reasons[d.scaleSource]].filter(Boolean).join(' · ')+density : 'Scale unavailable';
@@ -103,94 +275,12 @@ window.MagDisplay = (() => {
       }
       activeOutput = d.output || '';
       const key = [activeOutput,width,height,d.width,d.height].join('/');
-      if (key !== modeKey && !edited && !previewPending) {
+      if (key !== modeKey) {
         modeKey = key;
-        loadModes();
+        if (!preview && !busy) readModes(true);
       }
     }
-
-    async function loadModes() {
-      const revision = ++modeRevision;
-      try {
-        const outputs = await call('display.modes');
-        if (!view.isConnected || revision !== modeRevision) return;
-        form.replaceChildren();
-        const names = Object.keys(outputs || {}).filter(n => Object.keys(outputs[n].sizes || {}).length);
-        if (!names.length) {
-          form.append(el('p', 'No adjustable display modes reported.', 'drawer-note'));
-          return;
-        }
-        function select(title) {
-          const label = el('label', null, 'config-row'), control = el('select');
-          label.append(el('strong', title), control);
-          form.append(label);
-          return control;
-        }
-        const output = select('Display'), size = select('Resolution'), rate = select('Refresh rate');
-        options(output, names, activeOutput, name => name);
-        function rates() {
-          const current = outputs[output.value];
-          options(rate, current.sizes[size.value] || [], current.rate, hz => hz + ' Hz');
-        }
-        function sizes() {
-          const current = outputs[output.value];
-          options(size, Object.keys(current.sizes), current.size, s => s.replace('x',' × '));
-          rates();
-        }
-        sizes();
-        output.onchange = () => { edited = true; sizes(); };
-        size.onchange = () => { edited = true; rates(); };
-        rate.onchange = () => { edited = true; };
-        const buttons = el('div', null, 'toolbar');
-        const apply = button('Apply display mode', async () => {
-          apply.disabled = previewPending = true;
-          try {
-            const result = await call('display.tryMode', {output:output.value, size:size.value, rate:rate.value});
-            if (!result) {
-              edited = previewPending = apply.disabled = false;
-              await status();
-              notify('Current display mode kept.');
-              return;
-            }
-            output.disabled = size.disabled = rate.disabled = true;
-            const prompt = el('p', 'Keep this display mode? It will revert in '+result.seconds+' seconds.');
-            prompt.setAttribute('role', 'status');
-            async function refresh() {
-              edited = previewPending = false;
-              modeKey = undefined;
-              await status();
-            }
-            let finished = false;
-            const timer = setTimeout(() => { finished = true; refresh().catch(e => notify(e.message)); }, (result.seconds+1)*1000);
-            async function answer(method) {
-              keep.disabled = undo.disabled = true;
-              try {
-                const changed = await call(method, {token:result.token});
-                if (!changed && !finished) notify('The display preview has expired.');
-                if (!finished) {
-                  finished = true;
-                  clearTimeout(timer);
-                  await refresh();
-                }
-              } finally { keep.disabled = undo.disabled = false; }
-            }
-            const keep = button('Keep', () => answer('display.keepMode'));
-            const undo = button('Revert', () => answer('display.undoMode'));
-            buttons.replaceChildren(prompt, keep, undo);
-            keep.focus();
-          } catch (err) {
-            apply.disabled = previewPending = false;
-            throw err;
-          }
-        });
-        buttons.append(apply);
-        form.append(buttons);
-      } catch (err) {
-        if (view.isConnected && revision === modeRevision) {
-          form.replaceChildren(el('p',err.message,'drawer-note'),button('Read display modes again', loadModes));
-        }
-      }
-    }
+    controls();
     view.addEventListener('guest-display', event => render(event.detail));
     render(machine);
   }

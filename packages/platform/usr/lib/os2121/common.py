@@ -14,7 +14,7 @@ APP_ENV.pop('OS2121_SHELL_RENDERER', None)
 DATA = Path(os.environ.get('XDG_DATA_HOME', Path.home()/'.local/share')) / 'os2121'
 RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 'os2121'
 FINISHES = ('magnesium', 'magnesium-matte', 'storm-matte', 'snow', 'space', 'storm')
-SCALES = ('auto', '1', '1.25', '1.5', '1.75', '2')
+SCALES = ('auto', '1', '1.25', '1.33', '1.5', '1.75', '2', '2.66', '4')
 PROVIDERS = ('chatgpt', 'claude', 'gemini')
 DEFAULTS = dict(workspace='', finish='magnesium', scale='auto', onboarded=False, lastApp='', lastNote='', layout=[], pins=[], motion=True, extensions={}, customApps=[], appData={})
 

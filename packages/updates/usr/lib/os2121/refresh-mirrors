@@ -1,0 +1,62 @@
+#!/usr/bin/python3 -I
+"""Add immutable release mirrors alongside the independently checked branch feed."""
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+import time
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+SOURCE = Path("/etc/apt/sources.list.d/os2121.sources")
+MIRRORS = Path("/var/lib/os2121-updates/release-mirrors.txt")
+CDN = "https://cdn.jsdelivr.net/gh/dhavalbhatti/os2121@{ref}/apt/"
+RAW = "https://raw.githubusercontent.com/dhavalbhatti/os2121/{ref}/apt/"
+REF = "https://api.github.com/repos/dhavalbhatti/os2121/git/ref/heads/main"
+
+
+def discover():
+    # This is a routing hint only. APT verifies InRelease with the installed
+    # archive key and verifies the index and package digests before installation.
+    request = Request(REF, headers={"User-Agent": "OS2121-Updater", "Cache-Control": "no-cache"})
+    with urlopen(request, timeout=3) as response:
+        obj = json.loads(response.read(16384))["object"]
+    if obj.get("type") != "commit" or not re.fullmatch("[0-9a-f]{40}", obj["sha"]):
+        raise ValueError("Invalid commit reference")
+    return obj["sha"]
+
+
+def refresh():
+    if not SOURCE.is_file() or str(MIRRORS) not in SOURCE.read_text():
+        return
+    try:
+        previous = MIRRORS.read_text()
+        if 0 <= time.time() - MIRRORS.stat().st_mtime < 30 and re.search(r"@[0-9a-f]{40}/", previous):
+            return
+    except FileNotFoundError:
+        previous = ""
+    # Try the alternate branch mirror first on this source. The other source
+    # always checks the ordinary CDN first, even if the ref lookup is stale.
+    urls = [RAW.format(ref="main"), CDN.format(ref="main")]
+    try:
+        commit = discover()
+        urls[:0] = [CDN.format(ref=commit), RAW.format(ref=commit)]
+    except (OSError, URLError, ValueError, TypeError, KeyError):
+        pass
+    mirrors = "".join(f"{url}\tpriority:{index}\n" for index, url in enumerate(urls, 1))
+    if mirrors != previous:
+        with tempfile.NamedTemporaryFile(mode="w", dir=MIRRORS.parent, delete=False) as tmp:
+            try:
+                tmp.write(mirrors)
+                tmp.flush()
+                os.fchmod(tmp.fileno(), 0o644)
+                os.replace(tmp.name, MIRRORS)
+            finally:
+                Path(tmp.name).unlink(missing_ok=True)
+    else:
+        MIRRORS.touch()
+
+
+if __name__ == "__main__":
+    refresh()

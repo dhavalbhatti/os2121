@@ -10,7 +10,7 @@ from common import database, states
 
 # Mesa/WebKit read these at startup. The local host can use the software path
 # without changing the renderer of the Chromium workspaces it launches.
-SOFTWARE_RENDERING = os.environ.pop('OS2121_SHELL_RENDERER', '') == 'software'
+SOFTWARE_RENDERING = os.environ.get('OS2121_SHELL_RENDERER') == 'software'
 if SOFTWARE_RENDERING:
     os.environ.update(WEBKIT_DISABLE_DMABUF_RENDERER='1',
                       WEBKIT_DISABLE_COMPOSITING_MODE='1', LIBGL_ALWAYS_SOFTWARE='1')
@@ -76,12 +76,14 @@ class Host:
         self.crashes=0
         self.failed=False
         self.pending_resize=0
+        self.resizing=False
+        self.resize_again=False
         self.requests=concurrent.futures.ThreadPoolExecutor(max_workers=4)
         self.screen=self.window.get_screen()
         self.screen.connect('size-changed',self.screen_changed)
         self.screen.connect('monitors-changed',self.screen_changed)
         self.web.connect('notify::scale-factor',self.screen_changed)
-        self.geometry()
+        self.position(configure())
         self.window.show_all()
         self.web.load_uri(self.url)
         from display_modes import start_tracking
@@ -123,8 +125,7 @@ class Host:
                 decision.ignore();return True
         return False
 
-    def geometry(self):
-        info=configure()
+    def position(self, info):
         # GDK allocates in logical pixels. WebKit already paints at the window's
         # backing scale; apply only the residual so 200% never becomes 400%.
         Gtk.Settings.get_default().set_property('gtk-xft-dpi',96*1024)
@@ -136,12 +137,35 @@ class Host:
             width=(info['width']+factor-1)//factor
             height=(info['height']+factor-1)//factor
         self.window.resize(max(1,width),max(1,height))
+
+    def update_geometry(self):
+        # RandR and the window manager may take time to respond to a Retina
+        # resize. Keep GTK interactive and serialize updates to its config.
         self.pending_resize=0
+        if self.resizing:
+            self.resize_again=True
+            return False
+        self.resizing=True
+        future=self.requests.submit(configure)
+        future.add_done_callback(lambda task: GLib.idle_add(self.geometry_ready,task))
+        return False
+
+    def geometry_ready(self, task):
+        self.resizing=False
+        if self.resize_again or self.pending_resize:
+            self.resize_again=False
+            if not self.pending_resize:
+                self.update_geometry()
+            return False
+        try:
+            self.position(task.result())
+        except Exception as error:
+            print(f'Could not refresh desktop geometry: {error}',file=sys.stderr,flush=True)
         return False
 
     def screen_changed(self,*_):
         if self.pending_resize: GLib.source_remove(self.pending_resize)
-        self.pending_resize=GLib.timeout_add(180,self.geometry)
+        self.pending_resize=GLib.timeout_add(180,self.update_geometry)
 
     def ask(self,kind,title,extra=None):
         result=concurrent.futures.Future()
@@ -214,7 +238,7 @@ class Host:
                 def respond():
                     if self.uri_guard(self.web):
                         if reply['ok'] and (action=='layout.reset' or (action=='settings.set' and req.get('params',{}).get('key') in ('scale','finish'))):
-                            self.geometry()
+                            self.screen_changed()
                         script='window.__mgReply?.('+str(ident)+','+json.dumps(reply,ensure_ascii=True,allow_nan=False)+');'
                         self.web.run_javascript(script,None,None,None)
                     return False

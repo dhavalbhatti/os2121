@@ -1,2 +1,3 @@
 /etc/apt/preferences.d/os2121
+/etc/apt/apt.conf.d/53os2121-release-mirrors
 /etc/apt/sources.list.d/os2121.sources

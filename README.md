@@ -2,6 +2,10 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.1.8 update
+
+Install the signed update from **Hub → System → Updates**, then restart the guest. In **Settings → Display**, select **Fit guest display** and resize the Fusion window. With Retina enabled in Fusion, check the pixel dimensions Magnesium reports. To try a specific size, select it under **Resolution**, click **Preview display mode**, then **Keep** if the image is clear. An unconfirmed change reverts after 15 seconds. On a 16-inch Retina workspace, try 3456 × 2168 with Automatic scale (200%). Fit guest display also follows a 5K mode when Fusion supplies it. **VMware diagnostics & host settings** shows the graphics renderer and the available display modes.
+
 ## Magnesium 0.1.7 update
 
 Existing VMs can install this release through **Hub → System → Updates**. Restart the guest after installation, then open **Settings → Display** to inspect the guest pixel dimensions, scale and VMware session status. In Fusion on a Retina Mac, enable full-resolution rendering and select the display option that resizes the guest to its window. Resize the window to see the guest dimensions change.

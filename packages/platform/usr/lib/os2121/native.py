@@ -8,6 +8,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import time
 from common import PROVIDERS, check, output, launch, notes, states, set_setting, note_event
 from display import display_info, virtual
 import file_preview
@@ -235,12 +236,31 @@ def dispatch(con,action,args,dialog):
                 check(['systemctl','start','open-vm-tools.service'], timeout=90)
                 if output(['systemctl','is-active','open-vm-tools.service']) != 'active':
                     raise ValueError('Debian did not start the VMware Tools system service. Restart the guest and check VMware diagnostics.')
-            # Restart the vendor channel to request the host's geometry again even
-            # when the previous vmusr process was already running.
-            check(['/usr/lib/os2121/guest-tools','restart'], timeout=45)
-            if action=='display.fit' and info['output']:
+            if action=='display.fit':
                 import display_modes
-                display_modes.synchronize(probe=True, resume=info['output'])
+                # Release the manual override before asking Fusion for new geometry.
+                name=info['output']
+                before=(info['pixelWidth'],info['pixelHeight'])
+                display_modes.synchronize(probe=True, resume=name)
+                monitor=display_modes.query().get(name, {})
+                current=(monitor.get('width'),monitor.get('height'))
+                if current==before and info['vmwareTools']:
+                    # On vmwgfx the X11 vmusr plugin backs off to resolutionKMS
+                    # in the system service. Restarting vmusr alone cannot resend
+                    # that service's resolution_server capability to Fusion.
+                    check(['systemctl','restart','open-vm-tools.service'], timeout=90)
+            check(['/usr/lib/os2121/guest-tools','restart'], timeout=45)
+            if action=='display.fit':
+                for attempt in range(8):
+                    display_modes.synchronize(probe=True)
+                    monitor=display_modes.query().get(name, {})
+                    current=(monitor.get('width'),monitor.get('height'))
+                    if current!=before and all(current):
+                        break
+                    if attempt<7:
+                        time.sleep(.2)
+                return dict(changed=bool(all(current) and current!=before),
+                            width=current[0],height=current[1])
         elif action=='display.reconnect': raise ValueError('Guest integration is available in VMware.')
         elif info['output']: check(['xrandr','--output',info['output'],'--auto'])
         else: raise ValueError('No connected display found.')

@@ -1,3 +1,12 @@
+OS2121 Magnesium 0.1.8
+Retina display modes and VMware rendering
+
+Restart the guest after installing this update. In Settings → Display, choose Fit guest display and resize the Fusion window. Select a resolution to preview it, then choose Keep or Revert. Unconfirmed changes revert after 15 seconds. On a 16-inch Retina workspace, use Preview Retina · 3456 × 2168 when offered, or select it from Resolution. Set Display scale to Automatic (200% at that size). For a 5K display, Fit guest display follows the pixel dimensions that Fusion supplies. Guest drivers determine which sizes and refresh rates they can apply.
+
+On VMware, Magnesium checks the guest OpenGL renderer at login. Hardware acceleration can be used when the guest exposes it. A software-rendered session reduces wallpaper and panel animation. Expand VMware diagnostics & host settings to see the renderer and shell rendering mode.
+
+Updates now checks a commit-specific signed package source alongside the standard release mirrors. The existing OS2121 archive key verifies the packages from either source.
+
 OS2121 Magnesium 0.1.7
 VMware display and update progress
 

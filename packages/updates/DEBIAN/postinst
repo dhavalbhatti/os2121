@@ -2,6 +2,9 @@
 set -e
 if [ "$1" = configure ]; then
     install -d -o root -g root -m 0755 /var/lib/os2121-updates
+    if [ ! -s /var/lib/os2121-updates/release-mirrors.txt ]; then
+        install -m 0644 /usr/share/os2121/updates/mirrors.txt /var/lib/os2121-updates/release-mirrors.txt
+    fi
     timer=os2121-auto-update.timer
     if deb-systemd-helper --quiet was-enabled "$timer"; then
         deb-systemd-helper enable "$timer"

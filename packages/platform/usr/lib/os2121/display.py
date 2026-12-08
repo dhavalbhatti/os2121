@@ -3,11 +3,14 @@ import json
 import os
 import re
 import signal
+import subprocess
+import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from common import RUNTIME, FINISHES, SCALES, database, output
 import display_modes
+from rendering import graphics_details
 
 OPENBOX = Path('/usr/share/os2121/platform/openbox.xml')
 VM = None
@@ -50,7 +53,7 @@ def automatic(display, vm):
     else: scalar=1
     return scalar, 'guest-pixels' if vm!='none' else 'default', None
 
-def display_info(scale=None):
+def display_info(scale=None, *, include_integration=True):
     if not scale:
         con=database()
         try:
@@ -63,13 +66,18 @@ def display_info(scale=None):
     scalar,basis,dpi=automatic(target,vm)
     if scale!='auto':
         scalar,basis=float(scale),'manual'
-    active=vm=='vmware' and output(['systemctl','is-active','open-vm-tools.service'])=='active'
-    user_agent=vm=='vmware' and bool(output(['/usr/lib/os2121/guest-tools','status']))
     name=target.get('name','')
-    return dict(width=w,height=h,geometryKnown=bool(w and h),scale=scale,resolvedScale=scalar,
-                pixelWidth=target.get('width'),pixelHeight=target.get('height'),scaleSource=basis,detectedDpi=dpi,
-                followHost=bool(vm=='vmware' and name and not display_modes.preference(name)),
-                vmwareTools=active,autoFit=user_agent,vmblockMounted=os.path.ismount('/run/vmblock-fuse'),output=name)
+    info=dict(width=w,height=h,geometryKnown=bool(w and h),scale=scale,resolvedScale=scalar,
+              pixelWidth=target.get('width'),pixelHeight=target.get('height'),scaleSource=basis,detectedDpi=dpi,
+              output=name)
+    if include_integration:
+        info.update(graphics_details())
+        info.update(
+            followHost=bool(vm=='vmware' and name and not display_modes.preference(name)),
+            vmwareTools=vm=='vmware' and output(['systemctl','is-active','open-vm-tools.service'])=='active',
+            autoFit=vm=='vmware' and bool(output(['/usr/lib/os2121/guest-tools','status'])),
+            vmblockMounted=os.path.ismount('/run/vmblock-fuse'))
+    return info
 
 def atomic(path, data):
     fd,tmp=tempfile.mkstemp(dir=path.parent)
@@ -80,7 +88,7 @@ def atomic(path, data):
         if os.path.exists(tmp): os.unlink(tmp)
 
 def configure(scale=None, refresh=True):
-    info=display_info(scale)
+    info=display_info(scale, include_integration=False)
     scalar=info['resolvedScale']
     dpi=round(96*scalar)
     RUNTIME.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -103,10 +111,18 @@ def configure(scale=None, refresh=True):
         con.close()
     if finish not in FINISHES: finish='magnesium'
     # GTK exposes integral widget scale; compatible X11 clients also consume residual text DPI.
-    widget_scale=2 if scalar>=2 else 1
+    widget_scale=max(1, int(scalar))
     xdata=f'Gdk/WindowScalingFactor {widget_scale}\nGdk/UnscaledDPI {round(96*scalar/widget_scale*1024)}\nXft/DPI {dpi*1024}\nXft/Antialias 1\nXft/Hinting 1\nXft/HintStyle "hintslight"\nGtk/FontName "Sans 10"\nNet/ThemeName "Magnesium-{finish}"\n'
     dpi_changed=not xs.exists() or xs.read_text()!=xdata
     if dpi_changed: atomic(xs,xdata)
+    if dpi_changed or not refresh:
+        # Xft clients outside GTK (including XTerm) read the X server resource
+        # database. Merge only the desktop font settings; preserve other resources.
+        resources=f'Xft.dpi: {dpi}\nXft.antialias: 1\nXft.hinting: 1\nXft.hintstyle: hintslight\n'
+        try:
+            subprocess.run(['xrdb','-nocpp','-merge'], input=resources, text=True, timeout=3, check=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'Could not update legacy X11 font DPI: {error}', file=sys.stderr)
     if refresh and changed: output(['openbox','--reconfigure'])
     if refresh and dpi_changed:
         try:

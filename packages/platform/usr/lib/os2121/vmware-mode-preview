@@ -1,0 +1,71 @@
+#!/usr/bin/python3 -I
+"""Preview one VMware scanout with a bounded lifetime if the requester exits."""
+import fcntl
+import os
+from pathlib import Path
+import re
+import select
+import subprocess
+import sys
+
+
+def dimensions(text):
+    match = re.fullmatch(r'(\d{2,4})x(\d{2,4})', text)
+    if not match:
+        raise ValueError('Invalid display dimensions.')
+    w, h = map(int, match.groups())
+    if not (320 <= w <= 8192 and 200 <= h <= 8192 and w*h <= 33_177_600):
+        raise ValueError('Requested display dimensions exceed the preview limit.')
+    return f'{w}x{h}'
+
+
+def single_connector():
+    connected = []
+    for status in Path('/sys/class/drm').glob('card*-*/status'):
+        if status.read_text().strip() == 'connected':
+            connected.append(status.parent)
+    if len(connected) != 1:
+        raise ValueError('VMware driver sizes require a single connected virtual monitor.')
+    connector = connected[0]
+    card = connector.parent / connector.name.split('-', 1)[0]
+    if ((card / 'device/driver').resolve().name != 'vmwgfx'
+            or not re.fullmatch(r'card\d+-Virtual-\d+', connector.name)):
+        raise ValueError('The VMware SVGA display driver is unavailable for this monitor.')
+    return connector
+
+
+def set_topology(size):
+    # Upstream 12.5 can return zero even when the kernel rejects the ioctl.
+    proc = subprocess.run(['/usr/bin/vmwgfxctrl', '--set-topology', size+'+0+0'],
+                          capture_output=True, text=True, timeout=4,
+                          env={'LC_ALL':'C', 'PATH':'/usr/bin:/bin'})
+    if proc.returncode or 'write to kernel failed' in proc.stderr:
+        raise ValueError(proc.stderr.strip()[:250] or 'Kernel mode setting failed.')
+
+
+def main():
+    if os.geteuid() or len(sys.argv) != 3:
+        raise ValueError('Start the display preview from Magnesium Settings.')
+    old, new = map(dimensions, sys.argv[1:])
+    with open('/run/os2121-vmware-display.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        connector = single_connector()
+        keep = False
+        try:
+            set_topology(new)
+            print('ready', flush=True)
+            ready, _, _ = select.select([0], [], [], 24)
+            keep = bool(ready) and os.read(0, 16) == b'keep\n'
+        finally:
+            if not keep and single_connector() == connector:
+                # A host resize may have superseded this request in the meantime.
+                modes = (connector/'modes').read_text().splitlines()
+                if not modes or modes[0] in (old, new):
+                    set_topology(old)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, subprocess.TimeoutExpired) as err:
+        sys.exit(str(err))

@@ -1,5 +1,5 @@
 Types: deb
-URIs: mirror+file:/usr/share/os2121/updates/mirrors.txt
+URIs: mirror+file:/usr/share/os2121/updates/mirrors.txt mirror+file:/var/lib/os2121-updates/release-mirrors.txt
 Suites: stable
 Components: main
 Signed-By: /usr/share/keyrings/os2121-archive-keyring.gpg

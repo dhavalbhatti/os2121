@@ -9,20 +9,17 @@ import sys
 def appearance():
     colors = {'theme_base_color': '#202020', 'theme_text_color': '#f6f5f1',
               'theme_selected_bg_color': '#e9deca'}
-    points = 12
     runtime = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
     try:
         settings = (runtime / 'os2121/xsettings.conf').read_text()
-        dpi = re.search(r'^Xft/DPI (\d+)$', settings, re.M)
-        if dpi:
-            points = min(36, max(9, round(12 * int(dpi[1]) / (96 * 1024))))
         theme = re.search(r'^Net/ThemeName "(Magnesium-[a-z-]+)"$', settings, re.M)
         if theme:
             css = (Path('/usr/share/themes') / theme[1] / 'gtk-3.0/gtk.css').read_text()
             colors.update(re.findall(r'@define-color (\w+) (#[0-9a-fA-F]{3,8});', css))
     except OSError:
         pass  # The recovery terminal still opens if the theme or preferences are missing.
-    return ['-fs', str(points), '-bg', colors['theme_base_color'],
+    # Xft scales this point size using the DPI set by the desktop.
+    return ['-fs', '12', '-bg', colors['theme_base_color'],
             '-fg', colors['theme_text_color'], '-cr', colors['theme_selected_bg_color']]
 
 

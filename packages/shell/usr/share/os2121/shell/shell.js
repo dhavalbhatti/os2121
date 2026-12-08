@@ -479,6 +479,9 @@
   }
   async function status(){
     machine=await call('system.status');if(!machine||typeof machine!=='object')machine={};
+    const display=machine.display;
+    document.documentElement.classList.toggle('software-rendering',
+      display?.shellRendering==='software'||display?.graphicsAcceleration==='software');
     MagDisplay.update(machine);chrome();
   }
   function tick(){q('#clock').textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}

@@ -64,6 +64,13 @@ def system_details():
             lines.extend(sorted(installed) or ["No installed OS2121 packages found."])
     except OSError:
         lines.append("Package database unavailable.")
+    try:
+        catalog = subprocess.run(["/usr/lib/os2121/apt-update", "index-version"],
+                                 capture_output=True, text=True, timeout=5)
+        latest = catalog.stdout.strip() if catalog.returncode == 0 else "unavailable"
+        lines.extend(["", "Magnesium release in the local package lists: " + latest])
+    except (OSError, subprocess.TimeoutExpired):
+        lines.extend(["", "Magnesium package list unavailable."])
     return "\n".join(lines)
 
 
@@ -190,7 +197,9 @@ class Updates(Gtk.Window):
             elif result["installed"]:
                 outcome = f"{result['installed']} packages updated. Sign out and back in to reload Magnesium."
             else:
-                outcome = "Up to date."
+                outcome = "No upgrades installed."
+            if result.get("published"):
+                outcome += f" Signed index: {result['published']}."
             label += f"\nLast automatic check · {when} · {outcome}"
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
             pass
@@ -297,7 +306,9 @@ class Updates(Gtk.Window):
                 message = f"{count} package update{'s' if count != 1 else ''} available."
                 detail = "\n".join(f"{p['name']}   {p['installed'] or 'New'} → {p['candidate']}" for p in items)
             else:
-                message = "Installed packages are up to date."
+                message = "APT found no available upgrades."
+            if result.get("published"):
+                message += f" Signed Magnesium index: {result['published']}."
             if result["restart"]:
                 message += " Restart to finish previously installed updates."
         else:
