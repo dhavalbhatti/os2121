@@ -1,9 +1,10 @@
 """Place real X11 client windows inside the Magnesium canvas."""
 import re
+import subprocess
 import threading
 import time
 
-from common import check, launch, output
+from common import APP_ENV, check, launch, output
 
 LAYOUT_LOCK = threading.RLock()
 LAUNCH_LOCK = threading.Lock()
@@ -31,6 +32,32 @@ def window_list():
             continue
         result.append({'id': wid, 'title': title, 'class': kind, 'active': int(wid, 16) == focused})
     return result
+
+
+def open_updates(cmd):
+    """Return the mapped GTK window so the shell can display it in its canvas."""
+    def main_window():
+        return next((win for win in window_list()
+                     if 'os2121-updates' in win['class'].casefold().split('.')
+                     and win['title'] == 'System updates'), None)
+
+    with LAUNCH_LOCK:
+        win = main_window()
+        if win is None:
+            process = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                       env=APP_ENV, start_new_session=True)
+            deadline = time.monotonic() + 10
+            while win is None:
+                win = main_window()
+                if win is not None:
+                    break
+                if process.poll() is not None:
+                    raise ValueError('System updates closed during startup. Open Terminal and run os2121-updates to see the error.')
+                if time.monotonic() >= deadline:
+                    raise ValueError('The System updates window has not appeared. Check Window stack or open Terminal and run os2121-updates.')
+                time.sleep(.12)
+        check(['wmctrl', '-ia', win['id']])
+        return {'window': win}
 
 
 def launch_window(cmd, target):

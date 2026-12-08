@@ -11,7 +11,7 @@ import tempfile
 from common import PROVIDERS, check, output, launch, notes, states, set_setting, note_event
 from display import display_info, virtual
 import file_preview
-from surface_windows import windows, launch_window
+from surface_windows import windows, launch_window, open_updates
 import provider_features
 
 def bounded(value):
@@ -207,7 +207,9 @@ def dispatch(con,action,args,dialog):
                 raise ValueError('Unknown application.')
             cmd=['os2121-agent','assistant',provider] if feature=='assistant' else ['os2121-agent','open',provider,feature or 'chat']
         output(['wmctrl','-k','off'])
-        if name in ('browser','chromium','terminal') or (name not in APPS and feature!='assistant'):
+        if name=='updates':
+            result=open_updates(cmd)
+        elif name in ('browser','chromium','terminal') or (name not in APPS and feature!='assistant'):
             result=launch_window(cmd,name if name in APPS else provider)
         else:
             result=launch(cmd)

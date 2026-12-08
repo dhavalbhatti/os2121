@@ -50,6 +50,7 @@ def system_details():
 class Updates(Gtk.Window):
     def __init__(self):
         super().__init__(title="System updates")
+        self.set_wmclass("os2121-updates", "OS2121-Updates")
         self.set_default_size(620, 430)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_border_width(24)
@@ -62,8 +63,7 @@ class Updates(Gtk.Window):
         heading.set_xalign(0)
         box.pack_start(heading, False, False, 0)
         self.auto_button = Gtk.Button()
-        self.auto_button.connect("clicked", lambda *_: self.start(
-            "auto-on" if (AUTO_STATE / "paused").exists() else "auto-off"))
+        self.auto_button.connect("clicked", lambda *_: self.start(self.auto_action))
         self.auto_status = Gtk.Label(xalign=0, wrap=True)
         auto = Gtk.Box(spacing=12)
         auto.pack_start(self.auto_status, True, True, 0)
@@ -103,7 +103,18 @@ class Updates(Gtk.Window):
         self.connect("destroy", lambda *_: Gtk.main_quit())
 
     def refresh_automatic(self):
-        paused = (AUTO_STATE / "paused").exists()
+        try:
+            (AUTO_STATE / "paused").stat()
+            paused = True
+        except FileNotFoundError:
+            paused = False
+        except OSError:
+            self.auto_button.set_label("Unavailable")
+            self.auto_button.set_sensitive(False)
+            self.auto_status.set_text("Automatic update status could not be read. You can still check for updates.")
+            return
+        self.auto_action = "auto-on" if paused else "auto-off"
+        self.auto_button.set_sensitive(True)
         self.auto_button.set_label("Enable" if paused else "Pause")
         label = "Automatic Magnesium updates are paused." if paused else "Automatic Magnesium updates are on · Daily"
         try:
@@ -116,7 +127,7 @@ class Updates(Gtk.Window):
             else:
                 outcome = "Up to date."
             label += f"\n{when} · {outcome}"
-        except (OSError, ValueError, TypeError, KeyError):
+        except (OSError, ValueError, TypeError, KeyError, OverflowError):
             pass
         self.auto_status.set_text(label)
 

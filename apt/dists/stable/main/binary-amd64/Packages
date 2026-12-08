@@ -247,6 +247,22 @@ Description: Magnesium desktop session, display and native user controls
  An X11 session with VMware guest integration, automatic display sizing,
  native file handling and a narrowly scoped desktop bridge.
 
+Package: os2121-platform
+Version: 0.1.6-2
+Architecture: all
+Maintainer: OS2121 Project <maintainers@os2121.com>
+Depends: desktop-file-utils, poppler-utils, mpv, plymouth, plymouth-themes, python3, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, libgl1-mesa-dri, openbox, xserver-xorg, x11-xserver-utils, x11-utils, xterm, wmctrl, xdotool, lightdm, lightdm-gtk-greeter, dbus-user-session, dbus-daemon, open-vm-tools, open-vm-tools-desktop, fuse3, chromium, network-manager, network-manager-gnome, pipewire-audio, wireplumber, pavucontrol, lxpolkit, xsettingsd, light-locker, gnome-keyring, libpam-gnome-keyring, thunar, blueman, bluez, xfce4-screenshooter, gnome-sound-recorder, brightnessctl, zenity
+Filename: pool/main/os2121-platform_0.1.6-2_all.deb
+Size: 426156
+MD5sum: 8392aa4c3a92ec5481da1ef2f7fdc647
+SHA1: dc1c128712b1c779049b3fc4a61a19bed2fea9c5
+SHA256: 1f00ca6af9cb54c0a2849f4999f2d829f1d0c784bf89a8d92828b89c8e67d9f2
+Section: x11
+Priority: optional
+Description: Magnesium desktop session, display and native user controls
+ An X11 session with VMware guest integration, automatic display sizing,
+ native file handling and a narrowly scoped desktop bridge.
+
 Package: os2121-shell
 Version: 0.1.0-1
 Architecture: all
@@ -365,6 +381,22 @@ Size: 8456
 MD5sum: 45e220cd3cbce52b430baf29be98e605
 SHA1: 00c0ade1416b7a4072086db1968423b37b114e74
 SHA256: 14d467755dc07797b8cb1f6ae977f59a097fd07d917eb25992f8562006a2f966
+Section: admin
+Priority: optional
+Description: Signed Debian and OS2121 Magnesium system updates
+ Check installed packages and apply verified upgrades with administrator
+ authorization. The archive key applies only to the OS2121 repository.
+
+Package: os2121-updates
+Version: 0.1.6-2
+Architecture: all
+Maintainer: OS2121 <archive@os2121.com>
+Depends: apt (>= 2.6), ca-certificates, pkexec, polkitd, python3, python3-gi, gir1.2-gtk-3.0
+Filename: pool/main/os2121-updates_0.1.6-2_all.deb
+Size: 8660
+MD5sum: 5de3b2a182dee507b110b439e69185ea
+SHA1: 84da88988218550222abb67d868bd9c268033b11
+SHA256: 6f3b1df9225fab622e461c9412347f707a26087b147cfbd399b776d8af7f01dd
 Section: admin
 Priority: optional
 Description: Signed Debian and OS2121 Magnesium system updates

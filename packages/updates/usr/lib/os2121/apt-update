@@ -139,6 +139,9 @@ def main(args):
     if os.geteuid() != 0:
         raise RuntimeError("Administrator authorization is required.")
     STATE.mkdir(mode=0o755, exist_ok=True)
+    # The login session can start pkexec with a restrictive umask. The
+    # desktop user must be able to read the status written by this helper.
+    STATE.chmod(0o755)
     with (STATE / "operation.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
