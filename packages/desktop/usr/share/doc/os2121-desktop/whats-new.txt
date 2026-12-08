@@ -1,3 +1,10 @@
+OS2121 Magnesium 0.1.9
+System Updates
+
+Open Hub → System → Updates and select Check for updates. The window shows Installed Magnesium and the verified Stable release so you can compare the two versions directly. If it cannot verify the release, it shows a check error and lets you retry. Install the offered packages in the same window. Reopen System Updates after installation to use the updated checker.
+
+Installing this release from 0.1.7 also brings in the 0.1.8 Retina and VMware display changes described below.
+
 OS2121 Magnesium 0.1.8
 Retina display modes and VMware rendering
 

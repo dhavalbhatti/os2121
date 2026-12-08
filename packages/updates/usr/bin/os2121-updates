@@ -38,6 +38,17 @@ def live_progress():
     return None
 
 
+def installed_release():
+    try:
+        version = subprocess.check_output(
+            ["/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status}\\t${Version}", "os2121-desktop"],
+            text=True, stderr=subprocess.DEVNULL, timeout=3)
+        state, version = version.strip().split("\t", 1)
+        return version if state == "installed" else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
 def system_details():
     """Read non-identifying runtime and OS2121 package details from this installation."""
     try:
@@ -71,6 +82,14 @@ def system_details():
         lines.extend(["", "Magnesium release in the local package lists: " + latest])
     except (OSError, subprocess.TimeoutExpired):
         lines.extend(["", "Magnesium package list unavailable."])
+    try:
+        result = json.loads((AUTO_STATE / "automatic.json").read_text())
+        when = datetime.fromtimestamp(result["checked"]).strftime("%d %b, %H:%M")
+        outcome = (f"{result['installed']} packages installed" if "installed" in result
+                   else "Check did not finish")
+        lines.append(f"Previous scheduled check: {when} · {outcome}")
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        pass
     return "\n".join(lines)
 
 
@@ -84,20 +103,21 @@ class Updates(Gtk.Window):
         self.busy = False
         self.external_mode = None
         self.token = None
+        self.verified = None
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.add(box)
         heading = Gtk.Label()
         heading.set_markup('<span size="x-large" weight="bold">System updates</span>')
         heading.set_xalign(0)
         box.pack_start(heading, False, False, 0)
+        self.installed = installed_release()
+        self.release = Gtk.Label(xalign=0, wrap=True, selectable=True)
+        self.show_release("Check for updates to verify")
+        box.pack_start(self.release, False, False, 0)
         self.auto_button = Gtk.CheckButton(label="Install Magnesium updates automatically")
         self.auto_handler = self.auto_button.connect(
             "toggled", lambda b: self.start("auto-on" if b.get_active() else "auto-off"))
-        self.auto_status = Gtk.Label(xalign=0, wrap=True)
-        auto = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        auto.pack_start(self.auto_button, False, False, 0)
-        auto.pack_start(self.auto_status, False, False, 0)
-        box.pack_start(auto, False, False, 4)
+        box.pack_start(self.auto_button, False, False, 0)
         self.refresh_automatic()
         self.status = Gtk.Label(label="Check for Debian and OS2121 updates.")
         self.status.set_xalign(0)
@@ -136,6 +156,11 @@ class Updates(Gtk.Window):
         self.poll_id = GLib.timeout_add(350, self.poll_progress)
         self.connect("destroy", self.stop_polling)
         self.poll_progress()
+        if not self.external_mode:
+            self.check.grab_focus()
+
+    def show_release(self, latest):
+        self.release.set_text(f"Installed Magnesium   {self.installed or 'Unknown'}\nStable release   {latest}")
 
     def stop_polling(self, *_):
         GLib.source_remove(self.poll_id)
@@ -168,6 +193,9 @@ class Updates(Gtk.Window):
             self.progress.hide()
             self.external_mode = None
             self.refresh_automatic()
+            self.installed = installed_release()
+            self.verified = None
+            self.show_release("Check for updates to verify")
             self.check.set_sensitive(True)
             self.status.set_text("Update activity ended. Check for available updates.")
         return GLib.SOURCE_CONTINUE
@@ -181,29 +209,12 @@ class Updates(Gtk.Window):
         except OSError:
             self.auto_button.set_inconsistent(True)
             self.auto_button.set_sensitive(False)
-            self.auto_status.set_text("Automatic update status could not be read. You can still check for updates.")
             return
         self.auto_button.handler_block(self.auto_handler)
         self.auto_button.set_inconsistent(False)
         self.auto_button.set_active(not paused)
         self.auto_button.handler_unblock(self.auto_handler)
         self.auto_button.set_sensitive(True)
-        label = "Scheduled updates are off." if paused else "Checks daily for signed Magnesium packages."
-        try:
-            result = json.loads((AUTO_STATE / "automatic.json").read_text())
-            when = datetime.fromtimestamp(result["checked"]).strftime("%d %b, %H:%M")
-            if "installed" not in result:
-                outcome = "Last automatic check did not finish."
-            elif result["installed"]:
-                outcome = f"{result['installed']} packages updated. Sign out and back in to reload Magnesium."
-            else:
-                outcome = "No upgrades installed."
-            if result.get("published"):
-                outcome += f" Signed index: {result['published']}."
-            label += f"\nLast automatic check · {when} · {outcome}"
-        except (OSError, ValueError, TypeError, KeyError, OverflowError):
-            pass
-        self.auto_status.set_text(label)
 
     def show_changes(self, _button):
         try:
@@ -258,7 +269,12 @@ class Updates(Gtk.Window):
         args = ["/usr/bin/pkexec", "/usr/lib/os2121/apt-update", mode]
         if mode == "apply":
             args.append(self.token)
-        self.token = None
+        if mode in ("check", "apply"):
+            self.token = None
+            self.detail.get_buffer().set_text("")
+        if mode == "check":
+            self.verified = None
+            self.show_release("Checking…")
         self.busy = True
         self.check.set_sensitive(False)
         self.apply.set_sensitive(False)
@@ -270,7 +286,6 @@ class Updates(Gtk.Window):
         self.progress.set_show_text(False)
         self.progress.pulse()
         self.progress.show()
-        self.detail.get_buffer().set_text("")
 
         def worker():
             try:
@@ -291,27 +306,47 @@ class Updates(Gtk.Window):
         self.check.set_sensitive(True)
         self.auto_button.set_sensitive(True)
         self.refresh_automatic()
-        detail = ""
+        detail = None
+        if mode in ("check", "apply"):
+            self.token = None
         if error:
-            message = "Check could not finish." if mode == "check" else "Update request could not finish."
+            message = "Could not verify available updates." if mode == "check" else "Update request could not finish."
+            if mode in ("check", "apply"):
+                self.installed = installed_release()
+                self.verified = None
+                self.show_release("Check again to verify")
             detail = error
         elif mode in ("auto-on", "auto-off"):
             message = "Scheduled updates turned on." if mode == "auto-on" else "Scheduled updates turned off."
         elif mode == "check":
+            self.installed = result.get("installed_release") or installed_release()
+            published = result.get("published") if result.get("release_verified") is True else None
+            self.verified = f"{published} · Checked {datetime.now():%H:%M}" if published else None
+            self.show_release(self.verified or "Could not verify")
             items = result["packages"]
             count = len(items)
-            if items:
+            desktop = next((item for item in items if item["name"].split(":")[0] == "os2121-desktop"), None)
+            proposed = desktop["candidate"] if desktop else self.installed
+            if not published:
+                message = "Could not verify the stable release. Check for updates again."
+            elif not proposed or proposed != published:
+                message = f"APT's package plan does not match the verified release {published}. Check for updates again."
+                detail = "System details shows the installed packages and the local index."
+            elif items and result.get("plan"):
                 self.token = result["plan"]
-                self.apply.set_sensitive(True)
                 message = f"{count} package update{'s' if count != 1 else ''} available."
+                if desktop:
+                    message = f"Magnesium {desktop['candidate']} is ready to install."
                 detail = "\n".join(f"{p['name']}   {p['installed'] or 'New'} → {p['candidate']}" for p in items)
+            elif not items:
+                message = "Your installation matches the stable release. No package upgrades are available."
             else:
-                message = "APT found no available upgrades."
-            if result.get("published"):
-                message += f" Signed Magnesium index: {result['published']}."
+                message = "The package manager did not return an installation plan. Check for updates again."
             if result["restart"]:
                 message += " Restart to finish previously installed updates."
         else:
+            self.installed = installed_release()
+            self.show_release(self.verified or "Check for updates to verify")
             count = result["installed"]
             message = f"Installed {count} package update{'s' if count != 1 else ''}."
             if result["restart"]:
@@ -321,7 +356,11 @@ class Updates(Gtk.Window):
             else:
                 message += " Reopen updated applications."
         self.status.set_text(message)
-        self.detail.get_buffer().set_text(detail)
+        if detail is not None:
+            self.detail.get_buffer().set_text(detail)
+        self.apply.set_sensitive(self.token is not None)
+        if mode == "check" and self.token is not None:
+            self.apply.grab_focus()
         return GLib.SOURCE_REMOVE
 
 

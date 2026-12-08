@@ -2,6 +2,10 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.1.9 update
+
+Open **Hub → System → Updates**, select **Check for updates**, then install the offered packages. Reopen System Updates after installation to see your installed Magnesium version beside the verified stable release. A failed release check now shows an error and a retry option. Updating from 0.1.7 also installs the 0.1.8 display improvements below.
+
 ## Magnesium 0.1.8 update
 
 Install the signed update from **Hub → System → Updates**, then restart the guest. In **Settings → Display**, select **Fit guest display** and resize the Fusion window. With Retina enabled in Fusion, check the pixel dimensions Magnesium reports. To try a specific size, select it under **Resolution**, click **Preview display mode**, then **Keep** if the image is clear. An unconfirmed change reverts after 15 seconds. On a 16-inch Retina workspace, try 3456 × 2168 with Automatic scale (200%). Fit guest display also follows a 5K mode when Fusion supplies it. **VMware diagnostics & host settings** shows the graphics renderer and the available display modes.
@@ -58,6 +62,8 @@ Change the component under `packages/` and increment its Debian version in `DEBI
 tools/build-feed --debs out/debs --out apt --gpg-key D4A176C4DD88E1F8DF4A1B59952317A0A3937E3A
 ```
 
-Commit the source, package pool and signed `apt/dists` metadata together. Check for updates from an installed guest. Preserve versioned user data when changing its format. Use a fresh virtual disk to test first installation.
+Commit the source, package pool and signed `apt/dists` metadata together. The **Verify published package feed** workflow runs when the signed release changes on `main`. To run it manually after publishing, run `tools/verify-published-feed NEW_COMMIT --previous PREVIOUS_RELEASE_COMMIT --purge` from the matching release checkout on Debian 13. Supply full commit hashes. The command verifies the signed metadata and both architectures at the immutable release and raw branch URLs, purges the mutable CDN paths, and checks what older clients receive when they revalidate a previous release. Run it without `--purge` from another network to check a second location. The output identifies the responding edge when available.
+
+Announce the release after the checks pass. Keep the immutable package archives available for clients with an update already in progress. Preserve versioned user data when changing its format. Use a fresh virtual disk to test first installation.
 
 Debian components retain their upstream notices and licenses. See the installed packages under `/usr/share/doc`.

@@ -1,5 +1,7 @@
 #!/usr/bin/python3 -I
 """Privileged update actions for Magnesium and its background timer."""
+from contextlib import contextmanager
+from email.utils import parsedate_to_datetime
 import fcntl
 import hashlib
 import json
@@ -11,6 +13,9 @@ import subprocess
 import sys
 import tempfile
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release_origin import CDN, RAW, resolve
 
 APT = "/usr/bin/apt-get"
 ENV = {
@@ -107,31 +112,127 @@ def indexed_version():
     raise RuntimeError("The configured Magnesium source has no package index for this architecture.")
 
 
-def check_catalog():
-    published = indexed_version()
-    installed = subprocess.run(["/usr/bin/dpkg-query", "-W", "-f=${Version}", "os2121-desktop"],
-                               cwd="/", env=ENV, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    if installed.returncode == 0 and subprocess.run(
-            ["/usr/bin/dpkg", "--compare-versions", installed.stdout, "gt", published], env=ENV).returncode == 0:
-        raise RuntimeError(f"The signed Magnesium package index lists {published}. "
-                           f"This VM already has {installed.stdout}. Retry to refresh the mirrors.")
-    return published
+STATE_FILE = "verified-release.json"
+KEYRING = "/usr/share/keyrings/os2121-archive-keyring.gpg"
+SOURCE_PARTS = Path("/etc/apt/sources.list.d")
+NO_CLEAN = ["-o", "APT::Get::List-Cleanup=false"]
+STRICT = ["--error-on=any", "-o", "Acquire::https::Timeout=8",
+          "-o", "Acquire::Retries=0", "-o", "Acquire::https::No-Cache=true"]
 
 
-def automatic_versions():
-    """Select installed, unheld components from the signed OS2121 source alone."""
-    policy = run([*FEED, "policy", *COMPONENTS], program="/usr/bin/apt-cache")
-    held = set(run(["showhold"], program="/usr/bin/apt-mark").splitlines())
-    upgrades = []
-    for name, installed, candidate in re.findall(
-            r"^(\S+):\n  Installed: (\S+)\n  Candidate: (\S+)", policy, re.M):
-        if name not in COMPONENTS or name in held or "(none)" in (installed, candidate):
-            continue
-        newer = subprocess.run(["/usr/bin/dpkg", "--compare-versions", candidate, "gt", installed],
-                               env=ENV).returncode
-        if newer == 0:
-            upgrades.append(f"{name}={candidate}")
-    return upgrades
+def older(first, second):
+    return subprocess.run(["/usr/bin/dpkg", "--compare-versions", first, "lt", second],
+                          cwd="/", env=ENV, check=False).returncode == 0
+
+
+def check_history(old, versions, release_date, installed):
+    if release_date < old.get("date", 0):
+        raise RuntimeError("The signed Magnesium release predates the last verified release. Check again.")
+    for name, version in versions.items():
+        for earlier in (installed.get(name), old.get("versions", {}).get(name)):
+            if earlier and older(version, earlier):
+                raise RuntimeError(f"The signed index offers {name} {version}, earlier than {earlier}. "
+                                   "Check again when the release servers agree.")
+
+
+def ensure_coverage(packages, targets):
+    planned = {item["name"].split(":")[0]: item["candidate"] for item in packages}
+    for name, version in targets.items():
+        if planned.get(name) != version:
+            raise RuntimeError(f"Magnesium {name} {version} is available, but APT cannot include it. "
+                               "Check package holds, pins, and dependency conflicts.")
+
+
+def current_versions():
+    # The held selection also has Status-Status=installed; retain it for comparison.
+    fmt = r"${Package}\t${db:Status-Status}\t${Version}\n"
+    data = subprocess.run(["/usr/bin/dpkg-query", "-W", "-f=" + fmt, "os2121-*"],
+                          cwd="/", env=ENV, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    rows = [line.split("\t") for line in data.stdout.splitlines()]
+    versions = {row[0]: row[2] for row in rows if len(row) == 3 and row[1] == "installed"}
+    if data.returncode or "os2121-desktop" not in versions:
+        raise RuntimeError("Could not read the installed Magnesium desktop version.")
+    return versions
+
+
+def authoritative_indexes(feed, expected):
+    listing = run([*feed, "indextargets", "--format", "$(FILENAME)", "Created-By: Packages"])
+    files = {Path(row.rsplit("_dists_stable_", 1)[0] + "_dists_stable_InRelease")
+             for row in listing.splitlines() if row.startswith("/") and "_dists_stable_" in row}
+    if len(files) != 1:
+        raise RuntimeError("APT could not identify the signed Magnesium release for this architecture.")
+    signed = files.pop().read_bytes()
+    digest = hashlib.sha256(signed).hexdigest()
+    if expected and digest != expected:
+        raise RuntimeError("This update server is still serving an older copy of the signed release.")
+    date = re.search(rb"^Date: ([^\r\n]+)", signed, re.M)
+    if not date or not re.search(rb"^Origin: OS2121\r?$", signed, re.M):
+        raise RuntimeError("Invalid signed Magnesium release identity.")
+    versions = {}
+    table = run([*feed, "madison", *COMPONENTS], program="/usr/bin/apt-cache")
+    for line in table.splitlines():
+        fields = [field.strip() for field in line.split("|")]
+        if len(fields) == 3 and fields[0] in COMPONENTS:
+            name, version = fields[:2]
+            if name not in versions or older(versions[name], version):
+                versions[name] = version
+    if set(versions) != set(COMPONENTS):
+        raise RuntimeError("The signed release has an incomplete Magnesium package index.")
+    return versions, digest, parsedate_to_datetime(date[1].decode("ascii")).timestamp()
+
+
+@contextmanager
+def verified(progress):
+    progress.show("Verifying the latest Magnesium release")
+    commit, expected = resolve()
+    urls = ([RAW + commit + "/apt", CDN + commit + "/apt"] if commit else
+            [RAW + "refs/heads/main/apt", RAW + "main/apt", CDN + "main/apt"])
+    # Isolate the project source, then include normal Debian sources for the
+    # solver. An outdated global project conffile cannot shadow this catalog.
+    with tempfile.TemporaryDirectory(dir=STATE, prefix="sources-") as tmp:
+        directory = Path(tmp)
+        directory.chmod(0o755)
+        system = directory / "system"
+        system.mkdir(mode=0o755)
+        system.chmod(0o755)
+        for path in SOURCE_PARTS.iterdir():
+            if path.suffix in (".sources", ".list") and path.name != "os2121.sources":
+                (directory / path.name).symlink_to(path)
+                (system / path.name).symlink_to(path)
+        source = directory / "os2121.sources"
+        feed = ["-o", f"Dir::Etc::sourcelist={source}", "-o", "Dir::Etc::sourceparts=-", *NO_CLEAN]
+        full = ["-o", f"Dir::Etc::sourceparts={directory}", *NO_CLEAN]
+        failures = []
+        for url in urls:
+            source.write_text(f"Types: deb\nURIs: {url}\nSuites: stable\nComponents: main\nSigned-By: {KEYRING}\n")
+            source.chmod(0o644)
+            try:
+                run([*feed, *STRICT, "update"], progress=progress,
+                    download_stage="Checking signed Magnesium package indexes")
+                versions, digest, date = authoritative_indexes(feed, expected)
+                break
+            except (OSError, ValueError, RuntimeError) as error:
+                failures.append(str(error))
+        else:
+            raise RuntimeError("Could not load the current signed Magnesium release.\n" + "\n".join(failures))
+        installed = current_versions()
+        history = STATE / STATE_FILE
+        old = json.loads(history.read_text()) if history.exists() else {}
+        check_history(old, versions, date, installed)
+        record = {"date": date, "versions": versions, "sha256": digest, "commit": commit}
+        pending = history.with_suffix(".new")
+        pending.write_text(json.dumps(record) + "\n")
+        pending.chmod(0o644)
+        pending.replace(history)
+        targets = {name: version for name, version in versions.items()
+                   if name in installed and older(installed[name], version)}
+        held = {line.split(":")[0] for line in run(["showhold"], program="/usr/bin/apt-mark").splitlines()}
+        blocked = sorted(targets.keys() & held)
+        if blocked:
+            raise RuntimeError("A signed update is available for held packages: " + ", ".join(blocked)
+                               + ". Review package holds before installing.")
+        system_opts = ["-o", f"Dir::Etc::sourceparts={system}", *NO_CLEAN]
+        yield full, feed, system_opts, targets, record, installed["os2121-desktop"]
 
 
 def automatic(progress):
@@ -147,29 +248,16 @@ def automatic(progress):
         return
     result = {"checked": now, "last_success": previous.get("last_success", 0)}
     try:
-        progress.show("Checking signed Magnesium updates")
-        run([*FEED, "-o", "APT::Update::Error-Mode=any", "update"], progress=progress,
-            download_stage="Downloading Magnesium repository indexes")
-        result["published"] = check_catalog()
-        progress.show("Checking installed versions")
-        packages = automatic_versions()
-        if packages:
-            # Restrict the archives themselves to the signed OS2121 source. Then
-            # APT can resolve any new runtime dependencies using normal Debian sources.
-            with tempfile.TemporaryDirectory(dir="/var/cache", prefix="os2121-update-") as stage:
-                os.chown(stage, pwd.getpwnam("_apt").pw_uid, -1)
-                progress.show("Downloading Magnesium updates")
-                run([*FEED, "download", *packages], cwd=stage, progress=progress)
-                archives = sorted(str(path) for path in Path(stage).glob("*.deb"))
-                if len(archives) != len(packages):
-                    raise RuntimeError("Could not stage all signed Magnesium update packages.")
-                progress.show("Refreshing system package lists")
-                run(["-o", "APT::Update::Error-Mode=any", "update"], progress=progress,
-                    download_stage="Downloading repository indexes")
-                progress.show("Preparing package installation")
-                run(["-y", "--no-remove", "--no-install-recommends",
-                     "-o", "Dpkg::Options::=--force-confold", "install", *archives], progress=progress)
-        result.update(last_success=now, installed=len(packages))
+        with verified(progress) as (full, feed, system, targets, record, _):
+            result["published"] = record["versions"]["os2121-desktop"]
+            if targets:
+                refresh_system(system, progress)
+                with archives_from(feed, targets, progress) as archives:
+                    progress.show("Installing Magnesium updates")
+                    run([*full, "-y", "--no-remove", "--no-install-recommends",
+                         "-o", "Dpkg::Options::=--force-confold", "install", *archives], progress=progress)
+                confirm_installed(targets)
+            result.update(last_success=now, installed=len(targets), release_verified=True)
     finally:
         # The update window is allowed to read the result, never to modify it.
         # Inspect the service journal for the underlying APT error on failure.
@@ -178,8 +266,32 @@ def automatic(progress):
         os.chmod(pending, 0o644)
         pending.replace(status)
 
-def plan():
-    output = run(["--simulate", *UPGRADE])
+
+@contextmanager
+def archives_from(feed, targets, progress):
+    if not targets:
+        yield []
+        return
+    with tempfile.TemporaryDirectory(dir="/var/cache", prefix="os2121-update-") as stage:
+        os.chown(stage, pwd.getpwnam("_apt").pw_uid, -1)
+        progress.show("Downloading signed Magnesium packages")
+        run([*feed, "download", *[f"{name}={version}" for name, version in targets.items()]],
+            cwd=stage, progress=progress)
+        # Staged paths are passed as arguments (no shell); only APT can write this directory.
+        archives = sorted(str(path) for path in Path(stage).glob("*.deb"))
+        if len(archives) != len(targets):
+            raise RuntimeError("Could not stage every signed Magnesium update package.")
+        yield archives
+
+
+def refresh_system(system, progress):
+    progress.show("Refreshing system package lists")
+    run([*system, "--error-on=any", "update"], progress=progress,
+        download_stage="Downloading system repository indexes")
+
+
+def plan(options, requests, targets, release_hash):
+    output = run([*options, "--simulate", *UPGRADE, *requests])
     packages = []
     for line in output.splitlines():
         if not line.startswith("Inst "):
@@ -189,7 +301,8 @@ def plan():
             raise RuntimeError("Could not read the package versions proposed by APT.")
         packages.append({"name": match[1], "installed": match[2], "candidate": match[3].rstrip(")")})
     packages.sort(key=lambda item: item["name"])
-    digest = hashlib.sha256(json.dumps(packages, sort_keys=True).encode()).hexdigest()
+    ensure_coverage(packages, targets)
+    digest = hashlib.sha256(json.dumps([release_hash, packages], sort_keys=True).encode()).hexdigest()
     return packages, digest
 
 
@@ -203,28 +316,42 @@ def action(args, progress):
         else:
             (STATE / "paused").touch()
         return {}
-    if args == ["check"]:
-        progress.show("Refreshing signed package lists")
-        run(["-o", "APT::Update::Error-Mode=any", "update"], progress=progress,
-            download_stage="Downloading repository indexes")
-        published = check_catalog()
-        progress.show("Calculating available updates")
-        items, digest = plan()
-        return {"packages": items, "plan": digest, "published": published,
-                "restart": Path("/run/reboot-required").exists()}
-    if len(args) != 2 or args[0] != "apply" or not re.fullmatch("[0-9a-f]{64}", args[1]):
+    applying = len(args) == 2 and args[0] == "apply" and re.fullmatch("[0-9a-f]{64}", args[1])
+    if args != ["check"] and not applying:
         raise RuntimeError("Expected check or apply with a verified package plan.")
-    progress.show("Verifying the update plan")
-    items, digest = plan()
-    if digest != args[1]:
-        raise RuntimeError("The available updates changed. Check again before installing.")
-    if items:
-        progress.show("Preparing package installation")
-        run(["-y", "-o", "Dpkg::Options::=--force-confold", *UPGRADE], progress=progress)
-    names = [item["name"].split(":")[0] for item in items]
-    return {"installed": len(items), "session": any(name.startswith("os2121-") for name in names),
-            "restart": Path("/run/reboot-required").exists() or
-                       any(name.startswith(("linux-image-", "linux-base", "firmware-")) for name in names)}
+    with verified(progress) as (full, feed, system, targets, record, installed):
+        refresh_system(system, progress)
+        progress.show("Calculating available updates")
+        requests = [f"{name}={version}" for name, version in targets.items()]
+        items, digest = plan(full, requests, targets, record["sha256"])
+        published = record["versions"]["os2121-desktop"]
+        if args == ["check"]:
+            return {"packages": items, "plan": digest, "published": published,
+                    "installed_release": installed, "commit": record["commit"], "release_verified": True,
+                    "restart": Path("/run/reboot-required").exists()}
+        if digest != args[1]:
+            raise RuntimeError("The available updates changed. Check again before installing.")
+        if items:
+            with archives_from(feed, targets, progress) as archives:
+                _, staged_digest = plan(full, archives, targets, record["sha256"])
+                if staged_digest != digest:
+                    raise RuntimeError("The signed package transaction changed. Check again before installing.")
+                progress.show("Installing updates")
+                run([*full, "-y", "-o", "Dpkg::Options::=--force-confold", *UPGRADE, *archives], progress=progress)
+            confirm_installed(targets)
+        names = [item["name"].split(":")[0] for item in items]
+        return {"installed": len(items), "session": any(name.startswith("os2121-") for name in names),
+                "published": published, "release_verified": True, "commit": record["commit"],
+                "restart": Path("/run/reboot-required").exists() or
+                           any(name.startswith(("linux-image-", "linux-base", "firmware-")) for name in names)}
+
+
+def confirm_installed(targets):
+    if targets:
+        installed = current_versions()
+        for name, version in targets.items():
+            if installed.get(name) != version:
+                raise RuntimeError(f"APT finished without installing the expected {name} {version}. Check again.")
 
 
 def main(args):

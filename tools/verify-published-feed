@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Check an OS2121 publication as legacy APT clients see it, before announcing it."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from email.utils import parsedate_to_datetime
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+DIST = "dists/stable"
+REPO = "dhavalbhatti/os2121"
+CDN = f"https://cdn.jsdelivr.net/gh/{REPO}@{{ref}}/apt/{DIST}"
+RAW = f"https://raw.githubusercontent.com/{REPO}/{{ref}}/apt/{DIST}"
+PURGE = f"https://purge.jsdelivr.net/gh/{REPO}@main/apt/{DIST}"
+
+
+def commit(value):
+    if not re.fullmatch(r"[0-9a-f]{40}", value):
+        raise argparse.ArgumentTypeError("Supply a full Git commit hash.")
+    return value
+
+
+def read(url, headers=None):
+    request = Request(url, headers={"User-Agent": "OS2121-Publication", **(headers or {})})
+    with urlopen(request, timeout=12) as response:
+        return response.read(), response.headers
+
+
+def wait_for(operation, seconds):
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            return operation()
+        except (OSError, ValueError) as error:
+            if time.monotonic() >= deadline:
+                raise
+            print(f"Waiting for publication: {error}", flush=True)
+            time.sleep(min(8, max(0, deadline - time.monotonic())))
+
+
+def confirm(url, expected, headers=None):
+    try:
+        data, response = read(url, headers)
+    except HTTPError as error:
+        if error.code == 304:
+            raise ValueError(f"{url} returned 304 for a previous release validator.") from error
+        raise
+    if data != expected:
+        raise ValueError(f"Unexpected content at {url} (SHA256 {hashlib.sha256(data).hexdigest()}).")
+    return response
+
+
+def purge(path):
+    try:
+        receipt, _ = read(f"{PURGE}/{path}")
+        data = json.loads(receipt)
+        details = next(iter(data.get("paths", {}).values()), {})
+        providers = details.get("providers") or {}
+        if (data.get("status") != "finished" or details.get("throttled") or
+                not providers or not all(v is True for v in providers.values())):
+            raise ValueError(f"not fully acknowledged: {details}")
+        print(f"Purged {path} on {', '.join(providers)}.", flush=True)
+    except (OSError, ValueError) as error:
+        # A parallel release check may already have purged the same path. The
+        # subsequent reads of ordinary URLs decide whether the release is visible.
+        print(f"Purge warning for {path}: {error}. Checking actual CDN content.", flush=True)
+
+
+def verified_release(directory, work):
+    out = work / "Release"
+    key = ROOT / "release/archive-verification-public.asc"
+    if not shutil.which("gpgv"):
+        subprocess.run(["sqv", "--keyring", key, "--cleartext", "--output", out,
+                        directory / "InRelease"], check=True)
+    else:
+        keyring = work / "keyring.gpg"
+        subprocess.run(["gpg", "--batch", "--dearmor", "--output", keyring, key], check=True)
+        subprocess.run(["gpgv", "--keyring", keyring, "--output", out, directory / "InRelease"], check=True)
+    return out.read_bytes()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("commit", type=commit)
+    parser.add_argument("--previous", type=commit, help="Previous signed release commit for APT cache revalidation checks")
+    parser.add_argument("--purge", action="store_true", help="Invalidate the mutable CDN paths after origin verification")
+    parser.add_argument("--wait", type=int, default=180, metavar="SECONDS", help="Wait for each publication phase")
+    args = parser.parse_args()
+    directory = ROOT / "apt" / DIST
+    signed = (directory / "InRelease").read_bytes()
+    plain = (directory / "Release").read_bytes()
+    with tempfile.TemporaryDirectory() as work:
+        if verified_release(directory, Path(work)) != plain:
+            raise ValueError("Local Release differs from its signed metadata.")
+    metadata = plain.decode("utf-8")
+    current_date = re.search(r"^Date: (.+)$", metadata, re.M).group(1)
+    indexes = {}
+    for checksum, size, path in re.findall(r"^ ([a-f0-9]{64})\s+(\d+) (main/binary-(?:amd64|arm64)/Packages(?:\.gz)?)$", metadata, re.M):
+        payload = (directory / path).read_bytes()
+        if len(payload) != int(size) or hashlib.sha256(payload).hexdigest() != checksum:
+            raise ValueError(f"Local {path} does not match the signed release.")
+        indexes[path] = payload
+    required = {f"main/binary-{arch}/Packages{suffix}" for arch in ("amd64", "arm64") for suffix in ("", ".gz")}
+    if indexes.keys() != required:
+        raise ValueError("Missing a required ARM64 or AMD64 signed index.")
+    canonical = {"InRelease": signed, "Release": plain, "Release.gpg": (directory / "Release.gpg").read_bytes(), **indexes}
+
+    def check_route(template, ref):
+        base = template.format(ref=ref)
+        headers = confirm(base + "/InRelease", signed)
+        checks = {name: data for name, data in canonical.items() if name != "InRelease"}
+        for name, data in indexes.items():
+            digest = hashlib.sha256(data).hexdigest()
+            checks[name.rsplit("/", 1)[0] + "/by-hash/SHA256/" + digest] = data
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            list(pool.map(lambda item: confirm(base + "/" + item[0], item[1]), checks.items()))
+        if ref == "main" and args.previous:
+            prior, old_headers = read(template.format(ref=args.previous) + "/InRelease")
+            if prior != signed:
+                old_date = re.search(br"^Date: (.+)$", prior, re.M).group(1).decode("ascii")
+                if old_headers.get("ETag"):
+                    confirm(base + "/InRelease", signed, {"If-None-Match": old_headers["ETag"]})
+                if parsedate_to_datetime(old_date) < parsedate_to_datetime(current_date):
+                    confirm(base + "/InRelease", signed, {"If-Modified-Since": old_date})
+        edge = headers.get("X-Served-By") or headers.get("CF-Ray") or "edge not reported"
+        print(f"Verified {base} ({edge}); signed {current_date}.", flush=True)
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        tasks = [pool.submit(wait_for, lambda t=t, r=r: check_route(t, r), args.wait)
+                 for t, r in ((RAW, args.commit), (CDN, args.commit), (RAW, "main"))]
+        for task in tasks:
+            task.result()
+    if args.purge:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            list(pool.map(purge, canonical))
+    wait_for(lambda: check_route(CDN, "main"), args.wait)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        raise SystemExit(str(error))
