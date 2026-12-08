@@ -2,7 +2,7 @@
 """Magnesium's update window. APT operations run in a separate privileged process."""
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 import platform
 import subprocess
@@ -103,7 +103,6 @@ class Updates(Gtk.Window):
         self.busy = False
         self.external_mode = None
         self.token = None
-        self.verified = None
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.add(box)
         heading = Gtk.Label()
@@ -159,8 +158,34 @@ class Updates(Gtk.Window):
         if not self.external_mode:
             self.check.grab_focus()
 
-    def show_release(self, latest):
-        self.release.set_text(f"Installed Magnesium   {self.installed or 'Unknown'}\nStable release   {latest}")
+    def show_release(self, latest, signed=None):
+        text = f"Installed Magnesium   {self.installed or 'Unknown'}\nLatest stable release   {latest}"
+        if signed:
+            text += f"\nSigned catalog   {signed}"
+        self.release.set_text(text)
+
+    def show_catalog(self, result):
+        version = result.get("published")
+        state = result.get("release_state")
+        if version and result.get("release_verified") is True and state in (None, "latest"):
+            self.show_release(f"{version} · Checked {datetime.now():%H:%M}")
+            return "latest"
+        if version and result.get("release_verified") is False:
+            newer = state == "newer-signed" and result.get("upgrade_verified") is True
+            matches = (state == "mirror-match" and result.get("upgrade_verified") is False
+                       and version == self.installed)
+            if newer or matches:
+                signed = version
+                stamp = result.get("catalog_date")
+                if type(stamp) in (int, float):
+                    try:
+                        signed += f" · Issued {datetime.fromtimestamp(stamp, timezone.utc):%d %b %Y, %H:%M UTC}"
+                    except (ValueError, OverflowError, OSError):
+                        pass
+                self.show_release("Could not verify", signed=signed)
+                return state
+        self.show_release("Check again to verify")
+        return None
 
     def stop_polling(self, *_):
         GLib.source_remove(self.poll_id)
@@ -194,7 +219,6 @@ class Updates(Gtk.Window):
             self.external_mode = None
             self.refresh_automatic()
             self.installed = installed_release()
-            self.verified = None
             self.show_release("Check for updates to verify")
             self.check.set_sensitive(True)
             self.status.set_text("Update activity ended. Check for available updates.")
@@ -273,7 +297,6 @@ class Updates(Gtk.Window):
             self.token = None
             self.detail.get_buffer().set_text("")
         if mode == "check":
-            self.verified = None
             self.show_release("Checking…")
         self.busy = True
         self.check.set_sensitive(False)
@@ -313,31 +336,43 @@ class Updates(Gtk.Window):
             message = "Could not verify available updates." if mode == "check" else "Update request could not finish."
             if mode in ("check", "apply"):
                 self.installed = installed_release()
-                self.verified = None
                 self.show_release("Check again to verify")
             detail = error
+            if mode == "check":
+                self.check.grab_focus()
         elif mode in ("auto-on", "auto-off"):
             message = "Scheduled updates turned on." if mode == "auto-on" else "Scheduled updates turned off."
         elif mode == "check":
             self.installed = result.get("installed_release") or installed_release()
-            published = result.get("published") if result.get("release_verified") is True else None
-            self.verified = f"{published} · Checked {datetime.now():%H:%M}" if published else None
-            self.show_release(self.verified or "Could not verify")
+            catalog = self.show_catalog(result)
+            published = result.get("published")
             items = result["packages"]
             count = len(items)
             desktop = next((item for item in items if item["name"].split(":")[0] == "os2121-desktop"), None)
             proposed = desktop["candidate"] if desktop else self.installed
-            if not published:
+            if not catalog:
                 message = "Could not verify the stable release. Check for updates again."
             elif not proposed or proposed != published:
-                message = f"APT's package plan does not match the verified release {published}. Check for updates again."
+                message = f"APT's package plan does not match the signed catalog for Magnesium {published}. Check for updates again."
                 detail = "System details shows the installed packages and the local index."
+            elif catalog == "mirror-match" and any(p["name"].startswith("os2121-") for p in items):
+                message = "The signed mirror matches your installation, but the plan changes Magnesium packages. Check for updates again."
+            elif catalog == "newer-signed" and not any(
+                    p["name"].startswith("os2121-") and p["installed"] and p["installed"] != p["candidate"]
+                    for p in items):
+                message = "Could not confirm a newer signed Magnesium package. Check for updates again."
             elif items and result.get("plan"):
                 self.token = result["plan"]
                 message = f"{count} package update{'s' if count != 1 else ''} available."
                 if desktop:
                     message = f"Magnesium {desktop['candidate']} is ready to install."
+                if catalog == "newer-signed":
+                    message += " You can install these signed updates and check again for later releases."
+                elif catalog == "mirror-match":
+                    message = f"Signed mirror checked. No newer Magnesium packages on this mirror. {count} system package update{'s' if count != 1 else ''} available."
                 detail = "\n".join(f"{p['name']}   {p['installed'] or 'New'} → {p['candidate']}" for p in items)
+            elif not items and catalog == "mirror-match":
+                message = "Signed mirror checked. No newer Magnesium packages on this mirror."
             elif not items:
                 message = "Your installation matches the stable release. No package upgrades are available."
             else:
@@ -346,7 +381,7 @@ class Updates(Gtk.Window):
                 message += " Restart to finish previously installed updates."
         else:
             self.installed = installed_release()
-            self.show_release(self.verified or "Check for updates to verify")
+            catalog = self.show_catalog(result)
             count = result["installed"]
             message = f"Installed {count} package update{'s' if count != 1 else ''}."
             if result["restart"]:
@@ -355,6 +390,10 @@ class Updates(Gtk.Window):
                 message += " Sign out and back in to reload Magnesium."
             else:
                 message += " Reopen updated applications."
+            if catalog != "latest":
+                message += " Check again for later releases."
+        if result and mode in ("check", "apply") and result.get("verification_detail"):
+            detail = "\n\n".join(filter(None, (detail, result["verification_detail"])))
         self.status.set_text(message)
         if detail is not None:
             self.detail.get_buffer().set_text(detail)

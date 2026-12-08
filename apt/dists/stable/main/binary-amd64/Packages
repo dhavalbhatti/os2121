@@ -93,6 +93,21 @@ Description: OS2121 Magnesium desktop distribution
  Installs the complete release and carries new components into future upgrades.
 
 Package: os2121-desktop
+Version: 0.1.10-1
+Architecture: all
+Maintainer: OS2121 Project <noreply@github.com>
+Depends: os2121-platform (>= 0.1.8-1), os2121-shell (>= 0.1.8-1), os2121-agents (>= 0.1.6-1), os2121-updates (>= 0.1.10-1), os2121-feedback (>= 0.1.6-1)
+Filename: pool/main/os2121-desktop_0.1.10-1_all.deb
+Size: 3276
+MD5sum: ad4f1eb5bad3bc706f25aac2db05ab66
+SHA1: 59fb428d503765c508813b2cfabc275243e8ae9e
+SHA256: ad2bb6163edc722faed4e5ba1f1a5d80195bfe8cf33872fbf41c04a6033a1c72
+Section: metapackages
+Priority: optional
+Description: OS2121 Magnesium desktop distribution
+ Installs the complete release and carries new components into future upgrades.
+
+Package: os2121-desktop
 Version: 0.1.5-1
 Architecture: all
 Maintainer: OS2121 Project <noreply@github.com>
@@ -456,6 +471,22 @@ Size: 5956
 MD5sum: 7e38ee90422354e4a367bbde70a1d05d
 SHA1: 3e054b05f83bf4ee50375d60e8fe0a155ef751e9
 SHA256: 85e02e82b445db0f67142abe250b9f16aa438c154fb2e9de1c2397767559b154
+Section: admin
+Priority: optional
+Description: Signed Debian and OS2121 Magnesium system updates
+ Check installed packages and apply verified upgrades with administrator
+ authorization. The archive key applies only to the OS2121 repository.
+
+Package: os2121-updates
+Version: 0.1.10-1
+Architecture: all
+Maintainer: OS2121 <archive@os2121.com>
+Depends: apt (>= 2.6), ca-certificates, pkexec, polkitd, python3, python3-gi, gir1.2-gtk-3.0
+Filename: pool/main/os2121-updates_0.1.10-1_all.deb
+Size: 17588
+MD5sum: bf966f7094b7d860cd00a7275b6f51d4
+SHA1: eeb14faeae4a8513591f362c4bd71e28627f5531
+SHA256: add962c2abb230e040636b5d19fe4a21473012a02f76db121e3fd33212fe9bf0
 Section: admin
 Priority: optional
 Description: Signed Debian and OS2121 Magnesium system updates

@@ -2,6 +2,10 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.1.10 update
+
+**Hub → System → Updates** retries the live release check when the connection fails. If a signed mirror has a newer Magnesium release, the window offers it and tells you whether it could verify the latest stable release. Automatic checks use the same update path.
+
 ## Magnesium 0.1.9 update
 
 Open **Hub → System → Updates**, select **Check for updates**, then install the offered packages. Reopen System Updates after installation to see your installed Magnesium version beside the verified stable release. A failed release check now shows an error and a retry option. Updating from 0.1.7 also installs the 0.1.8 display improvements below.

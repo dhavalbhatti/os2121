@@ -1,9 +1,9 @@
 Package: os2121-desktop
-Version: 0.1.9-1
+Version: 0.1.10-1
 Architecture: all
 Section: metapackages
 Priority: optional
 Maintainer: OS2121 Project <noreply@github.com>
-Depends: os2121-platform (>= 0.1.8-1), os2121-shell (>= 0.1.8-1), os2121-agents (>= 0.1.6-1), os2121-updates (>= 0.1.9-1), os2121-feedback (>= 0.1.6-1)
+Depends: os2121-platform (>= 0.1.8-1), os2121-shell (>= 0.1.8-1), os2121-agents (>= 0.1.6-1), os2121-updates (>= 0.1.10-1), os2121-feedback (>= 0.1.6-1)
 Description: OS2121 Magnesium desktop distribution
  Installs the complete release and carries new components into future upgrades.

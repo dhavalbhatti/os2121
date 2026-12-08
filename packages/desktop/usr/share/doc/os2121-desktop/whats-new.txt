@@ -1,3 +1,8 @@
+OS2121 Magnesium 0.1.10
+Checking for signed updates
+
+Open Hub → System → Updates and select Check for updates. If the live release check is temporarily unavailable, System Updates retries it and checks the signed mirrors. When a mirror has a newer signed Magnesium release, you can install it in this window. The status tells you whether it verified the latest stable release or found a newer signed copy. If it can verify neither, you can review the details and retry here. Automatic updates use the same checks.
+
 OS2121 Magnesium 0.1.9
 System Updates
 

@@ -181,12 +181,118 @@ def authoritative_indexes(feed, expected):
     return versions, digest, parsedate_to_datetime(date[1].decode("ascii")).timestamp()
 
 
+class ConflictingWitness(RuntimeError):
+    """The immutable archive and the branch witness were fetched across a release."""
+
+
+def set_source(source, url):
+    source.write_text(f"Types: deb\nURIs: {url}\nSuites: stable\nComponents: main\n"
+                      f"Signed-By: {KEYRING}\nCheck-Date: yes\nCheck-Valid-Until: yes\n")
+    source.chmod(0o644)
+
+
+def select_catalog(source, feed, progress, installed, old, commit, expected, reason, retry_conflict,
+                   trust_witness=True):
+    immutable = [CDN + commit + "/apt", RAW + commit + "/apt"] if commit else []
+    mirrors = [CDN + "main/apt", RAW + "refs/heads/main/apt", RAW + "main/apt"]
+    failures = []
+    signed_mirrors = {}
+    for url in immutable + mirrors:
+        set_source(source, url)
+        try:
+            run([*feed, *STRICT, "update"], progress=progress,
+                download_stage="Checking signed Magnesium package indexes")
+            versions, digest, date = authoritative_indexes(feed, "")
+            if trust_witness and expected and digest != expected:
+                if url not in immutable:
+                    raise RuntimeError("The mirror's signed index differs from the live release.")
+                if retry_conflict:
+                    raise ConflictingWitness("The live branch and its immutable signed archive disagree.")
+                # A second live discovery still conflicts. Neither witness may
+                # establish "latest"; the signed immutable source remains useful.
+                trust_witness = False
+                reason = "The live release sources disagree."
+            check_history(old, versions, date, installed)
+            targets = {name: version for name, version in versions.items()
+                       if name in installed and older(installed[name], version)}
+            same_head = bool(commit and old.get("commit") == commit
+                             and old.get("release_verified", True) and old.get("sha256") == digest)
+            latest = trust_witness and bool(expected or url in immutable or same_head)
+            if not latest and not -600 <= time.time() - date <= 90 * 86400:
+                # Some older signed releases omitted Valid-Until.
+                raise RuntimeError("The mirror's signed release date is outside the 90-day recovery window.")
+            state = "latest" if latest else ("newer-signed" if targets else "mirror-match")
+            record = {"date": date, "versions": versions, "sha256": digest,
+                      "commit": commit if latest else "", "release_verified": latest,
+                      "release_state": state, "verification_detail": "" if latest else
+                      (reason or "The live Magnesium release could not be confirmed.")}
+            if latest:
+                # A verified ref normally ends the search immediately. If a
+                # signed higher version was already observed, retry with a
+                # coherent set of mirrors rather than declaring this current.
+                for _, _, preceding in signed_mirrors.values():
+                    check_history(preceding, versions, date, {})
+                return targets, record
+            signed_mirrors.setdefault(digest, (url, targets, record))
+        except ConflictingWitness:
+            raise
+        except (OSError, ValueError, RuntimeError) as error:
+            failures.append(str(error))
+
+    if signed_mirrors:
+        # A CDN can be one release ahead of the guest yet still behind the
+        # other mirrors. Prefer a candidate that supersedes every observed
+        # component version and the most recent signed date.
+        newest_date = max(record["date"] for _, _, record in signed_mirrors.values())
+        for url, targets, record in signed_mirrors.values():
+            if record["date"] != newest_date:
+                continue
+            versions = record["versions"]
+            if any(version != versions[name] and older(versions[name], version)
+                   for _, _, other in signed_mirrors.values() for name, version in other["versions"].items()):
+                continue
+            set_source(source, url)
+            authoritative_indexes(feed, record["sha256"])
+            return targets, record
+        failures.append("The signed mirrors disagree about the order of the available versions.")
+    messages = ["Could not verify an installable Magnesium release. Check for updates again here.", reason]
+    messages.extend(dict.fromkeys(failures))
+    raise RuntimeError("\n".join(line for line in messages if line))
+
+
+def choose_release(source, feed, progress, installed, old):
+    previous = None
+    for attempt in range(2):
+        reason = ""
+        try:
+            commit, expected = resolve()
+        except RuntimeError as error:
+            commit, expected, reason = "", "", str(error)
+            progress.show("Checking the signed Magnesium mirrors")
+        # A previously conflicting branch digest alone cannot settle which
+        # release is latest if the independent commit witness then disappears.
+        trust_witness = not (previous and not commit and expected == previous[1])
+        if previous and not commit and (not expected or not trust_witness):
+            commit, trust_witness = previous[0], False
+            reason = "The live release sources could not confirm the latest release."
+        try:
+            return select_catalog(source, feed, progress, installed, old, commit, expected, reason,
+                                  retry_conflict=attempt == 0, trust_witness=bool(trust_witness))
+        except ConflictingWitness:
+            previous = commit, expected
+            progress.show("Rechecking the live Magnesium release")
+    raise RuntimeError("The live Magnesium release changed during verification. Check again.")
+
+
+def release_status(record):
+    return {"release_verified": record["release_verified"], "release_state": record["release_state"],
+            "upgrade_verified": record["release_state"] != "mirror-match", "commit": record["commit"],
+            "catalog_date": record["date"], "verification_detail": record["verification_detail"]}
+
+
 @contextmanager
 def verified(progress):
     progress.show("Verifying the latest Magnesium release")
-    commit, expected = resolve()
-    urls = ([RAW + commit + "/apt", CDN + commit + "/apt"] if commit else
-            [RAW + "refs/heads/main/apt", RAW + "main/apt", CDN + "main/apt"])
     # Isolate the project source, then include normal Debian sources for the
     # solver. An outdated global project conffile cannot shadow this catalog.
     with tempfile.TemporaryDirectory(dir=STATE, prefix="sources-") as tmp:
@@ -202,30 +308,15 @@ def verified(progress):
         source = directory / "os2121.sources"
         feed = ["-o", f"Dir::Etc::sourcelist={source}", "-o", "Dir::Etc::sourceparts=-", *NO_CLEAN]
         full = ["-o", f"Dir::Etc::sourceparts={directory}", *NO_CLEAN]
-        failures = []
-        for url in urls:
-            source.write_text(f"Types: deb\nURIs: {url}\nSuites: stable\nComponents: main\nSigned-By: {KEYRING}\n")
-            source.chmod(0o644)
-            try:
-                run([*feed, *STRICT, "update"], progress=progress,
-                    download_stage="Checking signed Magnesium package indexes")
-                versions, digest, date = authoritative_indexes(feed, expected)
-                break
-            except (OSError, ValueError, RuntimeError) as error:
-                failures.append(str(error))
-        else:
-            raise RuntimeError("Could not load the current signed Magnesium release.\n" + "\n".join(failures))
         installed = current_versions()
         history = STATE / STATE_FILE
         old = json.loads(history.read_text()) if history.exists() else {}
-        check_history(old, versions, date, installed)
-        record = {"date": date, "versions": versions, "sha256": digest, "commit": commit}
-        pending = history.with_suffix(".new")
-        pending.write_text(json.dumps(record) + "\n")
-        pending.chmod(0o644)
-        pending.replace(history)
-        targets = {name: version for name, version in versions.items()
-                   if name in installed and older(installed[name], version)}
+        targets, record = choose_release(source, feed, progress, installed, old)
+        if record["release_state"] != "mirror-match":
+            pending = history.with_suffix(".new")
+            pending.write_text(json.dumps(record) + "\n")
+            pending.chmod(0o644)
+            pending.replace(history)
         held = {line.split(":")[0] for line in run(["showhold"], program="/usr/bin/apt-mark").splitlines()}
         blocked = sorted(targets.keys() & held)
         if blocked:
@@ -244,7 +335,10 @@ def automatic(progress):
     except (OSError, ValueError):
         previous = {}
     now = int(time.time())
-    if 0 <= now - previous.get("last_success", 0) < 86400:
+    # A successful mirror check may offer further updates when the live
+    # service recovers. Let the next hourly timer try again in that case.
+    interval = 86400 if previous.get("release_verified", True) else 1200
+    if 0 <= now - previous.get("last_success", 0) < interval:
         return
     result = {"checked": now, "last_success": previous.get("last_success", 0)}
     try:
@@ -257,7 +351,7 @@ def automatic(progress):
                     run([*full, "-y", "--no-remove", "--no-install-recommends",
                          "-o", "Dpkg::Options::=--force-confold", "install", *archives], progress=progress)
                 confirm_installed(targets)
-            result.update(last_success=now, installed=len(targets), release_verified=True)
+            result.update(last_success=now, installed=len(targets), **release_status(record))
     finally:
         # The update window is allowed to read the result, never to modify it.
         # Inspect the service journal for the underlying APT error on failure.
@@ -324,10 +418,13 @@ def action(args, progress):
         progress.show("Calculating available updates")
         requests = [f"{name}={version}" for name, version in targets.items()]
         items, digest = plan(full, requests, targets, record["sha256"])
+        if record["release_state"] == "mirror-match" and any(
+                item["name"].startswith("os2121-") for item in items):
+            raise RuntimeError("APT proposed a Magnesium change outside the matching signed release. Check again.")
         published = record["versions"]["os2121-desktop"]
         if args == ["check"]:
             return {"packages": items, "plan": digest, "published": published,
-                    "installed_release": installed, "commit": record["commit"], "release_verified": True,
+                    "installed_release": installed, **release_status(record),
                     "restart": Path("/run/reboot-required").exists()}
         if digest != args[1]:
             raise RuntimeError("The available updates changed. Check again before installing.")
@@ -341,7 +438,7 @@ def action(args, progress):
             confirm_installed(targets)
         names = [item["name"].split(":")[0] for item in items]
         return {"installed": len(items), "session": any(name.startswith("os2121-") for name in names),
-                "published": published, "release_verified": True, "commit": record["commit"],
+                "published": published, **release_status(record),
                 "restart": Path("/run/reboot-required").exists() or
                            any(name.startswith(("linux-image-", "linux-base", "firmware-")) for name in names)}
 
