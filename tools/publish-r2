@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Publish already signed OS2121 feeds using bucket-scoped R2 object access."""
+import argparse
+import base64
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timezone
+from email.utils import parsedate_to_datetime
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+BUCKET = "os2121-updates"
+PUBLIC = "https://updates.os2121.com/"
+CHANNELS = {"agents": "apt-agents", "apps": "apt-apps", "apt": "apt"}
+
+
+def check(value, reason):
+    if not value:
+        raise ValueError(reason)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def prepare(root):
+    objects, files, dates, channels = {}, {}, {}, {}
+    for prefix, name in CHANNELS.items():
+        feed = root / name
+        subprocess.run([ROOT / "tools/check-feed", feed], check=True, stdout=subprocess.DEVNULL)
+        stable = feed / "dists/stable"
+        base = prefix + "/dists/stable/"
+        for item in ("Release", "InRelease", "Release.gpg"):
+            files[base + item] = {"data": base64.b64encode((stable / item).read_bytes()).decode()}
+        release = (stable / "Release").read_text()
+        date = parsedate_to_datetime(re.search(r"^Date: (.+)$", release, re.M)[1])
+        dates[prefix] = date.astimezone(timezone.utc).isoformat()
+        entries = {}
+        for row in release.split("SHA256:\n", 1)[1].splitlines():
+            digest, size, path = row.split()
+            check(re.fullmatch(r"main/binary-(?:arm64|amd64)/Packages(?:\.gz)?", path), path)
+            index = (stable / path).read_bytes()
+            check(len(index) == int(size) and sha(index) == digest, "Bad signed index " + path)
+            entries[path] = index
+            files[base + path] = {"index": digest}
+            objects["indexes/" + digest] = index
+        check(len(entries) == 4, "Missing APT index")
+        for arch in ("arm64", "amd64"):
+            key = "main/binary-" + arch + "/Packages"
+            check(entries[key] == gzip.decompress(entries[key + ".gz"]), "Indexes disagree")
+        # OS2121 currently ships Architecture: all, including both voice binaries.
+        check(entries["main/binary-arm64/Packages"] == entries["main/binary-amd64/Packages"],
+              "Check architecture-specific packages before publishing")
+        packages = {}
+        for record in entries["main/binary-arm64/Packages"].decode().strip().split("\n\n"):
+            fields = dict(line.split(": ", 1) for line in record.splitlines() if ": " in line and not line.startswith(" "))
+            key = fields["Filename"]
+            check(re.fullmatch(r"pool/main/os2121-[a-z0-9-]+_[A-Za-z0-9.+~%-]+_all\.deb", key), key)
+            blob = (feed / key).read_bytes()
+            check(sha(blob) == fields["SHA256"] and len(blob) == int(fields["Size"]), "Bad package " + key)
+            check(objects.setdefault(key, blob) == blob, "Conflicting package " + key)
+            packages[key] = fields["SHA256"]
+        channels[prefix] = packages
+    split = channels["agents"] | channels["apps"]
+    # The legacy combined catalog also retains the original 0.1 series.
+    check(split.items() <= channels["apt"].items() and all("_0.1." in p for p in channels["apt"].keys() - split.keys()),
+          "Split and combined feeds disagree")
+    versions = [p.split("_")[1] for p in channels["apps"] if p.startswith("pool/main/os2121-desktop_")]
+    version = versions[0]
+    for candidate in versions[1:]:
+        if subprocess.run(["dpkg", "--compare-versions", candidate, "gt", version]).returncode == 0:
+            version = candidate
+    release = {"info": {"version": version, "issued": dates}, "files": files}
+    return objects, json.dumps(release, sort_keys=True, separators=(",", ":")).encode()
+
+
+def publish(objects, live, client):
+    def existing(key):
+        try:
+            return client.get_object(Bucket=BUCKET, Key=key)
+        except client.exceptions.NoSuchKey:
+            return None
+
+    def verify(key, expected):
+        obj = existing(key)
+        check(obj and obj["Body"].read() == expected, "Object verification failed for " + key)
+
+    def upload(key):
+        data = objects[key]
+        obj = existing(key)
+        if obj is not None:
+            check(obj["Body"].read() == data, "Refusing to replace " + key)
+            return
+        client.put_object(Bucket=BUCKET, Key=key, Body=data, IfNoneMatch="*")
+        verify(key, data)
+
+    previous = existing("live.json")
+    condition = {"IfNoneMatch": "*"}
+    if previous:
+        old = previous["Body"].read()
+        if old != live:
+            before, after = (json.loads(d)["info"] for d in (old, live))
+            check(all(after["issued"][k] > v for k, v in before["issued"].items()),
+                  "Release must advance all signed catalogs")
+            check(subprocess.run(["dpkg", "--compare-versions", after["version"], "ge",
+                                  before["version"]]).returncode == 0, "Desktop version regression")
+        condition = {"IfMatch": previous["ETag"]}
+    objects["releases/" + sha(live) + ".json"] = live
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        list(pool.map(upload, sorted(objects)))
+    # The only mutable write. A failed upload cannot advertise a partial release.
+    if not previous or old != live:
+        client.put_object(Bucket=BUCKET, Key="live.json", Body=live, CacheControl="no-store", **condition)
+    verify("live.json", live)
+
+
+def probe(objects, live):
+    release = json.loads(live)
+    expected = {"releases/current.json": release["info"]}
+    for name, entry in release["files"].items():
+        if name.endswith("/InRelease"):
+            expected[name] = base64.b64decode(entry["data"])
+        elif name.endswith("/Packages.gz"):
+            hashed = name.rsplit("/", 1)[0] + "/by-hash/SHA256/" + entry["index"]
+            expected[hashed] = objects["indexes/" + entry["index"]]
+
+    def match(item):
+        name, data = item
+        with urlopen(Request(PUBLIC + name, headers={"Cache-Control": "no-cache", "User-Agent": "OS2121-ReleaseVerifier/1.0 (+https://os2121.com)"}), timeout=30) as resp:
+            raw = resp.read(8 * 1024 * 1024)
+        check((json.loads(raw) if isinstance(data, dict) else raw) == data, "Unexpected public data at " + name)
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        list(pool.map(match, expected.items()))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--publish", action="store_true", help="Upload and promote after read-back verification")
+    parser.add_argument("--verify", action="store_true", help="Compare public metadata against local signatures")
+    args = parser.parse_args()
+    objects, live = prepare(args.root.resolve())
+    print("Verified", json.loads(live)["info"]["version"], len(objects), "immutable objects", flush=True)
+    if args.publish:
+        import boto3
+        from botocore.config import Config
+        account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+        check(re.fullmatch("[0-9a-f]{32}", account), "Invalid account")
+        client = boto3.client("s3", endpoint_url="https://" + account + ".r2.cloudflarestorage.com",
+                              region_name="auto", aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+                              aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+                              config=Config(signature_version="s3v4", connect_timeout=20, read_timeout=45,
+                                            request_checksum_calculation="when_required",
+                                            retries={"mode": "standard", "max_attempts": 3}))
+        publish(objects, live, client)
+        print("Verified published R2 release", flush=True)
+    if args.publish or args.verify:
+        probe(objects, live)
+        print("Verified live release at " + PUBLIC)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

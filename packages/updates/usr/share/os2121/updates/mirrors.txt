@@ -1,2 +1,4 @@
-https://cdn.jsdelivr.net/gh/dhavalbhatti/os2121@main/apt/	priority:1
-https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt/	priority:2
+https://updates.os2121.com/apt/	priority:1
+https://os2121-updates.pages.dev/apt/	priority:2
+https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt/	priority:3
+https://cdn.jsdelivr.net/gh/dhavalbhatti/os2121@main/apt/	priority:4

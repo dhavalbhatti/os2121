@@ -35,10 +35,24 @@ class ChannelTests(unittest.TestCase):
                 for url in (up.DEBIAN,up.AGENTS,up.APPS,up.DEBIAN+'-security'):
                     self.assertIn(url,config)
                 self.assertNotIn('trusted=yes',config)
-                self.assertEqual(len(self.sources),4)
+                self.assertEqual(len(self.sources),2)
+                self.assertFalse(any("github" in s or "jsdelivr" in s for s in self.sources))
                 self.assertFalse(record['partial'])
                 self.assertEqual(targets,{})
                 self.assertEqual(current,'0.2.0-1')
+
+    def test_alias_uses_same_bucket_and_skips_github(self):
+        def stale(opts,digest,names):
+            source = Path(opts[1].split("=",1)[1]).read_text()
+            self.assertNotIn("github", source)
+            if up.ORIGIN in source:
+                raise RuntimeError("DNS outage")
+            self.assertIn(up.PAGES,source)
+            return {k:self.versions[k] for k in names},"c"*64,10000
+        self.index.side_effect=stale
+        with up.verified(self.prog) as (_,_,_,_,record,_):
+            self.assertIn("os2121-updates.pages.dev",record["verification_detail"])
+            self.assertFalse(record["partial"])
 
     def test_debian_still_checked_on_desktop_outage(self):
         self.index.side_effect=RuntimeError('offline')
@@ -50,7 +64,7 @@ class ChannelTests(unittest.TestCase):
 
     def test_mirror_recovery_and_no_rewind(self):
         def index(opts,digest,names):
-            if 'raw.githubusercontent' in Path(opts[1].split('=',1)[1]).read_text():
+            if 'jsdelivr' not in Path(opts[1].split('=',1)[1]).read_text():
                 raise RuntimeError('timeout')
             return dict.fromkeys(names,'0.2.1-1'),'b'*64,20000
         self.index.side_effect=index
@@ -66,6 +80,26 @@ class ChannelTests(unittest.TestCase):
         (self.tmp/"apt-agents.json").write_text(json.dumps(previous))
         with self.assertRaises(RuntimeError):
             up.check_recorded_versions(self.versions, 20000, self.versions)
+
+    def test_migrates_history_and_tries_both_backups(self):
+        (self.tmp/'apt-agents.json').write_text(json.dumps({
+            "versions":{"os2121-agents":"0.3.2-3"},"date":10000,"sha256":"e"*64}))
+        self.index.side_effect=[
+            RuntimeError("DNS outage"),
+            ({"os2121-agents":"0.2.1-1"},"a"*64,20000),
+            ({"os2121-agents":"0.3.2-3"},"e"*64,10000),
+            ({"os2121-agents":"0.3.3-1"},"b"*64,20000)]
+        source,record=up.channel_catalog(self.tmp,'Agents',up.AGENTS,
+                ['os2121-agents'],self.versions,self.prog,2)
+        self.assertFalse(record['primary'])
+        self.assertIn("cdn.jsdelivr.net",source)
+        self.assertEqual(record["versions"]["os2121-agents"],"0.3.3-1")
+
+    def test_no_rollback_on_primary_or_backup(self):
+        (self.tmp/'apt-apps.json').write_text(json.dumps({
+            "versions":{"os2121-desktop":"0.3.3-1"},"date":9000}))
+        with self.assertRaises(RuntimeError):
+            up.channel_catalog(self.tmp,'Apps',up.APPS,['os2121-desktop'],self.versions,self.prog,2)
 
     def test_progress_is_numeric_and_monotone(self):
         self.prog.phase('Checking',2,12)

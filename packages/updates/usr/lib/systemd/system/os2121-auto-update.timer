@@ -2,9 +2,9 @@
 Description=Check when Magnesium updates are due
 
 [Timer]
-OnBootSec=10min
+OnBootSec=4min
 OnCalendar=hourly
-RandomizedDelaySec=5min
+RandomizedDelaySec=1min
 Persistent=true
 
 [Install]

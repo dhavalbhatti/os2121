@@ -2,6 +2,14 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.3.3-1 · Update delivery
+
+Install 0.3.3-1 once through Hub → System → Updates. Reopen Updates after installation. Existing installations can still get this transition through the old signed feeds.
+
+The desktop and AI agent channels now use updates.os2121.com. The updater tries the same signed Cloudflare archive through its Pages address if the custom domain is unreachable. Older mirrors remain available for recovery. Debian and Debian security use their usual repositories.
+
+The update details show which source supplied each signed catalog. Automatic updates respect the existing pause setting. When enabled, the timer checks shortly after boot and hourly for work due, normally six hours after the previous full check. A manual check is available immediately. Archive signatures, download hashes and the previous version checks remain in force.
+
 ## Magnesium 0.3.2-3 · Desktop chat and multilingual text
 
 Install 0.3.2-3 from Hub → System → Updates, then restart once. The updater installs Noto Color Emoji, Noto Core and a local Markdown parser from Debian.

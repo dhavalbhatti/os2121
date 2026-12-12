@@ -51,25 +51,31 @@ class Mirrors(unittest.TestCase):
     def fetch(self):
         return up.download_archives([], self.targets, Mock(), self.stage, os.getuid())
 
+    def test_primary_downloads_skip_legacy_hosts(self):
+        self.fetch()
+        self.assertEqual(len(self.calls),2)
+        self.assertTrue(all(url.startswith("https://updates.os2121.com/") for url in self.calls))
+
     def test_timeout_switches_hosts_and_keeps_good_route(self):
-        self.errors = {'raw.githubusercontent.com':'timeout'}
+        self.errors = {'updates.os2121.com':'timeout'}
         paths = self.fetch()
         self.assertEqual(len(paths),2)
         self.assertEqual(len(self.calls),3)
-        self.assertTrue(self.calls[0].startswith(up.RAW))
-        self.assertTrue(all(u.startswith(up.CDN) for u in self.calls[1:]))
-        self.assertIn('/apt-apps/',self.calls[2])
+        self.assertTrue(self.calls[0].startswith(up.AGENTS))
+        self.assertTrue(all(u.startswith(up.PAGES) for u in self.calls[1:]))
+        self.assertIn('/apps/',self.calls[2])
         self.assertEqual({Path(p).name:Path(p).read_bytes() for p in paths},self.files)
 
     def test_preferred_cdn_can_fail_over_to_github(self):
-        self.lines = [l.replace(up.RAW+'main/',up.CDN+'main/') for l in self.lines]
+        self.lines = [l.replace(up.AGENTS,up.CDN+'main/apt-agents').replace(
+            up.APPS,up.CDN+'main/apt-apps') for l in self.lines]
         self.errors = {'cdn.jsdelivr.net':'timeout'}
         self.fetch()
         self.assertTrue(self.calls[0].startswith(up.CDN))
         self.assertTrue(self.calls[-1].startswith(up.RAW))
 
     def test_corrupt_or_linked_bytes_fail_closed(self):
-        self.errors = {'raw.githubusercontent.com':'bad-hash', 'cdn.jsdelivr.net':'symlink'}
+        self.errors = {'updates.os2121.com':'bad-hash','os2121-updates.pages.dev':'bad-hash','raw.githubusercontent.com':'bad-hash', 'cdn.jsdelivr.net':'symlink'}
         with self.assertRaisesRegex(RuntimeError,'No changes installed'):
             self.fetch()
         self.assertFalse(list(self.stage.iterdir()))

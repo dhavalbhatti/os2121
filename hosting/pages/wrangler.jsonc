@@ -1,0 +1,8 @@
+{
+  "name": "os2121-updates",
+  "compatibility_date": "2026-10-01",
+  "pages_build_output_dir": "./public",
+  "r2_buckets": [
+    { "binding": "ARCHIVE", "bucket_name": "os2121-updates" }
+  ]
+}

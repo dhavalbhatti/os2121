@@ -340,8 +340,11 @@ def legacy_verified(progress):
 # Only these channels participate in the graphical updater. Keep Debian security
 # enabled and keep the main archive, agent integration and apps independently usable.
 DEBIAN = "https://deb.debian.org/debian"
-AGENTS = "https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt-agents"
-APPS = "https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt-apps"
+ORIGIN = "https://updates.os2121.com"
+PAGES = "https://os2121-updates.pages.dev"
+AGENTS = ORIGIN + "/agents"
+APPS = ORIGIN + "/apps"
+LEGACY_PATH = {AGENTS: "apt-agents", APPS: "apt-apps"}
 CHANNELS = (("AI agents", AGENTS, ["os2121-agents"]),
             ("Apps & desktop", APPS, [c for c in COMPONENTS if c != "os2121-agents"]))
 
@@ -366,31 +369,40 @@ def check_recorded_versions(versions, issued, installed):
 
 
 def channel_catalog(directory, label, url, names, installed, progress, position):
-    previous = STATE / (url.split("/")[-1] + ".json")
+    # Keep anti-rollback history across the hostname and path migration.
+    channel = LEGACY_PATH[url]
+    previous = STATE / (channel + ".json")
     old = json.loads(previous.read_text()) if previous.exists() else {}
     errors, candidates = [], []
-    # Compare signed metadata on both paths. Never block on a live git/API lookup.
-    for i, address in enumerate((url, CDN + "main/" + url.split("/")[-1])):
+    # The origin serves uncached signed metadata. Consult old mirrors only
+    # on failure, then compare their signed versions before accepting one.
+    alias = PAGES + url[len(ORIGIN):]
+    for i, address in enumerate((url, alias, RAW + "main/" + channel, CDN + "main/" + channel)):
         file = directory / f"channel-{position}-{i}.sources"
         set_source(file, address)
         options = source_options(file)
         try:
-            progress.phase("Verifying " + label, position + i * 10, position + (i+1) * 10)
+            progress.phase("Verifying " + label, position + i * 5, position + (i+1) * 5)
             run([*options, *STRICT, "update"], progress=progress, download_stage="Checking " + label)
             versions, sha, issued = authoritative_indexes(options, "", names)
             check_history(old, versions, issued, installed)
             check_recorded_versions(versions, issued, installed)
-            candidates.append((issued, sha, versions, file))
+            if issued == old.get("date") and old.get("sha256") not in (None, sha):
+                raise RuntimeError("The signed index changed at the same release time.")
+            # The Pages hostname reaches the same private bucket if DNS fails.
+            candidates.append((issued, sha, versions, file, address))
+            if address in (url, alias):
+                break
         except (OSError, ValueError, RuntimeError) as exc:
             errors.append(str(exc)[-240:])
     if not candidates:
         raise RuntimeError(" / ".join(errors))
-    issued, sha, versions, file = max(candidates, key=lambda x: x[0])
-    for date, digest, observed, _ in candidates:
+    issued, sha, versions, file, chosen = max(candidates, key=lambda x: x[0])
+    for date, digest, observed, _, _ in candidates:
         if date == issued and digest != sha:
             raise RuntimeError("Signed mirrors disagree at the same release time.")
         check_history({"date": date, "versions": observed}, versions, issued, installed)
-    record = dict(date=issued, versions=versions, sha256=sha)
+    record = dict(date=issued, versions=versions, sha256=sha, primary=chosen in (url, alias), host=chosen.split("/")[2])
     temporary = previous.with_suffix(".pending")
     temporary.write_text(json.dumps(record))
     temporary.replace(previous)
@@ -403,6 +415,7 @@ def verified(progress):
         directory = Path(tmp)
         directory.chmod(0o755)
         installed = current_versions()
+        using_backup = False
         versions, reports, sources, hashes, dates = {}, [], [], [], []
         for index, (label, url, names) in enumerate(CHANNELS):
             try:
@@ -411,11 +424,15 @@ def verified(progress):
                 sources.append(source)
                 hashes.append(record["sha256"])
                 dates.append(record["date"])
-                reports.append(label + " · signed index checked")
+                primary = record.get("primary", False)
+                using_backup |= not primary
+                reports.append(label + " · signed index checked · " +
+                               (record["host"] if primary else "backup mirror"))
             except (OSError, ValueError, RuntimeError) as error:
                 reports.append(label + " · unavailable · " + str(error)[-280:])
         # Older releases used a single signed index. Use it only as a complete,
         # consistent recovery set when a split source cannot be verified.
+        combined = False
         if len(sources) != 2:
             try:
                 with legacy_verified(progress) as result:
@@ -423,6 +440,7 @@ def verified(progress):
                     check_recorded_versions(record["versions"], record["date"], installed)
                     legacy = Path(next(v.split("=",1)[1] for v in feed if v.startswith("Dir::Etc::sourcelist=")))
                     sources = [legacy.read_text()]
+                    combined = True
                     versions, hashes, dates = record["versions"], [record["sha256"]], [record["date"]]
                     reports.append("Using the combined signed backup for AI agents and apps.")
             except (OSError, ValueError, RuntimeError) as error:
@@ -460,7 +478,7 @@ def verified(progress):
             raise RuntimeError("Updates on hold: " + ", ".join(sorted(held.intersection(targets))))
         complete = len(versions) == len(COMPONENTS) and len(system) == 2
         # This proves a signed version, even when there is no online freshness witness.
-        partial = not complete
+        partial = not complete or using_backup or combined
         record = dict(date=max(dates, default=0), versions=versions,
                       sha256=hashlib.sha256(json.dumps([hashes,system]).encode()).hexdigest(),
                       release_verified=False, release_state="newer-signed" if targets else "mirror-match",
@@ -480,7 +498,7 @@ def automatic(progress):
     now = int(time.time())
     # A successful mirror check may offer further updates when the live
     # service recovers. Let the next hourly timer try again in that case.
-    interval = 86400 if (previous.get("release_verified", True) or (previous.get("channels") and not previous.get("partial"))) else 1200
+    interval = 6 * 3600 if (previous.get("release_verified", True) or (previous.get("channels") and not previous.get("partial"))) else 1200
     if 0 <= now - previous.get("last_success", 0) < interval:
         return
     result = {"checked": now, "last_success": previous.get("last_success", 0)}
@@ -541,14 +559,24 @@ def package_manifest(feed, targets):
 
 
 def locations(name, file, selected):
-    channel = "apt-agents" if name == "os2121-agents" else "apt-apps"
+    origin = AGENTS if name == "os2121-agents" else APPS
+    channel = LEGACY_PATH[origin]
+    suffix = origin[len(ORIGIN):] + "/pool/main/" + file
+    endpoints = (PAGES, ORIGIN) if selected.startswith(PAGES + "/") else (ORIGIN, PAGES)
+    primary = selected.startswith((ORIGIN + "/", PAGES + "/"))
+    if primary:
+        for host in endpoints:
+            yield host + suffix
     roots = (CDN + "main/", RAW + "main/")
     # Prefer the catalog's host for the first attempt, then change hosts.
     if selected.startswith(RAW):
         roots = roots[::-1]
-    for suffix in (channel, "apt"):
+    for path in (channel, "apt"):
         for root in roots:
-            yield root + suffix + "/pool/main/" + file
+            yield root + path + "/pool/main/" + file
+    if not primary:
+        for host in endpoints:
+            yield host + suffix
 
 
 def verified_copy(source, target, size, sha):
@@ -593,7 +621,7 @@ def download_archives(feed, targets, progress, stage, downloader_uid):
                 failed_hosts.add(host)
                 reason = str(exc)[-300:]
         else:
-            raise RuntimeError(f"Could not verify {name} from GitHub or jsDelivr. No changes installed. "
+            raise RuntimeError(f"Could not verify {name} from the update service or backup mirrors. No changes installed. "
                                f"Check the guest network and retry. {reason}")
     return sorted(archives)
 
