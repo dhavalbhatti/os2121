@@ -2,9 +2,15 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.3.0-2 · Download recovery
+
+Install **0.3.0-2** from **Hub → System → Updates**. This package revision retains the 0.3.0-1 ChatGPT assistant, platform and shell. It changes the updater and desktop metapackage. If a server times out during a download, the new updater retries the other host with the exact version, size and SHA256 from the signed APT index. Both manual and automatic installation use the verified local packages.
+
+An older updater must download this fix before it can use the new fallback. The signed ARM64 recovery bundle for this release can install the same packages offline. Restart the guest after either route. Only one installation is needed.
+
 ## Magnesium 0.3.0 · ChatGPT in the desktop bar
 
-Select **Hub → System → Updates**, check for updates and install **0.3.0-1**. Restart the guest. Your existing ISO and local account can stay in place.
+Select **Hub → System → Updates**, check for updates and install **0.3.0-2**. Restart the guest. Your existing ISO and local account can stay in place.
 
 1. Select **ChatGPT** and open the chat button beside the bottom bar. Choose **Continue with ChatGPT** once. Sign in through Chromium and authorize plan usage for OS2121 Magnesium. Eligibility and usage limits depend on OpenAI. Signing in on the website alone does not authorize the bar.
 2. Open Settings → Display. Type “What am I looking at right now? Read the selected resolution.” Approve screen sharing after hiding private content. The status under the reply shows the dimensions of the view sent. Switch to Files, then ask “What about now?” The red eye stops sharing.

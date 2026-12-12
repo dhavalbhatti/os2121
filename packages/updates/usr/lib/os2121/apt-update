@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import pwd
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -450,6 +451,9 @@ def verified(progress):
             return source_options(path)
         full = combine("all.sources", sources + system)
         feed = combine("desktop.sources", sources)
+        # APT can prefer the remote origin over a staged .deb with the same
+        # version. Keep only Debian available for dependency resolution then.
+        combine("install.sources", system)
         targets = {name: v for name, v in versions.items() if name in installed and older(installed[name], v)}
         held = {line.split(":")[0] for line in run(["showhold"], program="/usr/bin/apt-mark").splitlines()}
         if held.intersection(targets):
@@ -487,7 +491,7 @@ def automatic(progress):
                 refresh_system(system, progress)
                 with archives_from(feed, targets, progress) as archives:
                     progress.phase("Installing Magnesium updates", 78, 85)
-                    run([*full, "-y", "--no-remove", "--no-install-recommends",
+                    run([*install_sources(full, archives, system), "-y", "--no-remove", "--no-install-recommends",
                          "-o", "Dpkg::Options::=--force-confold", "install", *archives], progress=progress)
                 confirm_installed(targets)
             result.update(last_success=now, installed=len(targets), **release_status(record))
@@ -500,21 +504,108 @@ def automatic(progress):
         pending.replace(status)
 
 
+def install_sources(full, archives, system):
+    if not archives:
+        return full
+    if system is not None:
+        return system  # Combined legacy feed already supplies Debian-only options.
+    source = next((arg for arg in full if arg.startswith("Dir::Etc::sourcelist=")), "")
+    catalog = Path(source.partition("=")[2])
+    local = catalog.with_name("install.sources")
+    if catalog.name != "all.sources" or not local.is_file():
+        raise RuntimeError("Missing installation sources. Check for updates again.")
+    return source_options(local)
+
+
+def package_manifest(feed, targets):
+    # APT gets the checksum, size and file name from the already verified
+    # index. A second server is allowed to supply only these same bytes.
+    versions = [f"{name}={version}" for name, version in sorted(targets.items())]
+    listing = run([*feed, "--print-uris", "download", *versions])
+    packages = {}
+    for line in listing.splitlines():
+        if not line.startswith("'"):
+            continue
+        match = re.fullmatch(
+            r"'(https://[^' ]+)' ((os2121-[a-z0-9-]+)_([0-9][a-zA-Z0-9.+~-]*)_(?:all|arm64|amd64)\.deb) "
+            r"([0-9]+) SHA256:([a-f0-9]{64})", line)
+        if not match:
+            raise RuntimeError("Missing a signed SHA256 or invalid package name. Check for updates again.")
+        url, file, name, version, size, sha = match.groups()
+        if name not in COMPONENTS or name in packages or targets.get(name) != version or not int(size):
+            raise RuntimeError("The signed download list does not match the reviewed packages.")
+        packages[name] = (url, file, int(size), sha)
+    if set(packages) != set(targets):
+        raise RuntimeError("Could not identify all signed Magnesium downloads. Check again.")
+    return packages
+
+
+def locations(name, file, selected):
+    channel = "apt-agents" if name == "os2121-agents" else "apt-apps"
+    roots = (CDN + "main/", RAW + "main/")
+    # Prefer the catalog's host for the first attempt, then change hosts.
+    if selected.startswith(RAW):
+        roots = roots[::-1]
+    for suffix in (channel, "apt"):
+        for root in roots:
+            yield root + suffix + "/pool/main/" + file
+
+
+def verified_copy(source, target, size, sha):
+    # The downloader runs as _apt. Copy from its scratch directory into a
+    # separate root-owned directory and check exactly the bytes we will use.
+    fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as src:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size != size:
+            raise RuntimeError("Incomplete archive.")
+        digest = hashlib.sha256()
+        with target.open("xb") as dest:
+            while chunk := src.read(65536):
+                digest.update(chunk)
+                dest.write(chunk)
+        if digest.hexdigest() != sha:
+            raise RuntimeError("Package checksum mismatch.")
+
+
+def download_archives(feed, targets, progress, stage, downloader_uid):
+    packages = package_manifest(feed, targets)
+    failed_hosts, archives = set(), []
+    limits = ["-o", "Acquire::https::Timeout=12", "-o", "Acquire::Retries=0"]
+    for i, (name, (selected, file, size, sha)) in enumerate(packages.items()):
+        dest = stage / file
+        urls = sorted(locations(name, file, selected), key=lambda u: u.split("/")[2] in failed_hosts)
+        for attempt, url in enumerate(urls):
+            host = url.split("/")[2]
+            label = ("Retrying " if attempt else "Downloading ") + name + " from " + host
+            progress.phase(label, 66 + 12*i/len(packages), 66 + 12*(i+1)/len(packages))
+            try:
+                with tempfile.TemporaryDirectory(dir=stage, prefix="part-") as temp:
+                    os.chown(temp, downloader_uid, -1)
+                    incoming = Path(temp) / file
+                    run([*limits, "download-file", url, str(incoming), "SHA256:" + sha],
+                        program="/usr/lib/apt/apt-helper", cwd=temp)
+                    verified_copy(incoming, dest, size, sha)
+                archives.append(str(dest))
+                break
+            except (RuntimeError, OSError) as exc:
+                dest.unlink(missing_ok=True)
+                failed_hosts.add(host)
+                reason = str(exc)[-300:]
+        else:
+            raise RuntimeError(f"Could not verify {name} from GitHub or jsDelivr. No changes installed. "
+                               f"Check the guest network and retry. {reason}")
+    return sorted(archives)
+
+
 @contextmanager
 def archives_from(feed, targets, progress):
     if not targets:
         yield []
         return
     with tempfile.TemporaryDirectory(dir="/var/cache", prefix="os2121-update-") as stage:
-        os.chown(stage, pwd.getpwnam("_apt").pw_uid, -1)
-        progress.phase("Downloading signed Magnesium packages", 66, 78)
-        run([*feed, "download", *[f"{name}={version}" for name, version in targets.items()]],
-            cwd=stage, progress=progress)
-        # Staged paths are passed as arguments (no shell); only APT can write this directory.
-        archives = sorted(str(path) for path in Path(stage).glob("*.deb"))
-        if len(archives) != len(targets):
-            raise RuntimeError("Could not stage every signed Magnesium update package.")
-        yield archives
+        os.chmod(stage, 0o711)
+        yield download_archives(feed, targets, progress, Path(stage), pwd.getpwnam("_apt").pw_uid)
 
 
 def refresh_system(system, progress):
@@ -572,11 +663,12 @@ def action(args, progress):
             raise RuntimeError("The available updates changed. Check again before installing.")
         if items:
             with archives_from(feed, targets, progress) as archives:
-                _, staged_digest = plan(full, archives, targets, record["sha256"])
+                options = install_sources(full, archives, system)
+                _, staged_digest = plan(options, archives, targets, record["sha256"])
                 if staged_digest != digest:
                     raise RuntimeError("The signed package transaction changed. Check again before installing.")
                 progress.phase("Installing updates", 78, 85)
-                run([*full, "-y", "-o", "Dpkg::Options::=--force-confold", *UPGRADE, *archives], progress=progress)
+                run([*options, "-y", "-o", "Dpkg::Options::=--force-confold", *UPGRADE, *archives], progress=progress)
             confirm_installed(targets)
         names = [item["name"].split(":")[0] for item in items]
         return {"installed": len(items), "session": any(name.startswith("os2121-") for name in names),

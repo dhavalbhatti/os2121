@@ -1,7 +1,11 @@
-OS2121 Magnesium 0.3.0
+OS2121 Magnesium 0.3.0-2
+Download recovery
+
+The updater now switches between GitHub Raw and jsDelivr if a package download times out or fails its integrity check. Each file must match the signed package index before installation. The updater and desktop packages have revision 0.3.0-2. The ChatGPT assistant, platform and shell stay at 0.3.0-1.
+
 ChatGPT in the desktop bar
 
-Select Hub → System → Updates, check for updates and install 0.3.0-1. Restart the guest. Your existing ISO and local account can stay in place.
+Select Hub → System → Updates, check for updates and install 0.3.0-2. Restart the guest. Your existing ISO and local account can stay in place.
 
 1. Select ChatGPT and open the chat button beside the bottom bar. Choose Continue with ChatGPT once. Sign in through Chromium and authorize plan usage for OS2121 Magnesium. Eligibility and usage limits depend on OpenAI. Signing in on the website alone does not authorize the bar.
 2. Open Settings → Display. Type “What am I looking at right now? Read the selected resolution.” Approve screen sharing after hiding private content. The status under the reply shows the dimensions of the view sent. Switch to Files, then ask “What about now?” The red eye stops sharing.
