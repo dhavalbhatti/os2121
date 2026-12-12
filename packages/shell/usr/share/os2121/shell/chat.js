@@ -186,16 +186,18 @@ window.MagChat = (() => {
     root.querySelector('h2').textContent=c.provider();
     const stream=el('div',null,'turns');
     stream.setAttribute('aria-live','polite');
-    const role=(label,value)=>{
+    const role=(label,content)=>{
       const block=el('article');
-      block.append(el('small',label,'kicker'),el('div',value,'turn-text'));stream.append(block)
+      block.append(el('small',label,'kicker'),content);stream.append(block)
     };
     const redraw=()=>{
       stream.replaceChildren();
-      for(const turn of s.turns){role('You',turn.prompt);role(names[id],turn.reply)}
-      if(s.busy&&!s.accountBusy){role('You',s.draft);role(names[id],'Working…')}
+      for(const turn of s.turns){role('You',MagReply.plain(turn.prompt));role(names[id],MagReply.render(turn.reply))}
+      if(s.busy&&!s.accountBusy){role('You',MagReply.plain(s.draft));role(names[id],MagReply.plain('Working…'))}
       if(!stream.childElementCount)stream.append(el('p','Ask a question or try “Create a note for my project”.','drawer-note'));
-      stream.scrollTop=stream.scrollHeight;
+      // Show the beginning of a long answer, or the entire last exchange if it fits.
+      const last=stream.lastElementChild;
+      stream.scrollTop+=last.getBoundingClientRect().top-stream.getBoundingClientRect().top;
     };
     const status=el('p',s.message||'Desktop conversation · Saved on this computer','drawer-note');
     status.setAttribute('role','status');
@@ -255,7 +257,10 @@ window.MagChat = (() => {
       info=(await c.call('agents.status'))[id]||{};
       const turns=await c.call('chat.load',{provider:id,account:info.connected?info.account:''});
       if(!root.isConnected||!stream.isConnected||revision!==s.revision)return;
-      s.turns=turns;redraw();
+      const changed=s.turns.length!==turns.length||turns.some((t,i)=>
+        t.prompt!==s.turns[i].prompt||t.reply!==s.turns[i].reply);
+      s.turns=turns;
+      if(changed)redraw();
       if(native){
         s.wasConnected=info.connected;
         connect.disabled=false;

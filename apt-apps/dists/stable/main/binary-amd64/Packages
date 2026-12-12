@@ -118,6 +118,21 @@ Priority: optional
 Description: OS2121 Magnesium desktop distribution
  Installs the complete release and carries new components into future upgrades.
 
+Package: os2121-desktop
+Version: 0.3.2-3
+Architecture: all
+Maintainer: OS2121 Project <noreply@github.com>
+Depends: os2121-platform (>= 0.3.2-2), os2121-shell (>= 0.3.2-3), os2121-agents (>= 0.3.2-3), os2121-updates (>= 0.3.0-2), os2121-feedback (>= 0.2.0-1)
+Filename: pool/main/os2121-desktop_0.3.2-3_all.deb
+Size: 6712
+MD5sum: d2ea7912d22625cbf8e8e7f4981d625c
+SHA1: f51674ab970ae007f3ef5fdf685d995a8b2b8f8e
+SHA256: 9fc894daf3f05fd17b5c0d3029cc111e41c48e3431b39d277553e122249cf771
+Section: metapackages
+Priority: optional
+Description: OS2121 Magnesium desktop distribution
+ Installs the complete release and carries new components into future upgrades.
+
 Package: os2121-feedback
 Version: 0.2.0-1
 Architecture: all
@@ -345,6 +360,21 @@ Size: 805636
 MD5sum: 3523d72e289d2fa7ca39bf9f56ce9c51
 SHA1: da3fe9b63e1eb78ab56e1f4ff535b9c3f56ddb73
 SHA256: 67950a7b6e387cdcae231fc8cccd37b836ba7aad2da77f61eac51b1e5b6483f8
+Section: x11
+Priority: optional
+Description: Magnesium desktop, multilingual local Whisper and voice shortcuts for OS2121
+ Local desktop, files, notes, provider workspaces and audio controls.
+
+Package: os2121-shell
+Version: 0.3.2-3
+Architecture: all
+Maintainer: OS2121 Project <packages@os2121.com>
+Depends: fonts-inter-variable, fonts-noto-color-emoji, fonts-noto-core, libjs-marked (>= 4.2), python3, pocketsphinx, pocketsphinx-en-us, pulseaudio-utils, libstdc++6, ca-certificates, coreutils
+Filename: pool/main/os2121-shell_0.3.2-3_all.deb
+Size: 808380
+MD5sum: 67192697e9419c5be56ed4f5ac15ad48
+SHA1: abfc8ad2a120fc6b9bb9933c2affb74061eb8be7
+SHA256: a3f927a8259097e4d5a0223fa8ef9205f77a36277c950a859f4484e8e18e86d4
 Section: x11
 Priority: optional
 Description: Magnesium desktop, multilingual local Whisper and voice shortcuts for OS2121

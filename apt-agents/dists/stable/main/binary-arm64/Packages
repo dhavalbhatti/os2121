@@ -62,3 +62,19 @@ Description: Provider workspaces and scoped native agents for OS2121 Magnesium
  Launch provider websites in separate Chromium profiles and official native
  account clients in isolated workspaces, with consented local desktop actions.
 
+Package: os2121-agents
+Version: 0.3.2-3
+Architecture: all
+Maintainer: OS2121 Project <maintainers@os2121.com>
+Depends: python3, python3-jwt (>= 2.10), python3-cryptography, chromium, xterm, bubblewrap, python3-gi, gir1.2-gtk-3.0, python3-xlib, python3-pil, ca-certificates, curl, bash, zenity, wireplumber, tar, gzip, xz-utils, coreutils, libatomic1, jq, procps, util-linux
+Filename: pool/main/os2121-agents_0.3.2-3_all.deb
+Size: 30504
+MD5sum: f9ec88d7893427b10e3daba5df97e096
+SHA1: c66a5035bb4ba7bfbca51d498560256cc3edd082
+SHA256: 31b37475c87b8b44868f79078e9ab58780b1b9cc20f19819ccad667d9d6c8988
+Section: utils
+Priority: optional
+Description: Provider workspaces and scoped native agents for OS2121 Magnesium
+ Launch provider websites in separate Chromium profiles and official native
+ account clients in isolated workspaces, with consented local desktop actions.
+

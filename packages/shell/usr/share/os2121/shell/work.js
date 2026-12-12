@@ -181,7 +181,7 @@ window.MagWork = (() => {
       }
       for(const turn of data.messages){
         const article=c.el('article',null,'transcript-turn');
-        article.append(c.el('strong',turn.role==='user'?'You':'Assistant'),c.el('p',turn.text));body.append(article)
+        article.append(c.el('strong',turn.role==='user'?'You':'Assistant'),turn.role==='user'?MagReply.plain(turn.text):MagReply.render(turn.text));body.append(article)
       }
       if(!data.messages.length)body.append(c.el('p','There are no exported messages in this conversation.','empty'));
       if(data.truncated)body.append(c.el('p','Showing the first part of this conversation. Export a copy to read the original.','muted'));
@@ -318,7 +318,8 @@ window.MagWork = (() => {
     }
     if(fileType==='office'){b.append(c.el('p',doc.description+(doc.limited?' · partial preview':''),'muted'),c.el('pre',doc.text,'textpreview'));return}
     if(fileType==='text'){
-      const preview=c.el('pre',fileText,'textpreview');
+      const preview=location==='Chats'&&/\.md$/i.test(name)?MagReply.render(fileText):c.el('pre',fileText);
+      preview.classList.add('textpreview');
       b.append(preview);
       if(c.state.workspace) {
         const review=c.button('Review selected passage',()=>{

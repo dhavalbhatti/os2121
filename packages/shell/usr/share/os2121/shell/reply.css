@@ -1,0 +1,29 @@
+.turn-text, #command, #drawer[data-panel=chat] textarea, textarea[aria-label="Review prompt"] {
+  font-family: Inter, "Noto Sans", "Noto Sans Gujarati", "Noto Sans Devanagari", "Noto Color Emoji", "Noto Sans Symbols 2", sans-serif;
+}
+.turn-text { overflow-wrap:anywhere; user-select:text; -webkit-user-select:text }
+.reply { white-space:normal; word-break:normal; line-height:1.55; min-width:0; color:var(--text) }
+.reply .reply-emoji { font:normal 1em/1 "Noto Color Emoji", "Noto Emoji", sans-serif; letter-spacing:normal }
+.reply :is(h3,h4,h5,h6) { margin:1.1em 0 .45em; line-height:1.35; font-weight:620; letter-spacing:-.015em }
+.reply h3 { font-size:1.35em }
+.reply h4 { font-size:1.2em }
+.reply h5 { font-size:1.1em }
+.reply h6 { font-size:1em }
+.reply :is(p,ul,ol,blockquote,pre,.reply-table) { margin:.7em 0; color:inherit }
+.reply p { white-space:normal }
+.reply :is(ol,ul) { padding-inline-start:1.6em }
+.reply li+li { margin-block-start:.22em }
+.reply li :is(ul,ol) { margin:.2em 0 }
+.reply hr { border:none; border-top:1px solid var(--rule); margin:1.1em 0 }
+.reply blockquote { border-inline-start:3px solid var(--line); padding-inline-start:1em }
+.reply code { font: .93em/1.5 monospace; background:var(--field); padding:.1em .3em; border-radius:4px }
+.reply pre, .reply-table { overflow-x:auto; max-width:100%; border-radius:6px; border:1px solid var(--rule); scrollbar-width:thin }
+.reply pre { white-space:pre; padding:.8em; background:var(--field) }
+.reply pre code { padding:0 }
+.reply table { font-size:.96em; width:100% }
+.reply :is(th,td) { min-width:5em; white-space:normal; vertical-align:top; padding:.55em .75em }
+.reply th { font-weight:600; background:var(--surface-3) }
+.reply tbody tr:last-child td { border:0 }
+.reply-link { color:var(--accent); font-weight:550 }
+.reply > :first-child { margin-top:0 }
+.reply > :last-child { margin-bottom:0 }

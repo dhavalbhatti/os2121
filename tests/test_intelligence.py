@@ -32,6 +32,21 @@ class DesktopIntelligence(TestCase):
             with self.assertRaises(ValueError):agent_actions.validate('change_preference',args)
         self.assertTrue(agent_actions.validate('change_preference',{'finish':'snow'}))
 
+    def test_described_settings_match_validated_actions(self):
+        tools={t['name']:t['parameters']['properties'] for t in chatgpt.tools()[0]['tools']}
+        prefs=tools['change_preference']
+        self.assertEqual(set(prefs),{'section','finish','motion'})
+        for key,field in prefs.items():
+            for value in field['enum']:
+                agent_actions.validate('change_preference',{key:value})
+                if key!='motion':
+                    self.assertIn(value.replace('-',' ').lower(),' '.join(chatgpt.INSTRUCTIONS.lower().split()))
+        self.assertEqual(set(tools['control_desktop']['operation']['enum']),{'mute','unmute','show_desktop'})
+        self.assertEqual(tools['set_volume']['percent'],{'type':'integer','minimum':0,'maximum':100})
+        for key in ('resolution','scale','account','network','microphone','privacy'):
+            with self.assertRaises(ValueError):
+                agent_actions.validate('change_preference',{key:'on'})
+
     def test_create_move_rename_and_no_replace(self):
         files=intelligence.files
         files(dict(operation='mkdir',path='Projects/Work'))

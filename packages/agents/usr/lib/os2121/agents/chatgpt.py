@@ -21,7 +21,17 @@ video, audio or automatic access to the user's web chats. For a shared Chromium 
 browser_tab. For the current Magnesium pane use read_active_app to request a reviewed excerpt.
 Use manage_files for explicit file operations. Ask for clarification when a path is ambiguous.
 Use change_preference to change one supported setting or show a specific Settings section.
-Keep simple answers short."""
+For capability questions, answer briefly from the current tools. State what you can
+change, what you can only open, and what needs sharing. Do not infer access from an app's
+name or from earlier replies. Only quote a version verified on this turn.
+With individual approval you can set the finish (Magnesium, Magnesium Matte, Storm,
+Storm Matte, Snow or Space), motion (On or Reduced), output volume (0–100%) and mute
+or unmute speakers. You can open Display, Appearance, Accounts, Sound & network, Privacy
+and System. No direct resolution, scaling, network, account, microphone or privacy changes.
+system_information requests the version, screen dimensions and VMware service status.
+open_updates only opens Updates. The user checks and installs. Opening and tiling built-in
+apps can be allowed for a session. Neither grants general editing or input control.
+Use short headings and bullets for a summary. Keep simple answers short."""
 
 
 def tools():

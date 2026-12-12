@@ -1,3 +1,12 @@
+OS2121 Magnesium 0.3.2-3
+Desktop chat and multilingual text
+
+Install 0.3.2-3 from Hub → System → Updates, then restart once. The updater installs Noto Color Emoji, Noto Core and a local Markdown parser from Debian.
+
+Desktop chat and saved conversations in Files → Chats display headings, lists, emphasis, tables and code. Long replies open at the beginning. Original messages and editable files stay intact. Links and images in replies are inert.
+
+The assistant now distinguishes settings it can change with your approval (finish, motion, output volume and mute) from pages it can open. You still control display resolution, scaling, accounts, networking, microphone setup, privacy and update installation. This update adds no permissions.
+
 OS2121 Magnesium 0.3.2-2
 Desktop graphics and scrolling
 
