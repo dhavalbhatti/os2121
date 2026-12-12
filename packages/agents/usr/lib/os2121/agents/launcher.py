@@ -20,6 +20,8 @@ LIB = Path('/usr/lib/os2121/agents')
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chatgpt
 import chatgpt_auth
+import intelligence
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 PROVIDERS = {
     'chatgpt': ('ChatGPT', None, None),
@@ -256,7 +258,11 @@ def handle(provider,request):
         return share_selected_text(label)
     if op=='save_draft':
         return save_draft(label,args)
-    if op in ('open_app', 'tile_apps', 'create_note'):
+    if provider=='chatgpt' and op=='control_desktop' and args=={'operation':'show_desktop'}:
+        op='show_desktop'
+    if provider=='chatgpt' and op in ('read_active_app','manage_files','browser_tab','control_desktop'):
+        return intelligence.execute(op,args,request.get('excerpt'))
+    if op in ('open_app', 'tile_apps', 'create_note') or (provider=='chatgpt' and op in ('change_preference','show_desktop')):
         # Only the broker can reach the host bus. The running shell checks the
         # selected provider, previews and confirms each request, and reports
         # completion after the UI or database actually applies it.
@@ -342,7 +348,25 @@ def serve_prompt(provider):
             if provider != 'chatgpt':
                 prompt = 'First call share_window_context in screenshot mode for the image I approved.\n' + prompt
         if provider == 'chatgpt':
-            answer = chatgpt.ask(request.get('account', ''), prompt, image, handle)
+            def reviewed(who, action):
+                info=chatgpt_auth.status()
+                if not info['connected'] or info['account']!=request.get('account'):
+                    return dict(ok=False,message='The account changed. Try again.')
+                from common import database, states
+                from screen_service import unlocked
+                def available():
+                    con=database()
+                    try:
+                        return states(con)['workspace']==who and unlocked()
+                    finally:
+                        con.close()
+                if not available():
+                    return dict(ok=False,message='Unlock the selected desktop first.')
+                result=handle(who,dict(action,excerpt=request.get('excerpt')))
+                if not available() or chatgpt_auth.status().get('account')!=request.get('account'):
+                    return dict(ok=False,message='The session changed. Review any approved changes.')
+                return result
+            answer = chatgpt.ask(request.get('account', ''), prompt, image, reviewed)
             print(json.dumps(dict(answer=answer)))
             return 0
         if provider == 'gemini':

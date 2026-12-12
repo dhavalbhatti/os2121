@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "OS2121 \u00b7 Share this tab",
+  "version": "0.3.1.2",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmyTwMaRWwKPm5vyWkm/CXGUB38MPuLh1X3Znan5wd/HKl7hUkj5wqAen2vtM94ZME+v3xwBW+cf6wnbzGhQFquKYND/WrA2D07HyD+ObmZNWOn7ywQO7Akh6G7aYeap3S89SjhFjPd89gL9d+jCa1SsYc1/KLIVQG3KFtQlKsbcWIqtkciUCUkskZpnEhvkG806382ZdJOn8je6NEUfTc4txsW/0DMtdaFuMx8U3JMHodUX1vxrJ91B1XBzblancGVKqTDciBFqfC0lZsF/0H/s13CLXSHt9gmgn7n0f/32+tsfwmwl4elmvOJgRyIMJTZxXmWuPq8uUsrKnPs1OAQIDAQAB",
+  "description": "Click to let Magnesium request visible text, scrolling or a link in this tab for ten minutes. Click again to stop.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "action": {
+    "default_title": "Share tab with OS2121 for 10 minutes"
+  },
+  "background": {
+    "service_worker": "tab.js"
+  }
+}

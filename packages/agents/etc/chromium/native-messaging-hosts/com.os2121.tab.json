@@ -1,0 +1,9 @@
+{
+  "name": "com.os2121.tab",
+  "description": "OS2121 shared tab",
+  "path": "/usr/lib/os2121/agents/tab-host",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://aiggicneimafidjcmhfekfmfaaiahfcf/"
+  ]
+}

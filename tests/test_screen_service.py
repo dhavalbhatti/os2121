@@ -125,6 +125,10 @@ class ScreenTests(unittest.TestCase):
         self.enterContext(patch.object(sys,'stdin',io.StringIO(inp)))
         with patch.object(launcher.chatgpt,'ask',return_value='fixture answer') as ask, redirect_stdout(io.StringIO()) as out:
             launcher.serve_prompt('chatgpt')
-        ask.assert_called_once_with('abc','current view',image,launcher.handle)
+        ask.assert_called_once()
+        self.assertEqual(ask.call_args.args[:3],('abc','current view',image))
+        # The turn-scoped handler must check account continuity before a tool runs.
+        with patch.object(launcher.chatgpt_auth,'status',return_value={'connected':True,'account':'different'}):
+            self.assertFalse(ask.call_args.args[3]('chatgpt',dict(op='open_app',arguments={'app':'notes'}))['ok'])
         self.assertEqual(json.loads(out.getvalue())['answer'],'fixture answer')
         self.assertFalse(list(self.root.rglob('selection.jpg')))

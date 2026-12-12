@@ -1,0 +1,7 @@
+# Debian Chromium reads extension paths from this directory before assembling its allowlist.
+if [ "${XDG_SESSION_DESKTOP:-}" = magnesium ]; then
+    case " $* " in
+        *"--user-data-dir="*|*"--incognito"*|*"--guest"*) ;;
+        *) export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --load-extension=/usr/share/os2121/tab" ;;
+    esac
+fi

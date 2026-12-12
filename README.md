@@ -2,6 +2,22 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.3.2-1 · Voice Intelligence
+
+Open Hub → System → Updates, install 0.3.2-1 and restart once. This includes Desktop Intelligence. After sign-in the desktop downloads a checksum-verified multilingual Whisper base model (57 MiB) per user. If interrupted, open the microphone and select Retry download.
+
+In the ChatGPT workspace, select the bottom microphone → Record, speak, then choose Finish. Recognized shortcuts run locally. Other requests go to your connected ChatGPT account as text, subject to the same access and sharing controls as typed requests. Audio stays on this device. Use Review first to edit before sending. Closing the panel cancels recording. A 24-second recording goes to review automatically.
+
+Automatic detection supports multiple languages. For shorter commands try English, Hindi or Gujarati in the language menu to skip detection. Recognition runs at low priority in a separate process with two inference threads. Timing and accuracy vary with the guest CPU, language and microphone. If you select Hindi or Gujarati and no matching script is detected in the result, the bar asks you to check the transcript.
+
+## Magnesium 0.3.1-2 · Desktop Intelligence
+
+Use the signed-in ChatGPT bar to open or tile built-in apps. Choose Allow for session on the first request to reuse that approval until lock, sign-out, workspace change or revocation in Settings → Privacy. File changes, content sharing and setting changes keep individual reviews. Try “Set the finish to Snow”, “Mute the speakers” or “Create a folder named Invoices in Projects”. Files supports new folders, text files, renaming and moving regular files without overwriting existing items.
+
+Open Activity → All to reopen a recent task or type “Resume my last task”. Up to 12 layouts and conversation references stay on this device per connected account. Clearing recent tasks keeps saved chats.
+
+In a regular Chromium tab, click Extensions → OS2121 to share the current page for up to ten minutes. Try “Summarize my shared Chromium tab” or “Scroll the shared tab down”. Review text or a same-site link before proceeding. Click the extension again to stop. Switching tabs or navigating stops the previous share. Private tabs, sign-in profiles and form entry are excluded.
+
 ## Magnesium 0.3.1-1 · Scrolling and VMware playback
 
 Open **Hub → System → Updates**, check for updates, install **0.3.1-1** and restart the guest. This release updates the platform, shell and desktop packages. The ChatGPT client, screen controls, updater and Retina scale settings are unchanged.
@@ -87,7 +103,7 @@ The eye opens the screenshot controls from the first session. Choose a window or
 - The Hub opens apps and system settings. The three provider web workspaces use separate persistent Chromium profiles and official sign-in pages. Their web features follow your account's access and service availability.
 - The agent tools entry opens an optional, isolated official client. The client asks before downloading its vendor software. It uses a separate official sign-in flow. Choose your account's subscription or included allowance. OS2121 provides no API key.
 - In a connected official client, try asking it to save a Markdown draft, share text from a file you choose, or change output volume. The desktop asks for approval and shows what the tool will do. The eye beside the microphone controls whether this provider can request a window title or screenshot. You choose a window, review the result and approve each share. The provider's website and its command-line client are separate sessions.
-- Notes, local history, saved custom tools and files are available during a network outage. Use the microphone or Super+Shift+Space for the voice panel. Select an input, watch its live level while recording, and review English dictation or use a listed desktop shortcut.
+- Notes, local history, saved custom tools and files are available during a network outage. Use the microphone or Super+Shift+Space for the voice panel. Select an input, watch its live level while recording, and choose Finish. The ChatGPT workspace uses local Whisper. Other workspaces retain English dictation and shortcuts.
 - Open **Hub → Apps → Projects** to save and restore a named workspace with its app layout, selected file and note. **Agent tools → Second opinion** prepares a local copy in Shared and opens the chosen provider when requested. You select any attachment yourself.
 - Files has Projects, Downloads, Shared, Generated and Chats tabs. It previews PDF pages, images, supported audio/video, Word text, slides and first-sheet spreadsheet contents. Text and CSV edits have recoverable local drafts. The Chats tab works with local files and exports.
 - App Builder saves offline checklists, counters, timers, writing pads and configurable trackers. It accepts JSON app recipes. The desktop also includes Calculator, Chromium, Audio Recorder, Screenshot, quick settings, window stacking, split view and Focus audio.

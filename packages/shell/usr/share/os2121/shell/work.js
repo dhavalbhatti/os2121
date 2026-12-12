@@ -355,6 +355,9 @@ window.MagWork = (() => {
   }
   function noteStatus(){const n=document.querySelector('[data-note-status]');if(n)n.textContent=noteError||(!notebook?'':savedRevision<noteRevision?'Saving…':'Saved')}
   function forgetNote(){notebook=null;selectedNote=null;noteRevision=savedRevision=0;noteError=''}
+  function currentSelection(){
+    return {filesTab:folder,directory,fileName,noteId:notebook?.id||selectedNote||''}
+  }
   async function workspaceSelection(c){
     await saveNote(c);
     for(const draft of liveDrafts.values())if(draft.dirty)await writeDraft(c,draft);
@@ -426,6 +429,9 @@ window.MagWork = (() => {
     const filters=['All','Files','Notes','Projects','Workspaces'];
     const b=layout(root,c,'Activity',filters,activityTab,tab=>{activityTab=tab;c.refresh()});
     c.title(b,'What changed?','Activity');b.append(c.button('Refresh',()=>c.refresh()));
+    if(c.state.workspace==='chatgpt' && activityTab==='All'){
+      const tasks=c.el('section');b.append(tasks);c.invoke(()=>MagChat.taskList(c,tasks))();
+    }
     const entries=await c.call('history.list');if(!b.isConnected)return;
     const match={Files:/file|ZIP|draft/i,Notes:/note/i,Projects:/project|second opinion/i,Workspaces:/workspace|application/i};
     const rows=activityTab==='All'?entries:entries.filter(item=>match[activityTab].test(item.action));
@@ -573,5 +579,5 @@ window.MagWork = (() => {
   async function render(id,root,c){try{if(id==='files')await files(root,c);else if(id==='notes')await notes(root,c);else if(id==='history')await history(root,c);else if(id==='library')await library(root,c);else if(id==='store')await store(root,c);else if(id==='calculator')calculator(root,c);else if(id==='builder')await builder(root,c);else await custom(id,root,c)}
     catch(e){if(root.isConnected){const b=unit(root,c,'Could not open this view','Magnesium');b.append(c.el('p',e.message),c.group(c.button('Try again',()=>c.refresh()),c.button('Files',()=>{clearFile();return c.app('files')})))}}}
   function showChats(){folder='Chats';directory='';clearFile()}
-  return {render,currentFolder:()=>folder,showChats,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection,openSelectedFile};
+  return {render,currentSelection,currentFolder:()=>folder,showChats,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection,openSelectedFile};
 })();

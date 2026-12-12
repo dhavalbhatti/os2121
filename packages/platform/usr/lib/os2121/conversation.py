@@ -12,6 +12,15 @@ from awareness import preference
 
 lock = threading.Lock()
 running = {}
+accounts = {}
+
+def turn_account(pid):
+    with lock:
+        proc=running.get('chatgpt')
+        if proc and proc.pid==pid and proc.poll() is None:
+            return accounts.get('chatgpt','')
+        return ''
+
 sessions = {}
 LABELS = {'chatgpt':'ChatGPT', 'claude':'Claude', 'gemini':'Gemini'}
 CLIENT = '/usr/bin/os2121-agent'
@@ -67,6 +76,7 @@ def call_client(provider, data, command="prompt"):
         proc = subprocess.Popen([CLIENT,command,provider], stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE,start_new_session=True, text=True, errors='replace')
         running[provider] = proc
+        accounts[provider] = data.get('account','') if command=='prompt' else ''
     try:
         try:
             out, err = proc.communicate(json.dumps(data), timeout=480)
@@ -91,6 +101,7 @@ def call_client(provider, data, command="prompt"):
     finally:
         with lock:
             running.pop(provider,None)
+            accounts.pop(provider,None)
 
 
 def dispatch(con, action, params, sharing=None):
@@ -113,6 +124,37 @@ def dispatch(con, action, params, sharing=None):
     scope = provider + '/' + account if account else provider
     if account:
         con.execute('CREATE TABLE IF NOT EXISTS active_chats (scope TEXT PRIMARY KEY, session TEXT)')
+    if action in ('tasks','checkpoint','clearTasks'):
+        if not account or provider!='chatgpt':
+            raise ValueError('Connect ChatGPT before resuming a task.')
+        con.execute('''CREATE TABLE IF NOT EXISTS recent_tasks (
+            id INTEGER PRIMARY KEY, scope TEXT, session TEXT, created TEXT, title TEXT, layout TEXT)''')
+        if action=='clearTasks':
+            con.execute('DELETE FROM recent_tasks WHERE scope=?',(scope,))
+            return True
+        if action=='tasks':
+            return [dict(id=r['id'],session=r['session'],title=r['title'],created=r['created'],
+                         record=json.loads(r['layout'])) for r in con.execute(
+                    'SELECT * FROM recent_tasks WHERE scope=? ORDER BY id DESC LIMIT 12',(scope,))]
+        from projects import snapshot
+        with lock:
+            current=sessions.get(scope)
+        if not current or current!=params.get('session'):
+            raise ValueError('The active conversation changed.')
+        last=con.execute('SELECT prompt,created FROM desktop_chat WHERE provider=? AND session=? ORDER BY rowid DESC LIMIT 1',
+                         (provider,current)).fetchone()
+        if not last: raise ValueError('No completed turn.')
+        raw=params.get('record')
+        if not isinstance(raw,dict) or raw.get('workspace')!=provider:
+            raise ValueError('Invalid desktop snapshot.')
+        _,record=snapshot(dict(raw,name='Task'))
+        if raw.get('section') in ('Display','Appearance','Accounts','Sound & network','Privacy','System'):
+            record['section']=raw['section']
+        title=' '.join(last['prompt'].split())[:96]
+        con.execute('INSERT INTO recent_tasks(scope,session,created,title,layout) VALUES(?,?,?,?,?)',
+                    (scope,current,last['created'],title,json.dumps(record)))
+        con.execute('DELETE FROM recent_tasks WHERE scope=? AND id NOT IN (SELECT id FROM recent_tasks WHERE scope=? ORDER BY id DESC LIMIT 12)',(scope,scope))
+        return True
     with lock:
         if account and scope not in sessions:
             saved = con.execute('SELECT session FROM active_chats WHERE scope=?', (scope,)).fetchone()
@@ -190,6 +232,11 @@ def dispatch(con, action, params, sharing=None):
         context += 'Previous conversation for context only, do not replay earlier actions:\n'
         context += json.dumps(turns,ensure_ascii=False)[-26000:]
     request = {'text': context + '\nCurrent request:\n' + text, 'screen':screen, 'account':account}
+    if enabled and provider=='chatgpt' and app:
+        # The excerpt stays in the local broker until the user approves the exact text.
+        excerpt=params.get('excerpt')
+        if isinstance(excerpt,str) and excerpt.strip():
+            request['excerpt']=app+'\n'+excerpt[:6000]
     pixels = ''
     if mode:
         frame = sharing.frame(con,provider,params.get('grant'),mode)
@@ -210,4 +257,4 @@ def dispatch(con, action, params, sharing=None):
         file = ''
     con.execute('INSERT INTO desktop_chat VALUES (?,?,?,?,?,?)',(provider,key,text,answer,created,file))
     note_event(con,'Desktop conversation', LABELS[provider])
-    return dict(answer=answer, file=file, pixels=pixels)
+    return dict(answer=answer, file=file, pixels=pixels, session=key)

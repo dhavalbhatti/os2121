@@ -11,9 +11,10 @@ import threading
 import time
 
 from common import check
+import whisper_local
 
 RATE = 16000
-LIMIT = {"dictation": 24, "shortcut": 6}
+LIMIT = {"dictation": 24, "shortcut": 6, "ask": 24, "review": 24}
 HELPER = "/usr/lib/os2121/voice-command"
 lock = threading.Lock()
 active = None
@@ -44,7 +45,8 @@ def select_source(name):
 
 
 class Recording:
-    def __init__(self, source, mode):
+    def __init__(self, source, mode, language='auto'):
+        self.language=language
         self.id = secrets.token_hex(12)
         self.source = source
         self.mode = mode
@@ -113,10 +115,13 @@ class Recording:
             if len(pcm) < RATE // 2:
                 raise ValueError("Too little audio was recorded. Start again and speak before pressing Finish.")
             self.update(state="processing", level=0)
-            result = subprocess.run([HELPER, "--decode", self.mode], input=pcm, capture_output=True, timeout=50)
-            if result.returncode:
-                raise ValueError(result.stderr.decode(errors="replace").strip()[:300] or "Speech recognition failed.")
-            text = json.loads(result.stdout)["command"]
+            if self.mode in ('ask','review'):
+                text=whisper_local.recognize(pcm,self.language,self.cancel)
+            else:
+                result = subprocess.run([HELPER, "--decode", self.mode], input=pcm, capture_output=True, timeout=50)
+                if result.returncode:
+                    raise ValueError(result.stderr.decode(errors="replace").strip()[:300] or "Speech recognition failed.")
+                text = json.loads(result.stdout)["command"]
             if not text:
                 raise ValueError("Speech was unclear. Try again or edit the prompt with the keyboard.")
             self.update(state="done", text=text)
@@ -127,8 +132,15 @@ class Recording:
                 self.update(state="cancelled", text="", level=0)
 
 
-def start(mode):
+def start(mode,language="auto"):
     global active
+    if mode in ('ask','review'):
+        from screen_service import unlocked
+        if not unlocked(): raise ValueError('Unlock the active desktop before recording.')
+        if language not in whisper_local.LANGUAGES: raise ValueError('Choose a voice language.')
+        if whisper_local.status()['state']!='ready':
+            whisper_local.begin()
+            raise ValueError('Preparing local speech recognition. Try again when the model is ready.')
     if mode not in LIMIT:
         raise ValueError("Choose dictation or desktop shortcut.")
     devices = inputs()
@@ -139,7 +151,7 @@ def start(mode):
         raise ValueError("Choose a microphone from the Input menu.")
     if source["muted"]:
         raise ValueError("The selected microphone is muted. Unmute it in Sound devices.")
-    rec = Recording(source["id"], mode)
+    rec = Recording(source["id"], mode, language)
     with lock:
         if active and active.data["state"] in ("listening", "processing"):
             raise ValueError("A recording is already active. Finish or cancel it first.")
@@ -168,12 +180,14 @@ def copy_text(text):
 
 
 def dispatch(method, args):
+    if method=='model': return whisper_local.status()
+    if method=='prepare': return whisper_local.begin()
     if method == "inputs":
         return inputs()
     if method == "select":
         return select_source(args.get("id"))
     if method == "start":
-        return start(args.get("mode"))
+        return start(args.get("mode"),args.get("language","auto"))
     if method == "copy":
         return copy_text(args.get("text"))
     if method not in ("status", "stop", "cancel"):
@@ -181,6 +195,10 @@ def dispatch(method, args):
     with lock:
         if not active or active.id != args.get("id"):
             raise ValueError("This recording is no longer active.")
+        if active.mode in ('ask','review') and method=='status' and active.data['state']=='done':
+            from screen_service import unlocked
+            if not unlocked():
+                active.data.update(state='cancelled',text='')
         if method == "stop":
             active.stop.set()
         if method == "cancel":

@@ -1,0 +1,217 @@
+"""Reviewed Magnesium tools available only in the signed-in desktop client."""
+import contextlib
+import ctypes
+import json
+import os
+from pathlib import Path
+import socket
+import stat
+import subprocess
+import tempfile
+import unicodedata
+
+ROOTS = ('Projects', 'Downloads', 'Generated', 'Shared', 'Chats')
+FINISHES = ('magnesium','magnesium-matte','storm-matte','snow','space','storm')
+DIRECTORY = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
+
+
+def schema(name, desc, required=(), **properties):
+    params = {k: {'type':'string', **({'enum':list(v)} if v else {})} for k,v in properties.items()}
+    return dict(type='function', name=name, description=desc, strict=False,
+                parameters=dict(type='object', properties=params, required=list(required), additionalProperties=False))
+
+
+TOOLS = [
+    schema('read_active_app','Request a reviewed excerpt of the active Magnesium pane as it appeared when the request was sent.'),
+    schema('change_preference','Change desktop appearance or motion, or open a specific settings page. Supply one of finish, motion or section.',
+           finish=FINISHES, motion=('on','off'), section=('Display','Appearance','Accounts','Sound & network','Privacy','System')),
+    schema('manage_files','Use relative paths starting with Projects, Downloads, Generated, Shared or Chats. List a folder, make a folder, create a UTF-8 .md/.txt/.csv file, or move/rename a file to a new full destination. No overwrite or deletion.',
+           ('operation','path'), operation=('list','mkdir','create','move','rename'), path=None, destination=None, text=None),
+    schema('control_desktop','Request a change to speaker mute state or reveal the desktop without closing applications.',
+           ('operation',),operation=('mute','unmute','show_desktop')),
+    schema('browser_tab','Only the explicitly shared Chromium tab. Read its visible text and links, scroll up or down, or follow a listed same-origin link by its exact href. Ask the user to click the OS2121 extension if no tab is shared.',
+           ('operation',), operation=('read','up','down','follow'), href=None)
+]
+
+
+def verified_login():
+    from screen_service import unlocked
+    if not unlocked():
+        raise ValueError('Unlock the Magnesium session first.')
+
+
+def review(title, content):
+    verified_login()
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as f:
+        f.write(content)
+        f.flush()
+        result = subprocess.run(['/usr/bin/zenity','--text-info','--title='+title,'--filename='+f.name,
+                                 '--width=710','--height=480','--ok-label=Allow once','--cancel-label=Cancel'],
+                                timeout=150, check=False)
+    if result.returncode:
+        raise ValueError('Request declined.')
+    verified_login()
+
+
+def parts(path):
+    if not isinstance(path,str) or len(path)>1024:
+        raise ValueError('Use a path within Files.')
+    fields=path.split('/')
+    if (fields[0] not in ROOTS or len(fields)>32 or
+        any(not p or p.startswith('.') or p.strip()!=p or len(p.encode())>255 or
+            any(unicodedata.category(ch).startswith('C') or ch=='\\' for ch in p) for p in fields)):
+        raise ValueError('Use visible items inside a supported Files folder.')
+    return fields
+
+
+@contextlib.contextmanager
+def directory(fields, create_root=False):
+    # Resolve each component through its directory descriptor. No links are followed.
+    fd = os.open(Path.home(),DIRECTORY)
+    try:
+        base=[] if fields[0]=='Downloads' else ['OS2121']
+        for i,part in enumerate(base+fields):
+            if create_root and i<=len(base):
+                with contextlib.suppress(FileExistsError):
+                    os.mkdir(part,0o700,dir_fd=fd)
+            child=os.open(part,DIRECTORY,dir_fd=fd)
+            os.close(fd)
+            fd=child
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def move_new(src,name,dst,target):
+    # RENAME_NOREPLACE keeps concurrent changes safe.
+    libc=ctypes.CDLL(None,use_errno=True)
+    if libc.renameat2(src,os.fsencode(name),dst,os.fsencode(target),1):
+        code=ctypes.get_errno()
+        raise OSError(code,os.strerror(code))
+
+
+def files(args):
+    op=args.get('operation')
+    required={'list':set(),'mkdir':set(),'create':{'text'},'rename':{'destination'},'move':{'destination'}}
+    if op not in required or set(args)!=required[op]|{'operation','path'}:
+        raise ValueError('Check the file operation and its parameters.')
+    path=args['path']
+    source=parts(path)
+    if op=='list':
+        with directory(source) as fd, os.scandir(fd) as entries:
+            rows=[]
+            for item in entries:
+                if item.name.startswith('.') or not (item.is_dir(follow_symlinks=False) or item.is_file(follow_symlinks=False)):
+                    continue
+                if any(unicodedata.category(c).startswith('C') for c in item.name):
+                    continue
+                rows.append(item.name+('/' if item.is_dir(follow_symlinks=False) else ''))
+                if len(rows)>=100 or sum(map(len,rows))>=7000:
+                    rows.append('… list truncated')
+                    break
+        value=path+'\n\n'+'\n'.join(sorted(rows))
+        review('Share these names with ChatGPT?',value)
+        return value
+    if len(source)<2:
+        raise ValueError('Choose an item inside a Files folder.')
+    name=source[-1]
+    if op=='mkdir':
+        review('Create folder?',path)
+    if op=='create':
+        text=args['text']
+        if (not isinstance(text,str) or len(text.encode())>32768 or '\x00' in text or
+            Path(name).suffix.lower() not in ('.txt','.md','.csv')):
+            raise ValueError('Use a text, Markdown or CSV file up to 32 KiB.')
+        review('Create file?',path+'\n\n'+text)
+    with directory(source[:-1],create_root=op in ('mkdir','create')) as src:
+        if op=='mkdir':
+            os.mkdir(name,0o700,dir_fd=src)
+            return 'Created folder '+path
+        if op=='create':
+            with os.fdopen(os.open(name,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=src),'wb') as out:
+                out.write(text.encode())
+                out.flush()
+                os.fsync(out.fileno())
+            return 'Created file '+path
+        target=parts(args['destination'])
+        if len(target)<2 or (op=='rename' and source[:-1]!=target[:-1]):
+            raise ValueError('Provide the full destination file path. Use move to change folders.')
+        with directory(target[:-1]) as dst:
+            before=os.stat(name,dir_fd=src,follow_symlinks=False)
+            if not stat.S_ISREG(before.st_mode):
+                raise ValueError('Only regular files may be moved or renamed.')
+            review('Move or rename this file?',path+'\n\nTo\n'+args['destination'])
+            if not os.path.samestat(before,os.stat(name,dir_fd=src,follow_symlinks=False)):
+                raise ValueError('The file changed during approval.')
+            move_new(src,name,dst,target[-1])
+            return 'Moved '+path+' to '+args['destination']
+
+
+def tab_socket():
+    return Path(os.environ['XDG_RUNTIME_DIR'])/'os2121'/'shared-tab.sock'
+
+
+def browser(args):
+    op=args.get('operation')
+    href=args.get('href','')
+    if (op not in ('read','up','down','follow') or set(args)!=({'operation','href'} if op=='follow' else {'operation'})
+        or not isinstance(href,str) or len(href)>2048 or (op=='follow' and not href.startswith(('https://','http://')))):
+        raise ValueError('Choose read, up, down or an exact link from the shared tab.')
+    verified_login()
+    def send(payload):
+        with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as client:
+            client.settimeout(9)
+            try:
+                client.connect(str(tab_socket()))
+                client.sendall(json.dumps(payload).encode()+b'\n')
+                with client.makefile('rb') as stream:
+                    line=stream.readline(180000)
+                    if not line.endswith(b'\n'):
+                        raise ValueError('Tab disconnected. Share it again.')
+                    reply=json.loads(line)
+            except OSError as exc:
+                raise ValueError('In Chromium, click OS2121 in Extensions on the tab to share, then ask again.') from exc
+            if not reply.get('ok'):
+                raise ValueError('The tab or link changed. Select it in Chromium and share again.')
+            return reply
+    view=send({'operation':'read'})
+    if op=='read':
+        text=view['content']
+        review('Share visible Chromium text and links with ChatGPT?', text)
+        return text
+    if op=='follow' and href not in view['links']:
+        raise ValueError('Read the visible links again before following one.')
+    review('Allow this Chromium action?',view['origin']+'\n\n'+('Open '+href if op=='follow' else 'Scroll '+op))
+    return send(dict(args,session=view['session']))['content']
+
+
+def execute(op,args,excerpt):
+    try:
+        if op=='read_active_app' and not args and isinstance(excerpt,str) and excerpt:
+            from awareness import preference
+            if not preference({'provider':'chatgpt'}):
+                raise ValueError('Screen awareness is off.')
+            text=excerpt[:6000]
+            review('Share this Magnesium excerpt with ChatGPT?',text)
+            if not preference({'provider':'chatgpt'}):
+                raise ValueError('Screen awareness is off.')
+        elif op=='control_desktop' and set(args)=={'operation'}:
+            what=args['operation']
+            if what not in ('mute','unmute','show_desktop'): raise ValueError('Unknown control.')
+            review('Allow ChatGPT desktop action?',what.replace('_',' ').capitalize())
+            if what=='show_desktop':
+                raise ValueError('Use the desktop layout action.')
+            cmd=['/usr/bin/wpctl','set-mute','@DEFAULT_AUDIO_SINK@','1' if what=='mute' else '0']
+            subprocess.run(cmd,check=True,timeout=6,capture_output=True)
+            text='Speakers '+what+'d.'
+        elif op=='manage_files':
+            verified_login()
+            text=files(args)
+        elif op=='browser_tab':
+            text=browser(args)
+        else:
+            raise ValueError('No readable Magnesium pane. Use the screen control or share a Chromium tab.')
+        return {'ok':True,'message':text}
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as error:
+        return {'ok':False,'message':str(error)[:250] if isinstance(error,ValueError) else
+                'Could not complete the request. Check the selected item, folder, or shared tab.'}

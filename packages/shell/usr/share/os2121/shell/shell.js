@@ -235,7 +235,7 @@
     const hasWindow=visible.length>0,pair=visible.length>1;
     q('#agent-name').textContent=providers[state.workspace]||'Workspace';
     q('#command').placeholder=state.workspace==='chatgpt'?'Ask ChatGPT or type a command…':'Ask or command…';
-    if(state.workspace==='chatgpt')q('#mic').title='Local English dictation · Review before sending';
+    if(state.workspace==='chatgpt')q('#mic').title='Voice input · Local Whisper';
     const eye=q('#eye');
     eye.dataset.enabled=String(awareness);eye.replaceChildren(icon(awareness?'eye':'eyeOff'));
     eye.title=grant?'Display sharing · '+(grant.mode==='session'?'each message':'screen questions')+' · Click to stop':('Screen awareness · '+(awareness?'Smart':'Off'));
@@ -286,7 +286,8 @@
   }
   function context(){return {state,canShare:()=>awareness,getGrant,grant:()=>grant,panelName:()=>popup,showForCapture,machine,call,el,button,list,field,pick,group,title,notify,invoke,setting,app,launch,panel,closePanel,refresh:paint,chatSection:()=>active==='settings'?systemSection:active==='files'?MagWork.currentFolder():'',getLayout:()=>({workspace:state.workspace||'',layout:visible.filter(id=>!nativeId(id)),activeApp:nativeId(active)?'':active,noteId:state.lastNote||''}),restoreLayout,provider:()=>providers[state.workspace]||'',activateWorkspace:choose,refreshWindows}}
   async function restoreLayout(record){
-    if(providers[record.workspace]){
+    if(record.section)systemSection=record.section;
+    if(providers[record.workspace]&&state.workspace!==record.workspace){
       await call('workspaces.select',{id:record.workspace});
       state.workspace=record.workspace;
       await loadAwareness();
@@ -568,6 +569,9 @@
     if(systemSection==='Display')MagDisplay.mount(body,{machine,state,call,notify,status,setting,field,pick,button,el});
     if(systemSection==='Privacy'){
       const sharing=el('section');body.append(el('h3','Screen awareness'),sharing);awarenessControls(sharing);
+      body.append(el('h3','Desktop permissions'),caption('Allow for session applies only to opening and tiling built-in apps. Locking or switching accounts ends access.'),
+        button('Revoke app and tab access',async()=>{await call('access.revoke');notify('App access reset. The next request will ask again.')}),el('h3','Chromium'),
+        caption('Click Extensions → OS2121 in Chromium to share one tab for up to 10 minutes. Switch tabs, navigate, or click it again to stop. Review page text and links before sending.'));
     }
     if(systemSection==='Accounts'){body.append(el('p','Sign in inside each provider’s own window. Your browser profile is kept on this device.','drawer-note'));workspaceList(body);if(state.workspace){body.append(list('Desktop assistant',providers[state.workspace],()=>launch(state.workspace+'-assistant')));const text={chatgpt:'Library and Projects are available from the ChatGPT sidebar when enabled for your account.',claude:'Manage Skills inside Claude settings when enabled for your account.',gemini:'Canvas and image generation are available from the Gemini prompt controls when enabled for your account.'};body.append(caption(text[state.workspace]))}}
     if(systemSection==='Sound & network'&&machine.virtualization==='vmware')invoke(()=>playbackSettings(body))();
@@ -595,12 +599,12 @@
   }
   function tick(){q('#clock').textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
   async function focus(force){const desired=force??!sound;await MagnesiumFocus.set(desired);sound=MagnesiumFocus.active;chrome()}
-  const actions={'open files':()=>app('files'),'open notes':()=>app('notes'),'open settings':()=>app('settings'),'open calculator':()=>app('calculator'),'open browser':()=>launch('chromium'),'show desktop':desktop,'start focus':()=>focus(true),'stop focus':()=>focus(false),'show windows':()=>panel('stack'),'open updates':()=>launch('updates'),'open agent':()=>panel('tools'),'open workspace':()=>state.workspace?launch(state.workspace):panel('agents'),'tile notes and files':()=>{if(!open.includes('files'))open.push('files');active='files';split('notes')},'help':()=>panel('voice')};
+  const actions={'resume my last task':()=>MagChat.lastTask(context()),'resume last task':()=>MagChat.lastTask(context()),'open files':()=>app('files'),'open notes':()=>app('notes'),'open settings':()=>app('settings'),'open calculator':()=>app('calculator'),'open browser':()=>launch('chromium'),'show desktop':desktop,'start focus':()=>focus(true),'stop focus':()=>focus(false),'show windows':()=>panel('stack'),'open updates':()=>launch('updates'),'open agent':()=>panel('tools'),'open workspace':()=>state.workspace?launch(state.workspace):panel('agents'),'tile notes and files':()=>{if(!open.includes('files'))open.push('files');active='files';split('notes')},'help':()=>panel('voice')};
   actions['open terminal']=()=>launch('terminal');
   actions['open word']=()=>app('word');
-  async function run(raw){
-    const command=raw.trim().toLowerCase().replace(/[.!?]+$/,'');if(!command)return;
-    if(!Object.hasOwn(actions,command)){await MagChat.submit(context(),raw);return}
+  async function run(raw,voiceAccount){
+    const command=raw.trim().toLowerCase().replace(/[.!?।]+$/,'').replace(/^(please )?open (the )?/,'open ');if(!command)return;
+    if(!Object.hasOwn(actions,command)){await MagChat.submit(context(),raw,false,false,voiceAccount);return}
     closePanel(false);await actions[command]();if(command!=='help')notify('Magnesium shortcut · '+command);
   }
   function listen(){
@@ -630,6 +634,17 @@
   }
   window.magnesiumAgentLayout=async(provider,ids)=>{
     if(!provider||state.workspace!==provider)throw new Error('Choose the requesting AI workspace first.');
+    if(ids&&!Array.isArray(ids)&&provider==='chatgpt'){
+      const [key,value]=Object.entries(ids)[0]||[];
+      if(key==='operation'&&value==='show_desktop'){await desktop();return true}
+      if(key==='section'){systemSection=value;await app('settings');return true}
+      if(key==='motion'||key==='finish'){
+        await setting(key,key==='motion'?value==='on':value);applyAppearance();markFinishes();
+        if(active==='settings'&&systemSection==='Appearance')paint();
+        return true;
+      }
+      return false;
+    }
     if(!Array.isArray(ids)||!ids.length||ids.length>2||ids.some(id=>!Object.hasOwn(local,id)||MagProviders.has(id)))throw new Error('Choose one or two local apps.');
     await app(ids[0]);if(ids.length===2)split(ids[1]);return true;
   };

@@ -3,9 +3,14 @@ import json
 import uuid
 
 import gi
+gi.require_version('Gdk', '3.0')
+gi.require_version('Gtk', '3.0')
 gi.require_version('GdkX11', '3.0')
 from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk
-from common import database, notes, states, output
+from common import database, notes, states, output, FINISHES
+from conversation import turn_account
+from screen_service import unlocked
+from threading import RLock
 
 BUS = 'com.os2121.Magnesium'
 PATH = '/com/os2121/Magnesium'
@@ -31,6 +36,16 @@ XML = '''<node><interface name="com.os2121.Magnesium.Actions">
 def validate(action, args):
     if not isinstance(args, dict):
         raise ValueError('Invalid request.')
+    if action=='show_desktop' and args=={'operation':'show_desktop'}:
+        return 'Show the desktop and minimize visible windows?',args
+    if action=='change_preference':
+        choices={'finish':FINISHES,'motion':('on','off'),
+                 'section':('Display','Appearance','Accounts','Sound & network','Privacy','System')}
+        if len(args)!=1: raise ValueError('Choose one preference.')
+        key,value=next(iter(args.items()))
+        if key not in choices or value not in choices[key]:
+            raise ValueError('Unsupported preference.')
+        return ('Show Settings → '+value+'?' if key=='section' else f'Change {key} to {value}?'), args
     keys = {'open_app': ('app',), 'tile_apps': ('left', 'right'), 'create_note': ('title', 'text')}
     if action not in keys or set(args) != set(keys[action]):
         raise ValueError('Unsupported desktop action.')
@@ -71,6 +86,19 @@ class DesktopActions:
         self.registration = self.bus.register_object(PATH, self.info.interfaces[0], self.request, None, None)
         self.owner = Gio.bus_own_name_on_connection(self.bus, BUS, Gio.BusNameOwnerFlags.NONE, None, None)
         self.voice_return = None
+        self.guard = RLock()
+        self.grant = ''
+        self.generation = 0
+        self.session_available = False
+        try:
+            self.system=Gio.bus_get_sync(Gio.BusType.SYSTEM,None)
+            for iface, member in [('org.freedesktop.login1.Session','Lock'),
+                                  ('org.freedesktop.DBus.Properties','PropertiesChanged')]:
+                self.system.signal_subscribe('org.freedesktop.login1',iface,member,None,None,
+                    Gio.DBusSignalFlags.NONE,self.login_event)
+            self.session_available=True
+        except GLib.Error:
+            pass
         manager.connect('script-message-received::magnesiumVoiceDismissed', self.voice_dismissed)
         if not manager.register_script_message_handler('magnesiumVoiceDismissed'):
             raise RuntimeError('Unable to register the voice shortcut.')
@@ -78,11 +106,35 @@ class DesktopActions:
         if not manager.register_script_message_handler('magnesiumActionDone'):
             raise RuntimeError('Unable to register desktop action acknowledgements.')
 
-    def consent(self, provider, question, body):
+    def login_event(self, connection, sender, path, interface, member, params, *unused):
+        if member=='Lock':
+            self.revoke()
+        elif member=='PropertiesChanged':
+            kind,properties,_=params.unpack()
+            if kind=='org.freedesktop.login1.Session' and (properties.get('LockedHint') or properties.get('Active') is False):
+                self.revoke()
+
+    def revoke(self):
+        with self.guard:
+            self.grant=''
+            self.generation+=1
+            from common import RUNTIME
+            try: (RUNTIME/'shared-tab.sock').unlink(missing_ok=True)
+            except OSError: pass
+
+    def sender_account(self,connection,sender):
+        result=connection.call_sync('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus',
+                    'GetConnectionUnixProcessID',GLib.Variant('(s)',(sender,)),GLib.VariantType.new('(u)'),
+                    Gio.DBusCallFlags.NONE,1500,None)
+        return turn_account(result.unpack()[0])
+
+    def consent(self, provider, question, body, routine=False):
         dialog = Gtk.Dialog(title=PROVIDERS[provider] + ' · Desktop request',
                             transient_for=self.host.window, modal=True)
         dialog.add_button('Cancel', Gtk.ResponseType.CANCEL)
         dialog.add_button('Create note' if body is not None else 'Allow once', Gtk.ResponseType.OK)
+        if routine:
+            dialog.add_button('Allow for session',Gtk.ResponseType.YES)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
         dialog.set_keep_above(True)
         box = dialog.get_content_area()
@@ -90,6 +142,8 @@ class DesktopActions:
         box.set_spacing(12)
         label = Gtk.Label(label=question, xalign=0, wrap=True)
         box.pack_start(label, False, False, 0)
+        if routine:
+            box.pack_start(Gtk.Label(label='Session access lets this ChatGPT account open and tile built-in apps until you lock, switch accounts or revoke it under Settings → Privacy.',wrap=True,xalign=0),False,False,0)
         if body is not None:
             dialog.set_default_size(560, 360)
             scroller = Gtk.ScrolledWindow()
@@ -101,7 +155,9 @@ class DesktopActions:
         try:
             dialog.show_all()
             dialog.present()
-            return dialog.run() == Gtk.ResponseType.OK
+            result=dialog.run()
+            if routine and result==Gtk.ResponseType.YES: return 'session'
+            return result==Gtk.ResponseType.OK
         finally:
             GLib.source_remove(timer)
             dialog.destroy()
@@ -162,9 +218,27 @@ class DesktopActions:
             check_workspace(provider)
             if not self.host.uri_guard(self.host.web):
                 raise ValueError('Open the Magnesium desktop first.')
-            if not self.consent(provider, question, args.get('text')):
-                raise ValueError('Desktop request declined.')
+            if action in ('show_desktop','change_preference') and provider!='chatgpt':
+                raise ValueError('Choose ChatGPT first.')
+            account=self.sender_account(connection,sender) if provider=='chatgpt' else ''
+            if provider=='chatgpt' and not account:
+                raise ValueError('Start the action in your signed-in desktop chat.')
+            if not unlocked():
+                self.revoke()
+                raise ValueError('Unlock the active desktop first.')
+            routine=bool(self.session_available and account and action in ('open_app','tile_apps'))
+            with self.guard:
+                generation=self.generation
+                allowed=routine and self.grant==account
+            decision=allowed or self.consent(provider,question,args.get('text'),routine)
+            if not decision: raise ValueError('Desktop request declined.')
             check_workspace(provider)
+            if not unlocked() or (account and self.sender_account(connection,sender)!=account):
+                self.revoke()
+                raise ValueError('Desktop request expired.')
+            with self.guard:
+                if generation!=self.generation: raise ValueError('Desktop authorization changed.')
+                if routine and decision=='session': self.grant=account
             if action == 'create_note':
                 con = database()
                 try:
@@ -181,7 +255,12 @@ class DesktopActions:
                     window.webkit.messageHandlers.magnesiumActionDone.postMessage(JSON.stringify({token, ok}));
                 })''' + '(' + ','.join(json.dumps(v) for v in (provider, ids, token)) + ');'
                 timer = GLib.timeout_add_seconds(15, self.expired)
-                message = 'Opened ' + APPS[ids[0]] + '.' if len(ids) == 1 else 'Tiled ' + ' and '.join(APPS[i] for i in ids) + '.'
+                if action=='show_desktop':
+                    message='Showed the desktop.'
+                elif action=='change_preference':
+                    message='Applied the approved Settings request.'
+                else:
+                    message = 'Opened ' + APPS[ids[0]] + '.' if len(ids) == 1 else 'Tiled ' + ' and '.join(APPS[i] for i in ids) + '.'
                 self.pending = (token, invocation, timer, message)
                 self.host.web.run_javascript(script, None, None, None)
                 return

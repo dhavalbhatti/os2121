@@ -108,6 +108,7 @@ class Host:
 
     def process_terminated(self,web,reason):
         self.sharing.reset()
+        if hasattr(self,'agent_actions'): self.agent_actions.revoke()
         self.crashes+=1
         print(f'Magnesium web process terminated: {reason.value_nick}',file=sys.stderr,flush=True)
         if self.crashes == 1:
@@ -216,6 +217,14 @@ class Host:
         con=database()
         try:
             with con:
+                desktop=getattr(self,'agent_actions',None)
+                if action=='access.revoke':
+                    if desktop: desktop.revoke()
+                    return True
+                if desktop and (action in ('chat.account','layout.reset') or
+                    (action=='workspaces.select' and params.get('id')!=states(con)['workspace'])):
+                    desktop.revoke()
+                    conversation.cancel('chatgpt')
                 if action in ('screen.arm','screen.stop','screen.status','screen.preview'):
                     return self.sharing.control(con,action.split('.')[1],params,self.ask)
                 if action in ('workspaces.select','layout.reset') or (action=='settings.awareness' and params.get('enabled') is False):

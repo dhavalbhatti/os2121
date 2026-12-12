@@ -1,0 +1,45 @@
+#!/bin/bash
+# Build both baseline Linux CPUs for the shared Magnesium package from a pinned release.
+# Debian 13 amd64 build host: cmake build-essential g++-aarch64-linux-gnu curl
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+dest=${1:?Usage: tools/build-whisper OUTPUT [SOURCE_TARBALL]}
+mkdir -p "$dest"
+dest=$(realpath "$dest")
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+if [[ $# -gt 1 ]]; then cp "$2" "$tmp/source.tgz"
+else curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v1.9.6 -o "$tmp/source.tgz"; fi
+cd "$tmp"
+echo '7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445  source.tgz' | sha256sum -c -
+tar -xzf source.tgz --strip-components=1
+# In v1.9.6 language detection runs before the normal audio_ctx assignment.
+# Use the same validated short window for both encoder passes.
+sed -i '/^    \/\/ auto-detect language if not specified$/i\    if (params.audio_ctx > 0 \&\& params.audio_ctx <= whisper_n_audio_ctx(ctx)) state->exp_n_audio_ctx = params.audio_ctx;' src/whisper.cpp
+grep -q 'params.audio_ctx > 0 && params.audio_ctx <=' src/whisper.cpp
+cp "$here/voice/recognize.cpp" .
+cp LICENSE "$dest/whisper.LICENSE"
+cat >> CMakeLists.txt <<'CMAKE'
+
+add_executable(mg-recognize recognize.cpp)
+target_link_libraries(mg-recognize PRIVATE whisper)
+target_link_options(mg-recognize PRIVATE -Wl,--gc-sections -Wl,-z,relro,-z,now -s)
+CMAKE
+for arch in arm64 amd64;do
+  flags=()
+  if [[ $arch == arm64 ]];then
+    flags+=(-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64
+            -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc-14 -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++-14
+            -DGGML_CPU_ARM_ARCH=armv8-a)
+    if [[ -n ${CROSS_SYSROOT:-} ]]; then flags+=("-DCMAKE_SYSROOT=$CROSS_SYSROOT"); fi
+  else
+    flags+=(-DGGML_SSE42=ON -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF)
+  fi
+  cmake -S . -B "build-$arch" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+    -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_SERVER=OFF \
+    -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_BLAS=OFF -DGGML_BACKEND_DL=OFF \
+    -DCMAKE_C_FLAGS_RELEASE='-O2 -DNDEBUG -ffunction-sections -fdata-sections' \
+    -DCMAKE_CXX_FLAGS_RELEASE='-O2 -DNDEBUG -ffunction-sections -fdata-sections' "${flags[@]}"
+  cmake --build "build-$arch" --target mg-recognize --parallel 5
+  install -m755 "build-$arch/bin/mg-recognize" "$dest/whisper-$arch"
+done

@@ -50,7 +50,57 @@ window.MagChat = (() => {
     if(info?.connected)return c.panel('chat');
     return account(c,'login',info?.account||'');
   }
-  async function submit(ctx, value, includeScreen=false, suppress=false) {
+  function excerpt(view) {
+    const pane=Array.from(document.querySelectorAll('#panes .pane')).find(p=>p.dataset.app===view.activeApp);
+    if(!pane || !['settings','files','notes','history','word','library','store','calculator','builder'].includes(view.activeApp))return '';
+    const area=pane.querySelector('.pane-content');
+    if(!area)return '';
+    const box=area.getBoundingClientRect(), parts=[];
+    let length=0, count=0;
+    const walker=document.createTreeWalker(area,NodeFilter.SHOW_ELEMENT);
+    while(walker.nextNode()&&++count<=2400&&length<5500){
+      const el=walker.currentNode;
+      if(el.closest('[hidden],[aria-hidden=true]')||!el.matches('h1,h2,h3,p,button,pre,small,strong,td,textarea,span'))continue;
+      if(el.matches('span,small,strong')&&el.closest('button,p,td'))continue;
+      const r=el.getBoundingClientRect();
+      if(!r.width||!r.height||r.top>=box.bottom||r.bottom<=box.top)continue;
+      const text=(el.matches('textarea')?el.value:el.textContent).trim().slice(0,3000);
+      if(text){parts.push(text);length+=text.length}
+    }
+    return parts.join('\n').slice(0,6000)
+  }
+  async function recent(c){
+    if(user(c)!=='chatgpt')return [];
+    const info=(await c.call('agents.status')).chatgpt;
+    if(!info?.connected)return [];
+    const tasks=await c.call('chat.tasks',{provider:'chatgpt',account:info.account});
+    return Array.isArray(tasks)?tasks.map(t=>({...t,account:info.account})):[];
+  }
+  async function restoreTask(c,task){
+    if(session('chatgpt').busy)throw Error('Wait for the current response before resuming.');
+    const info=(await c.call('agents.status')).chatgpt;
+    if(!info?.connected||user(c)!=='chatgpt'||info.account!==task.account)throw Error('Choose the original account first.');
+    const r=task.record;
+    await MagWork.restoreSelection({folder:r.filesTab,directory:r.directory,name:r.fileName,noteId:r.noteId},c);
+    await c.restoreLayout(r);
+    await resume(c,task.session);
+  }
+  async function lastTask(c){
+    const [first]=await recent(c);
+    if(!first)throw Error('No saved ChatGPT tasks on this account yet.');
+    await restoreTask(c,first);
+  }
+  async function taskList(c,box){
+    const tasks=await recent(c);
+    if(!tasks.length||!box.isConnected)return;
+    box.append(c.el('h3','Resume a task'),c.el('p','Last 12 ChatGPT tasks on this account. Reopens the conversation and its saved layout.','drawer-note'));
+    for(const t of tasks)box.append(c.list(t.title,new Date(t.created).toLocaleString(),()=>restoreTask(c,t)));
+    box.append(c.button('Clear recent tasks',async()=>{
+      await c.call('chat.clearTasks',{provider:'chatgpt',account:tasks[0].account});
+      box.replaceChildren();c.notify('Recent tasks cleared. Saved conversations remain in Files.');
+    }));
+  }
+  async function submit(ctx, value, includeScreen=false, suppress=false, expectedAccount=null) {
     const provider=user(ctx), text=value.trim();
     if(!text)return;
     if(!provider){ctx.panel('agents');ctx.notify('Choose a workspace, then send your prompt.');return}
@@ -65,6 +115,9 @@ window.MagChat = (() => {
       let grant,info;
       if(provider==='chatgpt'||visual){
         info=(await ctx.call('agents.status'))[provider];
+        if(expectedAccount && (!info?.connected || provider!=='chatgpt' || info.account!==expectedAccount)){
+          s.draft='';throw new Error('Account changed. Voice input discarded.');
+        }
         if(user(ctx)!==provider)throw new Error('Workspace changed. Ask again.');
         if(provider==='chatgpt'&&!info?.connected){
           s.message='Continue with ChatGPT to send this draft. Nothing has been shared.';
@@ -94,7 +147,16 @@ window.MagChat = (() => {
         }
       }else ctx.panel('chat');
       const view=ctx.getLayout();
-      const result=await ctx.call('chat.ask',{provider,text,account:info?.account,app:view.activeApp,visible:view.layout,section:ctx.chatSection(),screen:includeScreen,display,grant:grant?.grant});
+      const localText=provider==='chatgpt'&&ctx.canShare()?excerpt(view):'';
+      const result=await ctx.call('chat.ask',{provider,excerpt:localText,text,account:info?.account,app:view.activeApp,visible:view.layout,section:ctx.chatSection(),screen:includeScreen,display,grant:grant?.grant});
+      if(provider==='chatgpt'&&info.account&&result.session&&user(ctx)===provider){
+        const layout=ctx.getLayout(),selection=MagWork.currentSelection();
+        const record={...layout,section:ctx.chatSection()};
+        if(layout.layout.includes('files'))Object.assign(record,{filesTab:selection.filesTab,directory:selection.directory,fileName:selection.fileName});
+        record.noteId=layout.layout.includes('notes')?(selection.noteId||layout.noteId):'';
+        try{await ctx.call('chat.checkpoint',{provider,account:info.account,session:result.session,record})}
+        catch{ctx.notify('Reply saved. Could not remember the layout.')}
+      }
       s.turns.push({prompt:text,reply:result.answer});
       s.turns=s.turns.slice(-12);
       s.draft='';s.screen=false;
@@ -232,5 +294,5 @@ window.MagChat = (() => {
     next.draft=text;next.message='Review this excerpt and add a request. Nothing is sent until you choose Send.';
     c.panel('chat')
   }
-  return {submit,mount,resume,prepare,connect};
+  return {submit,mount,resume,prepare,connect,lastTask,taskList};
 })();

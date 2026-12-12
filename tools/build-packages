@@ -33,7 +33,10 @@ def install_gtk_finishes(staged, stylesheet):
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
-output = parser.parse_args().output.resolve()
+parser.add_argument("--voice-dir", type=Path, help="Prebuilt output of tools/build-whisper")
+
+args = parser.parse_args()
+output = args.output.resolve()
 output.mkdir(parents=True, exist_ok=True)
 packages = Path(__file__).resolve().parents[1] / "packages"
 with tempfile.TemporaryDirectory(prefix="os2121-packages-") as work:
@@ -45,6 +48,22 @@ with tempfile.TemporaryDirectory(prefix="os2121-packages-") as work:
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "*~"))
         if package.name == "platform":
             install_gtk_finishes(staged,packages / "shell/usr/share/os2121/shell/materials.css")
+        if package.name == "shell":
+            bins = args.voice_dir or Path(work)/"voice"
+            if not args.voice_dir:
+                subprocess.run([str(packages.parent/'tools/build-whisper'), str(bins)],check=True)
+            for cpu,machine in [('arm64',183),('amd64',62)]:
+                binary=bins/('whisper-'+cpu)
+                header=binary.read_bytes()[:20]
+                if header[:6]!=b'\x7fELF\x02\x01' or int.from_bytes(header[18:20],'little')!=machine:
+                    raise SystemExit('Wrong speech engine architecture')
+                install=staged/'usr/lib/os2121'/binary.name
+                install.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(binary,install)
+                install.chmod(0o755)
+            license=staged/'usr/share/doc/os2121-shell/whisper.LICENSE'
+            license.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(bins/license.name,license)
         if package.name == "updates":
             public_key = packages.parent / "release/archive-verification-public.asc"
             target = staged / "usr/share/keyrings/os2121-archive-keyring.gpg"

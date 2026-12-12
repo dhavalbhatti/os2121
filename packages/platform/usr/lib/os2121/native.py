@@ -187,7 +187,7 @@ def dispatch(con,action,args,dialog):
     if not isinstance(args,dict): raise ValueError('Invalid action parameters.')
     if action.startswith('features.'):
         return provider_features.dispatch(con,action.split('.',1)[1],args)
-    if action in ('voice.inputs','voice.select','voice.start','voice.status','voice.stop','voice.cancel','voice.copy'):
+    if action in ('voice.model','voice.prepare','voice.inputs','voice.select','voice.start','voice.status','voice.stop','voice.cancel','voice.copy'):
         import voice
         return voice.dispatch(action.split('.',1)[1],args)
     if action=='state.get': return states(con)
