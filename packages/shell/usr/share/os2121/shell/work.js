@@ -544,5 +544,5 @@ window.MagWork = (() => {
   async function render(id,root,c){try{if(id==='files')await files(root,c);else if(id==='notes')await notes(root,c);else if(id==='history')await history(root,c);else if(id==='library')await library(root,c);else if(id==='store')await store(root,c);else if(id==='calculator')calculator(root,c);else if(id==='builder')await builder(root,c);else await custom(id,root,c)}
     catch(e){if(root.isConnected){const b=unit(root,c,'Could not open this view','Magnesium');b.append(c.el('p',e.message),c.group(c.button('Try again',()=>c.refresh()),c.button('Files',()=>{clearFile();return c.app('files')})))}}}
   function showChats(){folder='Chats';directory='';clearFile()}
-  return {render,showChats,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection,openSelectedFile};
+  return {render,currentFolder:()=>folder,showChats,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection,openSelectedFile};
 })();

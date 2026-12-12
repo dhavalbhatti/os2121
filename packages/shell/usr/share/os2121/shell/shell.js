@@ -2,7 +2,7 @@
 (() => {
   const q = s => document.querySelector(s);
   const providers = {chatgpt:'ChatGPT',claude:'Claude',gemini:'Gemini'};
-  const assistantNames = {chatgpt:'Codex',claude:'Claude Code',gemini:'Antigravity'};
+  const assistantNames = {chatgpt:'ChatGPT',claude:'Claude Code',gemini:'Antigravity'};
 
   const finishes = {'storm-matte':'Storm Matte','magnesium-matte':'Magnesium Matte',snow:'Snow',space:'Space',storm:'Storm',magnesium:'Magnesium'};
   const local = {files:'Files',word:'Word',notes:'Notes',history:'What changed?',calculator:'Calculator',builder:'App Builder',library:'Library',store:'Extensions',settings:'Settings',...MagProviders.apps};
@@ -96,6 +96,10 @@
     return local[id]||state.customApps?.find(a=>a.id===id)?.name||'App'
   }
   async function launch(id){
+    if(id==='chatgpt-assistant'){
+      if(state.workspace!=='chatgpt')await choose('chatgpt',false);
+      return panel('chat');
+    }
     const result=await call('apps.launch',{id});
     if(result?.window?.id){
       closePanel(false);
@@ -110,6 +114,7 @@
     state.workspace=id;
     visible=visible.filter(available);if(!visible.includes(active))active=visible[0]||'';
     await setting('onboarded',true);closePanel(false);await loadAwareness();paint();await refreshProject();
+    if(visit && id==='chatgpt')return panel('chat');
     if(visit && machine.online!==false)await launch(id)
   }
   function applyAppearance(){document.documentElement.dataset.finish=Object.hasOwn(finishes,state.finish)?state.finish:'magnesium';document.documentElement.classList.toggle('reduce-motion',state.motion===false)}
@@ -178,17 +183,25 @@
     check.append(permission,el('span','Enable screen awareness for '+providers[id]));
     const enter=async web=>{
       await call('settings.awareness',{provider:id,enabled:permission.checked});
-      await choose(id,web);
+      await choose(id,web && id!=='chatgpt');
       setupChoice=null;
+      if(id==='chatgpt'){
+        if(web)return launch(id);
+        return MagChat.connect(context());
+      }
       if(!web)await launch(id+'-assistant');
     };
     function option(name,detail,web){
       const b=button('',()=>enter(web),'setup-option');
       b.append(el('span',name),el('small',detail));return b;
     }
-    actions.append(option('Open web workspace','Sign in to '+providers[id]+' in Chromium.',true),
-      option('Connect desktop assistant','Use '+assistantNames[id]+' with the files and windows you select.',false),
-      check,el('p','The assistant can see the active app name and request a screenshot. Review images before sending. Connect once to chat in the voice bar.','share-hint'),
+    if(id==='chatgpt'){
+      actions.append(option('Continue with ChatGPT','Authorize your plan for the desktop bar. Sign in once in Chromium.',false),
+        option('Open web workspace','Open ChatGPT in Chromium separately.',true));
+    }else actions.append(option('Open web workspace','Sign in to '+providers[id]+' in Chromium.',true),
+      option('Connect desktop assistant','Use '+assistantNames[id]+' with the files and windows you select.',false));
+    actions.append(
+      check,el('p','Awareness shares built-in app names and the active section. Screenshots require permission. Review images before sending. Connect once to chat in the voice bar.','share-hint'),
       group(button('Try microphone',()=>panel('voice'),'text-action'),button('Back',()=>{setupChoice=null;home()},'text-action')));
     host.append(intro,actions);
   }
@@ -221,6 +234,8 @@
   function chrome(){
     const hasWindow=visible.length>0,pair=visible.length>1;
     q('#agent-name').textContent=providers[state.workspace]||'Workspace';
+    q('#command').placeholder=state.workspace==='chatgpt'?'Ask ChatGPT or type a command…':'Ask or command…';
+    if(state.workspace==='chatgpt')q('#mic').title='Local English dictation · Review before sending';
     const eye=q('#eye');
     eye.dataset.enabled=String(awareness);eye.replaceChildren(icon(awareness?'eye':'eyeOff'));
     eye.title=grant?'Display sharing · '+(grant.mode==='session'?'each message':'screen questions')+' · Click to stop':('Screen awareness · '+(awareness?'Smart':'Off'));
@@ -269,7 +284,7 @@
     if(id===active)return;closePanel(false);appearance=false;restored='';if(!open.includes(id))open.push(id);
     visible=[active||'files',id];if(!open.includes(visible[0]))open.push(visible[0]);active=id;paint();
   }
-  function context(){return {state,canShare:()=>awareness,getGrant,grant:()=>grant,panelName:()=>popup,showForCapture,machine,call,el,button,list,field,pick,group,title,notify,invoke,setting,app,launch,panel,closePanel,refresh:paint,getLayout:()=>({workspace:state.workspace||'',layout:visible.filter(id=>!nativeId(id)),activeApp:nativeId(active)?'':active,noteId:state.lastNote||''}),restoreLayout,provider:()=>providers[state.workspace]||'',activateWorkspace:choose,refreshWindows}}
+  function context(){return {state,canShare:()=>awareness,getGrant,grant:()=>grant,panelName:()=>popup,showForCapture,machine,call,el,button,list,field,pick,group,title,notify,invoke,setting,app,launch,panel,closePanel,refresh:paint,chatSection:()=>active==='settings'?systemSection:active==='files'?MagWork.currentFolder():'',getLayout:()=>({workspace:state.workspace||'',layout:visible.filter(id=>!nativeId(id)),activeApp:nativeId(active)?'':active,noteId:state.lastNote||''}),restoreLayout,provider:()=>providers[state.workspace]||'',activateWorkspace:choose,refreshWindows}}
   async function restoreLayout(record){
     if(providers[record.workspace]){
       await call('workspaces.select',{id:record.workspace});
@@ -389,7 +404,7 @@
     const head=el('div',null,'row drawer-title');const dismiss=iconButton('close','Close '+(labels[name]||'menu'),dismissPanel);dismiss.className='icon-button';
     head.append(el('h2',labels[name]||'Menu'),dismiss);d.append(head);
     if(name==='chat'){
-      invoke(()=>MagChat.mount(d,context(),tab==='screen'))();return
+      invoke(()=>head.isConnected&&MagChat.mount(d,context(),tab==='screen'))();return
     }
     if(name==='projects'||name==='handoff'){invoke(()=>window.MagnesiumProjects.mount(d,context(),name))();return}
     if(name==='hub'){
@@ -479,7 +494,7 @@
       for(const id of choices)if(id!==active)d.append(list(label(id),nativeId(id)?'Window':'',()=>split(id)));
 
     } else if(name==='tools'){
-      if(state.workspace){const n=providers[state.workspace];d.append(list('Second opinion','Prepare a file for another workspace',()=>panel('handoff')),list('Saved projects','Restore a workspace',()=>panel('projects')),el('p','Your assistant can work with a selected file, save a draft, adjust volume, or request a view of a window you choose. Sign in to the official client to use these actions.','drawer-note'),list('Open '+n+' desktop assistant','',()=>launch(state.workspace+'-assistant')),list('Open '+n,'Web workspace',()=>launch(state.workspace)))}else d.append(list('Choose an AI workspace','',()=>panel('agents')));
+      if(state.workspace){const n=providers[state.workspace];d.append(list('Second opinion','Prepare a file for another workspace',()=>panel('handoff')),list('Saved projects','Restore a workspace',()=>panel('projects')),el('p','Your assistant can work with a selected file, save a draft, adjust volume, or request a view of a window you choose. Connect the assistant in the desktop bar to use these actions.','drawer-note'),list('Open '+n+' desktop assistant','',()=>launch(state.workspace+'-assistant')),list('Open '+n,'Web workspace',()=>launch(state.workspace)))}else d.append(list('Choose an AI workspace','',()=>panel('agents')));
     } else if(name==='voice'){
       MagVoice.mount(d,context(),run);
     }
@@ -561,10 +576,11 @@
   async function run(raw){
     const command=raw.trim().toLowerCase().replace(/[.!?]+$/,'');if(!command)return;
     if(!Object.hasOwn(actions,command)){await MagChat.submit(context(),raw);return}
-    closePanel(false);await actions[command]();
+    closePanel(false);await actions[command]();if(command!=='help')notify('Magnesium shortcut · '+command);
   }
   function listen(){
     if(popup==='voice'){MagVoice.finish();dismissPanel();return}
+    if(state.workspace==='chatgpt')return panel('voice');
     return MagVoice.toggle(context(),run)
   }
   async function init(){
@@ -603,7 +619,7 @@
   };
   q('#wordmark').onclick=q('#app-title').onclick=invoke(desktop);
   q('#finish-done').onclick=invoke(()=>{appearance=false;applyAppearance();return desktop()});
-  q('#chat-toggle').onclick=()=>togglePanel('chat');
+  q('#chat-toggle').onclick=()=>togglePanel(state.workspace?'chat':'agents');
   q('#hardware').onclick=()=>popup==='quick'?closePanel():panel('quick');
   q('#hub').onclick=()=>popup==='hub'?closePanel():panel('hub');
   q('#focus').onclick=invoke(()=>focus());q('#agent').onclick=()=>togglePanel('agents');q('#eye').onclick=invoke(()=>grant?stopGrant():popup==='awareness'?closePanel():panel('awareness'));

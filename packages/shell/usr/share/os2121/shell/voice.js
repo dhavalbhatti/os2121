@@ -188,6 +188,9 @@ window.MagVoice = (() => {
     const root = el('section', null, 'voice-controls');
     root.setAttribute('aria-label','Voice input');
     drawer.append(root);
+    if(ctx.state.workspace==='chatgpt'){
+      root.append(el('p','Optional local English dictation. Review the text before sending it to ChatGPT. Audio stays on this device.','drawer-note'));
+    }
     const selector = el('select');
     selector.ariaLabel = 'Speech mode';
     for (const [key,label] of [['dictation','Dictate a prompt'],['shortcut','Desktop shortcut']]) {
@@ -257,6 +260,7 @@ window.MagVoice = (() => {
     });
     const provider = ctx.provider();
     const handoff = provider ? button('Ask '+provider, async () => {
+      if(ctx.state.workspace==='chatgpt')return MagChat.submit(ctx,draft);
       await run(draft);
     },'primary') : null;
     form.append(editor,group(...[handoff,copy,save,clear].filter(Boolean)));

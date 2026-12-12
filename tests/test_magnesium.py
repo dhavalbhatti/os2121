@@ -65,12 +65,15 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(client.call_count,2)
 
     def test_headless(self):
-        for p in common.PROVIDERS:
+        for p in ('claude','gemini'):
             cmd,data=launcher.prompt_argv(p,'private prompt',True)
             self.assertNotIn('private prompt',' '.join(cmd))
             self.assertNotIn('chromium',' '.join(cmd))
             self.assertTrue('--print' in cmd or 'exec' in cmd)
-        self.assertIn('--image',launcher.prompt_argv('chatgpt','question',True)[0])
+        self.assertTrue(launcher.has_client('chatgpt'))
+        self.assertIsNone(launcher.PROVIDERS['chatgpt'][1])
+        with self.assertRaises(ValueError):
+            launcher.install_client('chatgpt',[])
 
     def test_inbox_is_local_idempotent_and_reads_multiple_parts(self):
         archive['inbox']()

@@ -12,7 +12,7 @@ with sync_playwright() as playwright:
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.add_init_script("""let testState={workspace:'',onboarded:false,customApps:[],pins:[],layout:[],finish:'magnesium',extensions:{}};
     let turns=[],enabled=true,sharing={mode:'',remaining:0,frames:0};
-    window.calls=[];
+    window.calls=[];window.authorized=false;
     window.os2121={call:async(action,x={})=>{
       calls.push([action,x]);
       switch(action){
@@ -25,7 +25,8 @@ with sync_playwright() as playwright:
        case 'screen.stop':sharing={mode:'',remaining:0,frames:0};return sharing;
        case 'screen.preview':return '3456 × 2168';
        case 'workspaces.select':testState.workspace=x.id;return testState;
-       case 'agents.status':return {chatgpt:{installed:true}};
+       case 'agents.status':return {chatgpt:{installed:true,connected:authorized,account:'cafebabecafebabecafebabecafebabe',label:'Test account',accounts:[]}};
+       case 'chat.account':authorized=x.operation!=='logout';return authorized?'Connected.':'Signed out.';
        case 'files.list':return [{name:'Conversations.json',size:168}];
        case 'files.transcript':return {title:'My exported chat',messages:[{role:'user',text:'Context from my first thread'}]};
        case 'chat.load':return turns.slice();
@@ -43,6 +44,20 @@ with sync_playwright() as playwright:
     assert p.locator('.setup-permission input').is_checked()
     p.locator('.setup-option').first.click()
     p.wait_for_selector('#eye[data-enabled=true]')
+    p.get_by_text('Account',exact=True).wait_for()
+    assert p.evaluate("calls.filter(([a])=>a==='chat.account').length") == 1
+    p.get_by_text('Account',exact=True).click()
+    p.get_by_text('Sign out',exact=True).click()
+    p.get_by_text('Continue with ChatGPT',exact=True).wait_for()
+    p.fill('#command','What am I looking at right now?')
+    p.press('#command','Enter')
+    p.get_by_text('Continue with ChatGPT',exact=True).wait_for()
+    assert not p.evaluate("calls.some(([a])=>a==='chat.ask'||a==='screen.arm')")
+    p.get_by_text('Continue with ChatGPT',exact=True).click()
+    p.get_by_text('Account',exact=True).wait_for()
+    assert p.locator('#drawer textarea').input_value()=='What am I looking at right now?'
+    assert not p.evaluate("calls.some(([a])=>a==='chat.ask'||a==='screen.arm')")
+    p.locator('#chat-toggle').click()
     def toggle(which,name):
         p.locator(which).click()
         p.wait_for_selector('#drawer[data-panel='+name+']:visible')
@@ -52,6 +67,7 @@ with sync_playwright() as playwright:
                          ('#window-actions [aria-label=Notifications]','activity'),('#window-actions [aria-label="Quick settings"]','quick'),
                          ('#chat-toggle','chat'),('#stack','stack'),('#mic','voice')]:
         toggle(selector,key)
+    assert not p.evaluate("calls.some(([a])=>a==='voice.start'||a==='apps.launch')")
     p.evaluate('window.calls=[]')
     p.fill('#command','Write a short note')
     p.press('#command','Enter')
@@ -105,6 +121,13 @@ with sync_playwright() as playwright:
     p.locator('#eye').click()
     assert send_bar('Can you see my screen?')['display']==''
     assert not p.evaluate('calls.some(([action])=>action==="apps.launch")')
+    p.locator('#chat-toggle').click()
+    p.fill('#command','Open Settings')
+    p.press('#command','Enter')
+    p.locator('[data-app=settings]').wait_for()
+    p.fill('#command','Please tell me what section is active.')
+    p.press('#command','Enter')
+    p.wait_for_function("calls.some(([a,x])=>a==='chat.ask'&&x.app==='settings'&&x.section==='Display'&&x.account==='cafebabecafebabecafebabecafebabe')")
     assert not errors,errors
     browser.close()
     print('Passed first login, 10 menu toggles, embedded chat, screen attachment, Files history 3 viewport sizes, Smart screen requests, follow-ups, session mode, stop and off.')

@@ -16,8 +16,13 @@ from urllib.parse import urlsplit
 import uuid
 
 LIB = Path('/usr/lib/os2121/agents')
+# The system wrapper uses python -I. Import only our packaged, root-owned code.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chatgpt
+import chatgpt_auth
+
 PROVIDERS = {
-    'chatgpt': ('ChatGPT', 'codex', 'https://chatgpt.com/codex/install.sh'),
+    'chatgpt': ('ChatGPT', None, None),
     'claude': ('Claude', 'claude', 'https://claude.ai/install.sh'),
     'gemini': ('Gemini', 'agy', 'https://antigravity.google/cli/install.sh'),
 }
@@ -77,13 +82,15 @@ def isolated(provider, workspace, endpoint=None):
     env={'HOME':'/home/os2121','USER':'os2121','LOGNAME':'os2121',
          'PATH':'/opt/desktop-bin:/home/os2121/.local/bin:/usr/local/bin:/usr/bin:/bin',
          'TERM':os.environ.get('TERM','xterm-256color'),'LANG':'C.UTF-8','SHELL':'/bin/bash',
-         'BROWSER':'/opt/desktop-bin/xdg-open','CODEX_NON_INTERACTIVE':'1',
+         'BROWSER':'/opt/desktop-bin/xdg-open',
          'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC':'1'}
     for key,value in env.items():
         cmd.extend(['--setenv',key,value])
     return cmd+['--chdir','/work','--']
 
 def has_client(provider):
+    if provider == 'chatgpt':
+        return True
     # Native installers may create links absolute to the private home as mounted
     # inside bwrap. Resolve them in that namespace instead of following host links.
     base=ROOT/provider/'client'
@@ -118,6 +125,8 @@ def has_client(provider):
     return real.is_file() and os.access(real,os.X_OK)
 
 def install_client(provider,box):
+    if provider == 'chatgpt':
+        raise ValueError('ChatGPT is built into the Magnesium desktop.')
     name,binary,url=PROVIDERS[provider]
     print(f'Install the official {name} client ({binary}) in this provider’s private storage?\n{url}')
     try:
@@ -135,9 +144,6 @@ def install_client(provider,box):
 
 def cli_argv(provider):
     executable=vendor_executable(provider)
-    if provider=='chatgpt':
-        return [executable,'--sandbox','read-only','-c','mcp_servers.magnesium.command="/usr/lib/os2121/agents/mcp"',
-                '-c','mcp_servers.magnesium.tool_timeout_sec=240']
     if provider=='claude':
         return [executable,'--tools','','--strict-mcp-config','--mcp-config',str(LIB/'mcp-config.json')]
     return [executable]
@@ -297,9 +303,6 @@ def prompt_argv(provider, prompt, has_image):
     # Use only the official client already authorized by the user. A normal
     # turn never invokes the installer, OAuth browser or an interactive terminal.
     cmd = cli_argv(provider)
-    if provider == 'chatgpt':
-        return cmd + ['exec', '--skip-git-repo-check', '--ephemeral', '--color', 'never',
-                      *(['--image', '/work/selection.jpg'] if has_image else []), '-'], prompt
     if provider == 'claude':
         return cmd + ['--allowedTools', 'mcp__magnesium', '--print', '--output-format', 'text'], prompt
     # Keep private prompts out of the host's process list. Antigravity reads
@@ -314,6 +317,8 @@ def serve_prompt(provider):
     prompt = request['text']
     if not isinstance(prompt, str) or not prompt or len(prompt) > 60000 or '\x00' in prompt:
         raise ValueError('Check the length of your message.')
+    if provider == 'chatgpt' and not chatgpt_auth.status()['connected']:
+        raise ValueError('Continue with ChatGPT to authorize your desktop.')
     runtime = os.environ.get('XDG_RUNTIME_DIR') or None
     with tempfile.TemporaryDirectory(prefix='os2121-turn-',dir=runtime) as tmp:
         workspace = Path(tmp)/'work'
@@ -334,17 +339,19 @@ def serve_prompt(provider):
             raw = base64.b64decode(image, validate=True)
             if not raw.startswith(b'\xff\xd8') or not raw.endswith(b'\xff\xd9'):
                 raise ValueError('The guest display image could not be decoded.')
-            if provider == 'chatgpt':
-                (workspace/'selection.jpg').write_bytes(raw)
-            else:
+            if provider != 'chatgpt':
                 prompt = 'First call share_window_context in screenshot mode for the image I approved.\n' + prompt
+        if provider == 'chatgpt':
+            answer = chatgpt.ask(request.get('account', ''), prompt, image, handle)
+            print(json.dumps(dict(answer=answer)))
+            return 0
         if provider == 'gemini':
             (workspace/'request.txt').write_text(prompt)
         args, data = prompt_argv(provider, prompt, image is not None)
         with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as response:
             source.write(data.encode())
             source.seek(0)
-            rc = service(provider, endpoint, isolated(provider,workspace,endpoint), args, None if provider == 'chatgpt' else image,
+            rc = service(provider, endpoint, isolated(provider,workspace,endpoint), args, image,
                          stdin=source, stdout=response, stderr=subprocess.DEVNULL)
             response.seek(0)
             text = response.read(256000).decode('utf-8','replace').strip()
@@ -408,17 +415,34 @@ def main():
     os.umask(0o077)
     parser=argparse.ArgumentParser(description='Open an OS2121 provider workspace or its official client.')
     actions=parser.add_subparsers(dest='action',required=True)
-    for action in ('open','assistant','client','prompt'):
+    for action in ('open','assistant','client','prompt','account'):
         p=actions.add_parser(action)
         p.add_argument('provider',choices=PROVIDERS)
         if action=='open':
             p.add_argument('feature',nargs='?',default='chat')
     actions.add_parser('status')
     args=parser.parse_args()
+    if getattr(args, 'provider', None) == 'chatgpt' and args.action != 'open':
+        try:
+            if args.action == 'prompt':
+                return serve_prompt('chatgpt')
+            params = json.load(sys.stdin) if args.action == 'account' else {
+                'operation': 'login', 'key': chatgpt_auth.status()['account']}
+            result = chatgpt.account(params, lambda url: browser('chatgpt', url, True))
+            print(json.dumps(dict(answer=result)))
+            return 0
+        except chatgpt_auth.Problem:
+            raise
+        except Exception:
+            raise ValueError('The ChatGPT connection could not complete. Check the account, network and system time.') from None
+    if args.action == 'account':
+        raise ValueError('Choose ChatGPT first.')
     if args.action=='prompt':
         return serve_prompt(args.provider)
     if args.action=='status':
-        print(json.dumps({p:{'installed':has_client(p),'web':bool(shutil.which('chromium'))} for p in PROVIDERS}))
+        clients = {p:{'installed':has_client(p),'web':bool(shutil.which('chromium'))} for p in PROVIDERS}
+        clients['chatgpt'].update(chatgpt_auth.status())
+        print(json.dumps(clients))
     elif args.action=='open':
         try: url=URLS[args.provider][args.feature]
         except KeyError: parser.error('Unknown feature')

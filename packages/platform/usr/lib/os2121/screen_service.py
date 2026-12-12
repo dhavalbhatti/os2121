@@ -9,7 +9,7 @@ from common import PROVIDERS, states
 from awareness import preference
 
 HELPER = '/usr/lib/os2121/agents/window-share.py'
-LABEL = {'chatgpt':'ChatGPT (Codex)', 'claude':'Claude Code', 'gemini':'Antigravity'}
+LABEL = {'chatgpt':'ChatGPT', 'claude':'Claude Code', 'gemini':'Antigravity'}
 DURATION = 600
 
 

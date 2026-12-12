@@ -2,6 +2,17 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.3.0 · ChatGPT in the desktop bar
+
+Select **Hub → System → Updates**, check for updates and install **0.3.0-1**. Restart the guest. Your existing ISO and local account can stay in place.
+
+1. Select **ChatGPT** and open the chat button beside the bottom bar. Choose **Continue with ChatGPT** once. Sign in through Chromium and authorize plan usage for OS2121 Magnesium. Eligibility and usage limits depend on OpenAI. Signing in on the website alone does not authorize the bar.
+2. Open Settings → Display. Type “What am I looking at right now? Read the selected resolution.” Approve screen sharing after hiding private content. The status under the reply shows the dimensions of the view sent. Switch to Files, then ask “What about now?” The red eye stops sharing.
+3. Try “Please put Calculator and Notes side by side.” Approve the desktop request. Exact shortcuts such as “Open Settings” still run locally and display a Magnesium shortcut message.
+4. Restart again. The selected registration and active local chat should return. Reconnect under **Account** if your permission expires or is revoked. Screen permission expires after ten minutes and resets at restart.
+
+The desktop bar uses ChatGPT directly for eligible text, images and approved desktop actions. The microphone offers optional local English dictation with review. This update does not include cloud voice, automatic web history sync or arbitrary control of third-party apps. The web conversation remains separate.
+
 ## Magnesium 0.2.1 screen awareness update
 
 Install **0.2.1-1** from **Hub → System → Updates**, then restart or sign out and back in. The existing 0.2.0 installer remains available. The update changes the agent, platform, shell and desktop packages.
@@ -77,7 +88,7 @@ Signed Magnesium package updates run automatically. The timer checks after boot,
 | Source | Fixed primary URL | Scope |
 | --- | --- | --- |
 | Debian | `https://deb.debian.org/debian` | Debian 13 and its updates, with the security archive at `https://deb.debian.org/debian-security` |
-| AI agents | `https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt-agents` | OS2121 desktop agent integration. The vendor supplies each official client separately. |
+| AI agents | `https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt-agents` | OS2121 desktop agent integration. ChatGPT is built into the bar. Other command-line clients are separate. |
 | Apps | `https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt-apps` | Desktop, platform, shell, updater and feedback |
 
 The progress percentage combines verification stages, APT transfer reports and package installation. The updater reserves 100% for a completed operation. A partial check lists failed sources in the details. Normal checks do not depend on a separate GitHub API lookup.

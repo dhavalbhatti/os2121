@@ -117,21 +117,14 @@ class ScreenTests(unittest.TestCase):
         self.assertFalse(self.host.status('chatgpt')['mode'])
         self.client.assert_not_called()
 
-    def test_launcher_passes_ephemeral_image_to_codex(self):
-        image=b'\xff\xd8fixture\xff\xd9'
-        path=[]
-        def receive(provider,endpoint,box,argv,frame,**io):
-            p=endpoint.parent/'work/selection.jpg'
-            path.append(p)
-            self.assertEqual(p.read_bytes(),image)
-            self.assertIsNone(frame)
-            self.assertIn('--ephemeral',argv)
-            self.assertEqual(argv[argv.index('--image')+1],'/work/selection.jpg')
-            self.assertEqual(io['stdin'].read(),b'current view')
-            io['stdout'].write(b'fixture answer')
-            return 0
-        inp=json.dumps({'text':'current view','frame':base64.b64encode(image).decode()})
-        with patch.object(launcher,'has_client',return_value=True),patch.object(launcher,'service',side_effect=receive),patch.object(sys,'stdin',io.StringIO(inp)),redirect_stdout(io.StringIO()) as out:
+    def test_launcher_passes_image_in_memory_without_vendor_installer(self):
+        image = base64.b64encode(b'\xff\xd8fixture\xff\xd9').decode()
+        inp = json.dumps({'account':'abc','text':'current view','frame':image})
+        self.enterContext(patch.object(launcher.chatgpt_auth,'status',return_value={'connected':True}))
+        self.enterContext(patch.object(launcher,'service',side_effect=AssertionError('CLI launched')))
+        self.enterContext(patch.object(sys,'stdin',io.StringIO(inp)))
+        with patch.object(launcher.chatgpt,'ask',return_value='fixture answer') as ask, redirect_stdout(io.StringIO()) as out:
             launcher.serve_prompt('chatgpt')
+        ask.assert_called_once_with('abc','current view',image,launcher.handle)
         self.assertEqual(json.loads(out.getvalue())['answer'],'fixture answer')
-        self.assertFalse(path[0].exists())
+        self.assertFalse(list(self.root.rglob('selection.jpg')))

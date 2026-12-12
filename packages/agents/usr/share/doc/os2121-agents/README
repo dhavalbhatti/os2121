@@ -6,8 +6,26 @@ os2121-agent open chatgpt|claude|gemini [feature]
   the provider (for example Gemini Canvas), use the tool picker on its website.
   The provider controls available features and may ask you to sign in again.
 
-os2121-agent assistant chatgpt|claude|gemini
-  Opens Codex CLI, Claude Code, or Google Antigravity CLI in a terminal.
+ChatGPT in the bottom bar
+  Select ChatGPT and choose Continue with ChatGPT. Chromium handles OAuth for
+  this user and workspace. Approve plan use if eligible. The bar uses the
+  signed-in account's first listed compatible model. No terminal is needed.
+  The local service saves renewable credentials in the user's protected
+  ~/.config/os2121/chatgpt folder. Keep that private. Account lets you switch,
+  reconnect or sign out. Review usage and revoke access in ChatGPT Settings.
+  Changing accounts clears an active display grant. Local transcripts remain
+  available in Files for this Linux user. Use separate OS users for privacy.
+  An eligible request includes up to 12 recent turns of the active local chat.
+  When awareness is on, the bar can share the release, visible built-in app
+  names and active section. Screen questions ask to share an image unless a
+  grant is already active. Images are sent in memory with the current prompt.
+  The model can request only the listed, user-reviewed Magnesium tools.
+  It cannot read the browser's chats or control arbitrary applications.
+  The optional English microphone is local. Review the text before sending.
+  OpenAI does not receive microphone audio through this integration.
+
+os2121-agent assistant claude|gemini
+  Opens Claude Code or Google Antigravity CLI in a terminal.
   The first time, the terminal offers that provider's own HTTPS installer and
   shows its URL. Nothing is downloaded until you accept. The installer runs
   without root inside the provider's private workspace. Select your personal
@@ -73,10 +91,11 @@ os2121-agent assistant chatgpt|claude|gemini
 
 os2121-agent status
   Prints local client installation and Chromium availability by provider.
-  Neither is an authorization or subscription check.
+  ChatGPT also reports the locally selected registration and session status.
+  Only a live request can establish current account eligibility.
 
 Vendor references:
-  https://github.com/openai/codex
+  https://developers.openai.com/siwc/token-sharing-open-source
   https://code.claude.com/docs/en/setup
   https://code.claude.com/docs/en/legal-and-compliance
   https://antigravity.google/download
@@ -84,7 +103,8 @@ Vendor references:
 
 os2121-agent prompt chatgpt|claude|gemini
   Internal JSON request from the bottom bar. Choose Connect to authorize the
-  desktop client first. Normal requests run in an isolated project, return
+  desktop client first. ChatGPT uses HTTPS. The CLI clients run in isolated
+  projects. Requests return
   text to the bar and may ask for access to approved tools. The agent can
   ask for system_information or open_updates. Only the user can authorize
   installing updates in the privileged updater. Requests can include the
