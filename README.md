@@ -139,15 +139,17 @@ The eye opens the screenshot controls from the first session. Choose a window or
 
 ## Updates
 
-Open **Hub → System → Updates**, check the repositories, review the packages and install. Use the administrator password created during installation. Reopen the affected app, sign out for session changes, or restart for kernel/firmware changes as indicated. Debian supplies its own packages. OS2121 packages come from the signed APT feeds in this repository. The installer contains the OS2121 public signing key. The update-signing private key is outside this repository.
+Open **Hub → System → Updates**, check the repositories, review the packages and install. Use the administrator password created during installation. Reopen the affected app, sign out for session changes, or restart for kernel/firmware changes as indicated. Debian supplies its own packages. OS2121 packages come from signed APT feeds served by Cloudflare Pages from a private R2 bucket. The installer contains the OS2121 public signing key. The update-signing private key is outside this repository.
 
-Signed Magnesium package updates run automatically. The timer checks after boot, then hourly, and skips work for 24 hours after a successful check. The Updates window shows the last result, permits changing the automatic update schedule preference and supports a manual package review. The updater checks the direct path and a CDN mirror for both Magnesium catalogs. APT verifies the signed release, indexes and package contents on either path. System details lists the installed versions. Manual review and installation also cover available Debian updates.
+When automatic updates are enabled, a timer checks shortly after boot and then hourly. A successful full check normally starts a six-hour interval before the next one. You can pause automatic updates or check manually at any time. System details lists the installed versions. Manual review also covers available Debian updates.
+
+The updater tries the primary address for each Magnesium catalog, then the same path at `https://os2121-updates.pages.dev`. The legacy GitHub and jsDelivr feeds remain available for recovery. APT checks the archive signature and the hashes of indexes and packages. Details identify the source of each catalog. A signed catalog establishes which packages the publisher approved. The separate latest-release indicator can show “Could not verify” when freshness has no independent confirmation.
 
 | Source | Fixed primary URL | Scope |
 | --- | --- | --- |
 | Debian | `https://deb.debian.org/debian` | Debian 13 and its updates, with the security archive at `https://deb.debian.org/debian-security` |
-| AI agents | `https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt-agents` | OS2121 desktop agent integration. ChatGPT is built into the bar. Other command-line clients are separate. |
-| Apps | `https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt-apps` | Desktop, platform, shell, updater and feedback |
+| AI agents | `https://updates.os2121.com/agents` | OS2121 desktop agent integration. ChatGPT is built into the bar. Other command-line clients are separate. |
+| Apps | `https://updates.os2121.com/apps` | Desktop, platform, shell, updater and feedback |
 
 The progress percentage combines verification stages, APT transfer reports and package installation. The updater reserves 100% for a completed operation. A partial check lists failed sources in the details. Normal checks do not depend on a separate GitHub API lookup.
 
@@ -164,10 +166,12 @@ tools/build-packages out/debs
 tools/build-channels out/debs --gpg-key D4A176C4DD88E1F8DF4A1B59952317A0A3937E3A
 ```
 
-Commit the source, package pools and signed indexes in `apt-agents/`, `apt-apps/` and `apt/` together. The **Verify published package feed** workflow runs when the signed release changes on `main`. To run it manually after publishing, run `tools/verify-published-feed NEW_COMMIT --previous PREVIOUS_RELEASE_COMMIT --purge` from the matching release checkout on Debian 13. Supply full commit hashes. The command verifies the signed metadata and both architectures at the immutable release and raw branch URLs, purges the mutable CDN paths, and checks what older clients receive when they revalidate a previous release. Run it without `--purge` from another network to check a second location. The output identifies the responding edge when available.
+Follow the [Cloudflare publishing procedure](hosting/README.md) to verify and promote the signed release directly to R2. Verify the live catalogs before announcing availability. If the custom domain is pending, verify the Pages address independently before relying on it. A failure of the public check after promotion can mean that the new release is already live. Check the published files before retrying.
+
+For backward compatibility, commit the source, package pools and signed indexes in `apt-agents/`, `apt-apps/` and `apt/` together. The **Verify published package feed** workflow runs when the signed release changes on `main`. To run it manually after publishing, run `tools/verify-published-feed NEW_COMMIT --previous PREVIOUS_RELEASE_COMMIT --purge` from the matching release checkout on Debian 13. Supply full commit hashes. The command verifies the signed metadata and both architectures at the immutable release and raw branch URLs, purges the mutable CDN paths, and checks what older clients receive when they revalidate a previous release. Run it without `--purge` from another network to check a second location. The output identifies the responding edge when available.
 
 If a CDN still serves older bytes, the workflow waits and retries the affected path. Twice a day it checks for a verification receipt for the current feed and verifier. It repeats the network checks only when a receipt is missing or expired. A manual workflow run always performs the checks.
 
-Announce the release after the checks pass. Keep the immutable package archives available for clients with an update already in progress. Preserve versioned user data when changing its format. Use a fresh virtual disk to test first installation.
+Confirm the legacy mirror separately for installations that still depend on it. Keep the immutable package archives available for clients with an update already in progress. Preserve versioned user data when changing its format. Use a fresh virtual disk to test first installation.
 
 Debian components retain their upstream notices and licenses. See the installed packages under `/usr/share/doc`.

@@ -18,6 +18,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 BUCKET = "os2121-updates"
 PUBLIC = "https://updates.os2121.com/"
+PAGES = "https://os2121-updates.pages.dev/"
 CHANNELS = {"agents": "apt-agents", "apps": "apt-apps", "apt": "apt"}
 
 
@@ -121,7 +122,7 @@ def publish(objects, live, client):
     verify("live.json", live)
 
 
-def probe(objects, live):
+def probe(objects, live, origin):
     release = json.loads(live)
     expected = {"releases/current.json": release["info"]}
     for name, entry in release["files"].items():
@@ -133,11 +134,28 @@ def probe(objects, live):
 
     def match(item):
         name, data = item
-        with urlopen(Request(PUBLIC + name, headers={"Cache-Control": "no-cache", "User-Agent": "OS2121-ReleaseVerifier/1.0 (+https://os2121.com)"}), timeout=30) as resp:
+        with urlopen(Request(origin + name, headers={"Cache-Control": "no-cache", "User-Agent": "OS2121-ReleaseVerifier/1.0 (+https://os2121.com)"}), timeout=30) as resp:
+            check(resp.geturl() == origin + name, "Unexpected redirect for " + name)
             raw = resp.read(8 * 1024 * 1024)
         check((json.loads(raw) if isinstance(data, dict) else raw) == data, "Unexpected public data at " + name)
     with ThreadPoolExecutor(max_workers=5) as pool:
         list(pool.map(match, expected.items()))
+
+
+def verify_public(objects, live):
+    # A stale response from either endpoint can strand a client on an old
+    # version. Always check both, even when the custom DNS record is pending.
+    failures = []
+    for origin in (PAGES, PUBLIC):
+        try:
+            probe(objects, live, origin)
+        except (OSError, ValueError) as error:
+            failures.append(f"{origin} {error}")
+        else:
+            print("Verified live release at " + origin, flush=True)
+    if failures:
+        raise ValueError("Public checks incomplete. " + " | ".join(failures) +
+                         " Run --verify after recovery. Do not republish to retry a check.")
 
 
 def main():
@@ -145,7 +163,10 @@ def main():
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--publish", action="store_true", help="Upload and promote after read-back verification")
     parser.add_argument("--verify", action="store_true", help="Compare public metadata against local signatures")
+    parser.add_argument("--verify-pages", action="store_true", help="Only check the Pages address during DNS setup")
     args = parser.parse_args()
+    if args.verify_pages and (args.publish or args.verify):
+        parser.error("--verify-pages is a standalone read-only check")
     objects, live = prepare(args.root.resolve())
     print("Verified", json.loads(live)["info"]["version"], len(objects), "immutable objects", flush=True)
     if args.publish:
@@ -162,8 +183,10 @@ def main():
         publish(objects, live, client)
         print("Verified published R2 release", flush=True)
     if args.publish or args.verify:
-        probe(objects, live)
-        print("Verified live release at " + PUBLIC)
+        verify_public(objects, live)
+    elif args.verify_pages:
+        probe(objects, live, PAGES)
+        print("Verified Pages only at " + PAGES)
 
 
 if __name__ == "__main__":
