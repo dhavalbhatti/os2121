@@ -94,7 +94,7 @@ window.MagDisplay = (() => {
     const diagnostics = el('details', null, 'display-diagnostics');
     diagnostics.append(el('summary', 'VMware diagnostics & host settings'));
     const readings = {};
-    for (const name of ['System service','Desktop agent','File transfer mount','OpenGL renderer','OpenGL acceleration','Shell rendering']) {
+    for (const name of ['System service','Desktop agent','File transfer mount','OpenGL renderer','OpenGL acceleration','Shell rendering','Screen pixel ratio','Scrolling']) {
       readings[name] = el('span', 'Unknown');
       diagnostics.append(field(name, '', readings[name]));
     }
@@ -262,7 +262,9 @@ window.MagDisplay = (() => {
       readings['File transfer mount'].textContent = known(d.vmblockMounted, 'Mounted', 'Unmounted');
       readings['OpenGL renderer'].textContent = d.graphicsRenderer || 'Unknown';
       readings['OpenGL acceleration'].textContent = ({hardware:'Hardware', software:'Software'})[d.graphicsAcceleration] || 'Unknown';
-      readings['Shell rendering'].textContent = ({automatic:'Automatic', software:'Software'})[d.shellRendering] || 'Unknown';
+      readings['Shell rendering'].textContent = ({automatic:'Automatic',accelerated:'GPU requested',software:'Software fallback'})[d.shellRendering] || 'Unknown';
+      readings['Screen pixel ratio'].textContent=Number(window.devicePixelRatio||1).toFixed(2)+'×';
+      readings.Scrolling.textContent=state.motion===false||matchMedia('(prefers-reduced-motion: reduce)').matches ? 'Native · Reduced motion' : 'Native · Smooth';
       const reasons = {'manual':'Selected manually','physical-size':'From display density','guest-pixels':'From guest pixel dimensions','default':'System default'};
       const density = d.scaleSource === 'physical-size' && d.detectedDpi > 0 ? ' · ' + Math.round(d.detectedDpi) + ' ppi' : '';
       scaleText.textContent = Number(d.resolvedScale) > 0 ? [Math.round(100*d.resolvedScale)+'%', reasons[d.scaleSource]].filter(Boolean).join(' · ')+density : 'Scale unavailable';

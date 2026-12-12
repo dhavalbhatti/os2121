@@ -2,6 +2,16 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.3.2-2 · Desktop graphics and scrolling
+
+Install 0.3.2-2 from Hub → System → Updates, then restart once.
+
+The desktop draws the metallic 21 from scalable curves in all six finishes. Display resolution, Retina scaling and the selected finish stay as configured.
+
+Files, menus and chat use native scrolling. Large folders can skip offscreen rows. Splitting or restoring a window preserves its content and scroll position. Rapid switches save the latest layout and skip intermediate window placements.
+
+When the guest reports hardware acceleration, Magnesium requests GPU compositing and uses a short slide for built-in apps. The software fallback animates the title only. Settings → Appearance → Motion → Reduced turns off the transitions. For display details open Settings → Display → VMware diagnostics & host settings and choose Copy display details.
+
 ## Magnesium 0.3.2-1 · Voice Intelligence
 
 Open Hub → System → Updates, install 0.3.2-1 and restart once. This includes Desktop Intelligence. After sign-in the desktop downloads a checksum-verified multilingual Whisper base model (57 MiB) per user. If interrupted, open the microphone and select Retry download.

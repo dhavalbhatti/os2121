@@ -1,3 +1,14 @@
+OS2121 Magnesium 0.3.2-2
+Desktop graphics and scrolling
+
+Install 0.3.2-2 from Hub → System → Updates, then restart once.
+
+The desktop draws the metallic 21 from scalable curves in all six finishes. Display resolution, Retina scaling and the selected finish stay as configured.
+
+Files, menus and chat use native scrolling. Large folders can skip offscreen rows. Splitting or restoring a window preserves its content and scroll position. Rapid switches save the latest layout and skip intermediate window placements.
+
+When the guest reports hardware acceleration, Magnesium requests GPU compositing and uses a short slide for built-in apps. The software fallback animates the title only. Settings → Appearance → Motion → Reduced turns off the transitions. For display details open Settings → Display → VMware diagnostics & host settings and choose Copy display details.
+
 OS2121 Magnesium 0.3.2-1
 Voice Intelligence
 

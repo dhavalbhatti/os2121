@@ -68,7 +68,7 @@ def states(con):
             result[row['key']]=json.loads(row['value'])
     return result
 
-def set_setting(con, key, value):
+def set_setting(con, key, value, *, snapshot=True):
     valid = (key == 'finish' and value in FINISHES or
              key == 'scale' and value in SCALES or
              key in ('onboarded', 'motion', 'voiceReview') and isinstance(value, bool) or
@@ -84,7 +84,7 @@ def set_setting(con, key, value):
     if not valid:
         raise ValueError('Unsupported preference or value.')
     con.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',(key,json.dumps(value)))
-    return states(con)
+    return states(con) if snapshot else True
 
 def notes(con, method, args):
     if method == 'index':

@@ -134,34 +134,50 @@ window.MagProviders = (() => {
   }
 
   let observed = [], observer, scheduled = 0;
-  let layout = Promise.resolve();
-  function placeCurrent() {
-      layout = layout.catch(()=>{}).then(async () => {
-        if (document.querySelector('#drawer:not([hidden])')) return;
-        const slots=[];
-        for (const pane of observed) {
-          if (!pane.isConnected) continue;
-          const box = pane.getBoundingClientRect();
-          if (box.width < 1 || box.height < 1) continue;
-          const bound = (p,max) => Math.min(1, Math.max(0,p/max));
-          slots.push({id:pane.dataset.nativeWindow, left:bound(box.left,innerWidth),
-            top:bound(box.top,innerHeight),right:bound(box.right,innerWidth),bottom:bound(box.bottom,innerHeight)});
-        }
-        if (slots.length) await window.os2121.call('windows.place',{slots});
-      });
-      return layout;
+  let pending = null, dirty = false, last = '';
+  async function placeLatest() {
+    while(dirty) {
+      dirty = false;
+      if (document.querySelector('#drawer:not([hidden])')) { last=''; return; }
+      const slots=[];
+      for (const pane of observed) {
+        if (!pane.isConnected) continue;
+        const box = pane.getBoundingClientRect();
+        if (box.width < 1 || box.height < 1) continue;
+        const bound = (p,max) => Math.min(1, Math.max(0,p/max));
+        slots.push({id:pane.dataset.nativeWindow,left:bound(box.left,innerWidth),
+          top:bound(box.top,innerHeight),right:bound(box.right,innerWidth),bottom:bound(box.bottom,innerHeight)});
+      }
+      if (!slots.length) { last=''; continue; }
+      // Relative slots can be unchanged when the guest resolution changes.
+      const key = JSON.stringify([innerWidth,innerHeight,devicePixelRatio,slots]);
+      if (last===key) continue;
+      last=key;
+      try { await window.os2121.call('windows.place',{slots}); }
+      catch(error) { last=''; if (!dirty) throw error; }
+    }
+  }
+  function placeCurrent(force=true) {
+    if (force) last='';
+    dirty=true;
+    if (!pending) pending=placeLatest().finally(()=>{pending=null});
+    return pending;
   }
   function schedulePlacement() {
-    cancelAnimationFrame(scheduled);
-    scheduled = requestAnimationFrame(() => placeCurrent().catch(e=>console.warn(e.message)));
+    if(scheduled)return;
+    scheduled = requestAnimationFrame(()=>{
+      scheduled=0;
+      placeCurrent(false).catch(e=>console.warn(e.message));
+    });
   }
   function present(root) {
     if (!root) return;
+    last='';
     if (!observer) observer = new ResizeObserver(schedulePlacement);
     observer.disconnect();
     observed = Array.from(root.querySelectorAll('[data-native-window]'));
     for (const pane of observed) observer.observe(pane);
-    schedulePlacement();
+    if(observed.length)schedulePlacement();
   }
   return Object.freeze({apps,has:id=>Object.hasOwn(apps,id),render,present,placeCurrent});
 })();

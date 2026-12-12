@@ -57,7 +57,13 @@ window.MagChat = (() => {
     if(!area)return '';
     const box=area.getBoundingClientRect(), parts=[];
     let length=0, count=0;
-    const walker=document.createTreeWalker(area,NodeFilter.SHOW_ELEMENT);
+    const walker=document.createTreeWalker(area,NodeFilter.SHOW_ELEMENT,{acceptNode(el){
+      if(el.classList.contains('file-rows')){
+        const r=el.getBoundingClientRect();
+        if(r.top>=box.bottom||r.bottom<=box.top)return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    }});
     while(walker.nextNode()&&++count<=2400&&length<5500){
       const el=walker.currentNode;
       if(el.closest('[hidden],[aria-hidden=true]')||!el.matches('h1,h2,h3,p,button,pre,small,strong,td,textarea,span'))continue;

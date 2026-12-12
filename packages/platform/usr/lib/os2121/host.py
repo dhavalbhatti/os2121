@@ -7,10 +7,12 @@ from pathlib import Path
 import re
 import sys
 from common import database, states
+from rendering import shell_policy
 
 # Mesa/WebKit read these at startup. The local host can use the software path
 # without changing the renderer of the Chromium workspaces it launches.
-SOFTWARE_RENDERING = os.environ.get('OS2121_SHELL_RENDERER') == 'software'
+POLICY = shell_policy()
+SOFTWARE_RENDERING = POLICY == 'software'
 if SOFTWARE_RENDERING:
     os.environ.update(WEBKIT_DISABLE_DMABUF_RENDERER='1',
                       WEBKIT_DISABLE_COMPOSITING_MODE='1', LIBGL_ALWAYS_SOFTWARE='1')
@@ -19,7 +21,7 @@ gi.require_version('Gdk','3.0')
 gi.require_version('Gtk','3.0')
 gi.require_version('WebKit2','4.1')
 from gi.repository import Gdk, GLib, Gtk, WebKit2
-from display import configure, virtual
+from display import configure
 from native import dispatch
 from awareness import preference, screenshot
 import conversation
@@ -60,8 +62,17 @@ class Host:
         settings=self.web.get_settings()
         if SOFTWARE_RENDERING:
             settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
-        if SOFTWARE_RENDERING or virtual() == 'vmware':
-            settings.set_enable_smooth_scrolling(False)
+        elif POLICY == 'accelerated':
+            settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ALWAYS)
+        # The engine owns wheel momentum and touchpad deltas on every backend.
+        con=database()
+        try:
+            self.motion=states(con).get('motion', True)
+        finally:
+            con.close()
+        self.gtk_settings=Gtk.Settings.get_default()
+        self.gtk_settings.connect('notify::gtk-enable-animations', self.update_motion)
+        self.update_motion()
         settings.set_property('enable-developer-extras',False)
         settings.set_property('javascript-can-open-windows-automatically',False)
         self.web.connect('decide-policy',self.policy)
@@ -105,6 +116,10 @@ class Host:
             self.file_open_bus = listen_for_files(self)
         except (ImportError, RuntimeError, TypeError, ValueError, GLib.Error) as error:
             print(f'Magnesium external file opening unavailable: {error}', file=sys.stderr, flush=True)
+
+    def update_motion(self,*unused):
+        enabled=self.motion and self.gtk_settings.get_property('gtk-enable-animations')
+        self.web.get_settings().set_enable_smooth_scrolling(bool(enabled))
 
     def process_terminated(self,web,reason):
         self.sharing.reset()
@@ -214,6 +229,9 @@ class Host:
             # successfully. Other sessions (including the host Mac) stay active.
             GLib.idle_add(self.window.destroy)
             return True
+        # Window layout and input polling never use the desktop database.
+        if action.startswith('windows.') or action in ('voice.status','voice.model'):
+            return dispatch(None,action,params,self.ask)
         con=database()
         try:
             with con:
@@ -261,6 +279,12 @@ class Host:
                     if self.uri_guard(self.web):
                         if reply['ok'] and (action=='layout.reset' or (action=='settings.set' and req.get('params',{}).get('key') in ('scale','finish'))):
                             self.screen_changed()
+                        if reply['ok'] and action=='layout.reset' and reply.get('value'):
+                            self.motion=True
+                            self.update_motion()
+                        if reply['ok'] and action=='settings.set' and req.get('params',{}).get('key')=='motion':
+                            self.motion=req['params']['value']
+                            self.update_motion()
                         script='window.__mgReply?.('+str(ident)+','+json.dumps(reply,ensure_ascii=True,allow_nan=False)+');'
                         self.web.run_javascript(script,None,None,None)
                     return False

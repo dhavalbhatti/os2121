@@ -37,7 +37,35 @@
     <div id="window-actions"></div>
   </header>
   <main id="stage">
-    <div class="material-field" aria-hidden="true"><div id="setup-tiles" hidden></div><div class="material-mark"></div></div>
+    <div class="material-field" aria-hidden="true"><div id="setup-tiles" hidden></div><svg class="material-mark" viewBox="0 0 761 644" preserveAspectRatio="xMidYMid meet" focusable="false">
+        <defs>
+          <linearGradient id="alloy" gradientUnits="userSpaceOnUse" x1="132" y1="-50" x2="425" y2="618">
+            <stop stop-color="var(--metal-2)"/>
+            <stop offset=".27" stop-color="var(--metal-3)"/>
+            <stop offset=".52" stop-color="var(--metal-1)"/>
+            <stop offset=".82" stop-color="var(--metal-0)"/>
+            <stop offset="1" stop-color="var(--metal-base)"/>
+          </linearGradient>
+          <radialGradient id="arc" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(320 61) rotate(-36) scale(242 95)">
+            <stop stop-color="var(--metal-light)"/>
+            <stop offset=".18" stop-color="var(--metal-4)" stop-opacity=".93"/>
+            <stop offset="1" stop-color="var(--metal-3)" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="edge" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(576 161) rotate(-41) scale(200 91)">
+            <stop stop-color="var(--metal-4)" stop-opacity=".7"/>
+            <stop offset="1" stop-color="var(--metal-3)" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="bevel" x1="0" y1="0" x2="0.45" y2="1">
+            <stop stop-color="white" stop-opacity=".47"/>
+            <stop offset=".45" stop-color="white" stop-opacity=".15"/>
+            <stop offset="1" stop-color="black" stop-opacity=".32"/>
+          </linearGradient>
+          <path id="numerals" fill-rule="evenodd" d="M3 199C18 88 108 3 239 3C369 3 464 84 464 194C464 276 424 328 346 396L171 546H475V640H4V560L281 317C330 273 355 238 355 196C355 134 308 89 238 89C164 89 115 131 97 199ZM505 141L697 8H758V640H649V146L505 240Z"/>
+        </defs>
+        <use href="#numerals" fill="url(#alloy)"/>
+        <use href="#numerals" fill="url(#arc)"/>
+        <use href="#numerals" fill="url(#edge)" stroke="url(#bevel)" stroke-width="1.1"/>
+      </svg></div>
     <section id="home" aria-label="Workspace"></section>
     <nav id="pinned" aria-label="Pinned apps" hidden></nav>
     <section id="appearance-surface" aria-label="Desktop appearance" hidden>

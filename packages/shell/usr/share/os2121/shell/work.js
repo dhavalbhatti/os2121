@@ -96,14 +96,23 @@ window.MagWork = (() => {
     function appendRows(){
       if(!more.isConnected){observer?.disconnect();return}
       const rows=document.createDocumentFragment(),end=Math.min(entries.length,next+100);
+      // Group rows so WebKit can skip layout and painting outside the viewport.
+      // Keep the native tab order and a stable scroll range for every group.
       while(next<end){
-        const item=entries[next++];
-        rows.append(c.list(item.name,item.isDir?'Folder':fileSize(item.size),async()=>{
-          if(item.isDir){directory=[sub,item.name].filter(Boolean).join('/');clearFile();c.refresh();return}
-          clearFile();fileName=item.name;c.refresh()
-        }));
+        const block=c.el('div',null,'file-rows'),until=Math.min(next+20,end);
+        block.style.setProperty('--count',String(until-next));
+        while(next<until){
+          const item=entries[next++];
+          const button=c.list(item.name,item.isDir?'Folder':fileSize(item.size),async()=>{
+            if(item.isDir){directory=[sub,item.name].filter(Boolean).join('/');clearFile();c.refresh();return}
+            clearFile();fileName=item.name;c.refresh()
+          });
+          button.title=item.name;
+          block.append(button);
+        }
+        rows.append(block);
       }
-      const first=rows.firstElementChild,focused=document.activeElement===more;
+      const focused=document.activeElement===more,first=focused&&rows.querySelector('button');
       more.before(rows);
       if(next>=entries.length){observer?.disconnect();more.remove()}
       else if(observer){

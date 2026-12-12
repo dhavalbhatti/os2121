@@ -7,7 +7,7 @@
   const finishes = {'storm-matte':'Storm Matte','magnesium-matte':'Magnesium Matte',snow:'Snow',space:'Space',storm:'Storm',magnesium:'Magnesium'};
   const local = {files:'Files',word:'Word',notes:'Notes',history:'What changed?',calculator:'Calculator',builder:'App Builder',library:'Library',store:'Extensions',settings:'Settings',...MagProviders.apps};
   let state = {}, machine = {}, open = [], visible = [], active = '', popup = '', systemSection = 'Display', toastTimer;
-  let layoutWrite=Promise.resolve(), layoutKey=null;
+  let layoutKey=null;
   let setupChoice = null;
   const setupSharing = new Set(Object.keys(providers));
   let awareness = false, grant=null, expiryTimer;
@@ -90,7 +90,31 @@
   function pick(map, val, fn) {const s=el('select');for(const [k,v] of Object.entries(map)){const o=el('option',v);o.value=k;s.append(o)}s.value=String(val);s.onchange=invoke(()=>fn(s.value));return s}
   function group(...nodes){const n=el('div',null,'toolbar');n.append(...nodes);return n}
   function title(parent,name,kicker){if(kicker)parent.append(el('div',kicker,'kicker'));parent.append(el('h2',name))}
-  async function setting(key,value){const after=await call('settings.set',{key,value}); state[key]=value;return value}
+  async function setting(key,value){
+    await call('settings.set',{key,value,ackOnly:true});
+    state[key]=value;
+    return value;
+  }
+  // When switching faster than storage, save the current layout and the
+  // most recent request, without replaying intermediate window states.
+  const saving = new Map();
+  function remember(key,value){
+    const job=saving.get(key);
+    if(job){job.next=value;return job.done}
+    const task={next:value};
+    saving.set(key,task);
+    task.done=(async()=>{
+      try {
+        while(task.next!==undefined){
+          const current=task.next;
+          task.next=undefined;
+          try {await setting(key,current)}
+          catch(error){if(task.next===undefined)throw error}
+        }
+      } finally {saving.delete(key)}
+    })();
+    return task.done;
+  }
   function label(id){
     if(nativeId(id)){const row=windows.find(w=>'native-'+w.id===id);return row?.title||row?.class||'Window'}
     return local[id]||state.customApps?.find(a=>a.id===id)?.name||'App'
@@ -237,7 +261,9 @@
     q('#command').placeholder=state.workspace==='chatgpt'?'Ask ChatGPT or type a command…':'Ask or command…';
     if(state.workspace==='chatgpt')q('#mic').title='Voice input · Local Whisper';
     const eye=q('#eye');
-    eye.dataset.enabled=String(awareness);eye.replaceChildren(icon(awareness?'eye':'eyeOff'));
+    if(eye.dataset.enabled!==String(awareness)){
+      eye.dataset.enabled=String(awareness);eye.replaceChildren(icon(awareness?'eye':'eyeOff'));
+    }
     eye.title=grant?'Display sharing · '+(grant.mode==='session'?'each message':'screen questions')+' · Click to stop':('Screen awareness · '+(awareness?'Smart':'Off'));
     eye.setAttribute('aria-label',eye.title);
     q('#wordmark').hidden=hasWindow;q('#context').hidden=hasWindow;q('#app-title').hidden=!hasWindow;
@@ -252,7 +278,7 @@
       const splitButton=iconButton('split',pair?'End split view':'Split window',()=>pair?endSplit():togglePanel('split'),pair?'End split':'Split');
       splitButton.className='split';acts.append(splitButton);
       if(!pair)acts.append(iconButton('min','Minimize '+label(active),()=>minimize(active)),
-        iconButton(restored===active?'max':'restore',restored===active?'Maximize window':'Restore window',()=>{restored=restored===active?'':active;paint()}),
+        iconButton(restored===active?'max':'restore',restored===active?'Maximize window':'Restore window',()=>{restored=restored===active?'':active;paint(true)}),
         iconButton('close','Close '+label(active),()=>closeApp(active)));
     }else{
       acts.append(iconButton('bell','Notifications',()=>togglePanel('activity')),iconButton('sliders','Quick settings',()=>togglePanel('quick')));
@@ -266,23 +292,35 @@
     q('#count').textContent=String(open.filter(x=>!nativeId(x)).length+windows.length);
     q('#focus').setAttribute('aria-pressed',String(!!sound));
   }
-  function presentNative(){if(!popup&&visible.some(nativeId))invoke(()=>MagProviders.present(q('#panes')))()}
+  function presentNative(){
+    if(popup||!visible.some(nativeId))return;
+    invoke(async()=>{
+      if(hidingNative)await hidingNative;
+      if(!popup&&visible.some(nativeId))MagProviders.present(q('#panes'));
+    })();
+  }
   async function endSplit(){
     const keep=active||visible[0];for(const key of visible)if(key!==keep&&nativeId(key))await call('windows.minimize',{id:key.slice(7)});
-    visible=[keep];active=keep;paint();
+    visible=[keep];active=keep;paint(true);
   }
   function removeShown(id){visible=visible.filter(x=>x!==id);active=visible[0]||''}
-  async function minimize(id){if(nativeId(id))await call('windows.minimize',{id:id.slice(7)});removeShown(id);paint()}
-  async function closeApp(id){if(nativeId(id))await call('windows.close',{id:id.slice(7)});open=open.filter(x=>x!==id);removeShown(id);paint();await refreshWindows()}
+  async function minimize(id){if(nativeId(id))await call('windows.minimize',{id:id.slice(7)});removeShown(id);paint(true)}
+  async function closeApp(id){if(nativeId(id))await call('windows.close',{id:id.slice(7)});open=open.filter(x=>x!==id);removeShown(id);paint(true);if(nativeId(id))await refreshWindows()}
   function desktop(){visible=[];active='';restored='';appearance=false;applyAppearance();closePanel(false);paint();return call('windows.desktop')}
   async function app(id){
     if(!nativeId(id)&&!storedApp(id))throw new Error('This app is unavailable in the selected workspace.');
-    await call('windows.desktop');closePanel(false);appearance=false;restored='';if(!open.includes(id))open.push(id);
-    visible=[id];active=id;paint();if(!nativeId(id))await setting('lastApp',id)
+    // Draw immediately. A native hide only needs to finish before acknowledging
+    // the action, never before drawing a built-in view.
+    const hiding=nativeId(id)?null:reveal();
+    closePanel(false);appearance=false;restored='';if(!open.includes(id))open.push(id);
+    visible=[id];active=id;paint();
+    if(!nativeId(id)){
+      await Promise.all([hiding,state.lastApp===id&&!saving.has('lastApp')?null:remember('lastApp',id)]);
+    }
   }
   function split(id){
     if(id===active)return;closePanel(false);appearance=false;restored='';if(!open.includes(id))open.push(id);
-    visible=[active||'files',id];if(!open.includes(visible[0]))open.push(visible[0]);active=id;paint();
+    visible=[active||'files',id];if(!open.includes(visible[0]))open.push(visible[0]);active=id;paint(true);
   }
   function context(){return {state,canShare:()=>awareness,getGrant,grant:()=>grant,panelName:()=>popup,showForCapture,machine,call,el,button,list,field,pick,group,title,notify,invoke,setting,app,launch,panel,closePanel,refresh:paint,chatSection:()=>active==='settings'?systemSection:active==='files'?MagWork.currentFolder():'',getLayout:()=>({workspace:state.workspace||'',layout:visible.filter(id=>!nativeId(id)),activeApp:nativeId(active)?'':active,noteId:state.lastNote||''}),restoreLayout,provider:()=>providers[state.workspace]||'',activateWorkspace:choose,refreshWindows}}
   async function restoreLayout(record){
@@ -358,20 +396,53 @@
     if(visible.some(nativeId))await MagProviders.placeCurrent();
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,180))));
   }
-  function reveal(){call('windows.desktop').catch(e=>console.warn(e.message))}
-  function paint(){
+  let hidingNative=null;
+  function reveal(){
+    if(hidingNative)return hidingNative;
+    if(!visible.some(nativeId)&&!windows.some(win=>win.active))return;
+    hidingNative=call('windows.desktop').catch(e=>console.warn(e.message)).finally(()=>{hidingNative=null});
+    return hidingNative;
+  }
+  function paint(keepLayout=false){
     const positions=visible.filter(id=>!nativeId(id)),key=JSON.stringify(positions);
-    if(state.onboarded&&key!==layoutKey){layoutKey=key;layoutWrite=layoutWrite.catch(()=>{}).then(()=>setting('layout',positions)).catch(e=>{layoutKey=null;notify(e.message)})}
-    const root=q('#panes'),pair=visible.length>1;MagStack.capture(root);root.replaceChildren();root.hidden=!visible.length;
+    if(state.onboarded&&key!==layoutKey){
+      layoutKey=key;
+      remember('layout',positions).catch(e=>{if(layoutKey===key){layoutKey=null;notify(e.message)}});
+    }
+    const root=q('#panes'),pair=visible.length>1;
+    const previous=new Map(Array.from(root.children,p=>[p.dataset.app,p]));
+    const changed=previous.size!==visible.length||visible.some(id=>!previous.has(id));
+    if(changed)MagStack.capture(root,visible);
+    // Layout-only moves keep the document, focus and scroll offset intact.
+    // Explicit content refreshes, project restores and account changes remount.
+    for(const [id,pane] of previous)if(!keepLayout||!visible.includes(id))pane.remove();
+    root.hidden=!visible.length;
     q('#home').hidden=!!visible.length||appearance;q('#appearance-surface').hidden=!appearance||!!visible.length;
     root.className=pair?'panesplit':restored&&restored===active?'restored':'';
-    // A maximized or tiled pane completely covers the filtered wallpaper.
     q('#stage > .material-field').hidden=!root.hidden&&!root.classList.contains('restored');
-    for(const id of visible){
-      const p=el('section',null,'pane');p.setAttribute('aria-label',label(id));p.dataset.app=id;p.dataset.active=String(id===active);
-      function select(){if(active===id)return;active=id;for(const pane of root.children)pane.dataset.active=String(pane===p);chrome()}
-      p.addEventListener('focusin',select);p.addEventListener('pointerdown',select);root.append(p);
-      if(pair||restored===id){const h=el('div',null,'panehead');h.append(el('span',label(id)),iconButton('close','Close '+label(id),()=>closeApp(id)));p.append(h)}
+    for(const [index,id] of visible.entries()){
+      let p=keepLayout&&previous.get(id);
+      const fresh=!p;
+      if(fresh){
+        p=el('section',null,'pane');p.setAttribute('aria-label',label(id));p.dataset.app=id;
+        const select=()=>{
+          if(active===id)return;
+          active=id;
+          for(const pane of root.children)pane.dataset.active=String(pane===p);
+          chrome();
+        };
+        p.addEventListener('focusin',select);p.addEventListener('pointerdown',select);
+      }
+      p.dataset.active=String(id===active);
+      if(root.children[index]!==p)root.insertBefore(p,root.children[index]||null);
+      const head=p.querySelector(':scope > .panehead');
+      if(pair||restored===id){
+        if(!head){
+          const h=el('div',null,'panehead');
+          h.append(el('span',label(id)),iconButton('close','Close '+label(id),()=>closeApp(id)));p.prepend(h);
+        }
+      }else head?.remove();
+      if(!fresh)continue;
       const inner=el('div',null,'pane-content');p.append(inner);
       if(nativeId(id)){inner.dataset.nativeWindow=id.slice(7);inner.classList.add('native-surface')}
       else if(id==='settings')settings(inner);
@@ -379,12 +450,17 @@
       else if(MagProviders.has(id))invoke(()=>MagProviders.render(id,inner,context()))();
       else invoke(()=>window.MagWork.render(id,inner,context()))();
     }
-    home();pins();chrome();presentNative();
+    if(root.hidden){home();pins()}
+    else q('#pinned').hidden=true;
+    chrome();presentNative();
+    if(changed&&visible.length===1&&!nativeId(active)&&!previous.has(active))MagScroll.enter(root.firstElementChild);
+    else MagScroll.cancel();
   }
   function dismissPanel(){
     closePanel(true,'dismiss');
   }
   function closePanel(resume=true,reason='clear'){
+    if(!popup)return;
     if(popup==='voice')MagVoice.finish();
     if(popup==='voice')window.webkit?.messageHandlers?.magnesiumVoiceDismissed?.postMessage(reason);
     const wasProjects=popup==='projects';popup='';
@@ -508,7 +584,7 @@
     const allowed=id=>nativeId(id)?windows.some(w=>'native-'+w.id===id):storedApp(id);
     if(!allowed(leftId)||!allowed(rightId))return;
     closePanel(false);appearance=false;restored='';visible=[leftId,rightId];active=rightId;
-    open=[...new Set([...open,...visible])];paint();
+    open=[...new Set([...open,...visible])];paint(true);
   }
   function workspaceList(d){for(const [id,name] of Object.entries(providers))d.append(list(name,state.workspace===id?'Selected':'',()=>choose(id)))}
   let finishWrites=Promise.resolve();
@@ -585,15 +661,13 @@
       open=open.filter(id=>!nativeId(id)||ids.has(id));const prev=visible.length;visible=visible.filter(id=>!nativeId(id)||ids.has(id));
       const focused=result.find(w=>w.active&&visible.includes('native-'+w.id));
       if(focused&&!popup)active='native-'+focused.id;
-      if(prev!==visible.length){if(!visible.includes(active))active=visible[0]||'';paint()}
+      if(prev!==visible.length){if(!visible.includes(active))active=visible[0]||'';paint(true)}
       else {for(const pane of q('#panes').children)pane.dataset.active=String(pane.dataset.app===active);chrome()}
     }catch(e){console.warn(e.message)}
   }
   async function status(){
     machine=await call('system.status');if(!machine||typeof machine!=='object')machine={};
-    const display=machine.display;
-    MagScroll.configure(machine.virtualization==='vmware'||
-      display?.shellRendering==='software'||display?.graphicsAcceleration==='software');
+    MagScroll.configure(machine.display||{});
     if(grant)await getGrant().catch(()=>showGrant(null));
     MagDisplay.update(machine);chrome();
   }
@@ -614,7 +688,12 @@
   }
   async function init(){
     const s=await call('state.get');state=Object.assign({finish:'magnesium',customApps:[],appData:{}},s);
-    buildSetupWall();bindFinishes();markFinishes();applyAppearance();await loadAwareness();await status();
+    if(!state.onboarded)buildSetupWall();
+    bindFinishes();markFinishes();applyAppearance();
+    // Do not block first paint on NetworkManager, XRandR or VMware Tools.
+    MagScroll.configure();
+    invoke(status)();
+    await loadAwareness();
     if(state.onboarded&&Array.isArray(state.layout)){open=Array.from(new Set(state.layout)).filter(storedApp).slice(0,2);visible=open.slice();active=visible[0]||''}
     layoutKey=JSON.stringify(visible);paint();invoke(refreshWindows)();invoke(refreshProject)();
     window.addEventListener('magnesium-file-open',invoke(async e=>{
@@ -646,7 +725,13 @@
       return false;
     }
     if(!Array.isArray(ids)||!ids.length||ids.length>2||ids.some(id=>!Object.hasOwn(local,id)||MagProviders.has(id)))throw new Error('Choose one or two local apps.');
-    await app(ids[0]);if(ids.length===2)split(ids[1]);return true;
+    if(ids.length===2){
+      if(ids[0]===ids[1])throw new Error('Choose two different apps.');
+      const hiding=reveal();
+      tilePair(ids[0],ids[1]);
+      await Promise.all([hiding,remember('lastApp',ids[0])]);
+    }else await app(ids[0]);
+    return true;
   };
   window.magnesiumCopyScreen=invoke(async()=>{
     const provider=state.workspace;
@@ -665,9 +750,11 @@
   q('#focus').onclick=invoke(()=>focus());q('#agent').onclick=()=>togglePanel('agents');q('#eye').onclick=invoke(()=>grant?stopGrant():popup==='awareness'?closePanel():panel('awareness'));
   q('#stack').onclick=invoke(async()=>{
     if(popup==='stack'){dismissPanel();return}
+    const stackKey=()=>JSON.stringify(windows.map(w=>[w.id,w.title]));
+    const before=stackKey();
     panel('stack');
     await refreshWindows();
-    if(popup==='stack')panel('stack');
+    if(popup==='stack'&&before!==stackKey())panel('stack');
   });
   q('#mic').onclick=invoke(listen);
   q('#mic').oncontextmenu=e=>{e.preventDefault();togglePanel('voice')};

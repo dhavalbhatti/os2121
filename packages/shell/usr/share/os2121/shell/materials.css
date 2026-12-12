@@ -20,12 +20,17 @@
   --tile-3: #363635;
   --tile-4: #414140;
   --tile-5: #4c4c4a;
-  --mark-filter: grayscale(0) saturate(1) contrast(1) brightness(1);
+  --metal-base: #222222;
+  --metal-0: #37373a;
+  --metal-1: #686663;
+  --metal-2: #969492;
+  --metal-3: #b2aaa1;
+  --metal-4: #e2cfb7;
+  --metal-light: #fff0dc;
   --material-floor: #212121;
   --material-ink: #f9f8f5;
   --material-muted: #d4d1ca;
   --material-glaze: .12;
-  --material-glint: rgb(249 230 196 / .19);
 }
 
 :root[data-finish="storm-matte"] {
@@ -47,12 +52,17 @@
   --tile-3: #515554;
   --tile-4: #585c5b;
   --tile-5: #606463;
-  --mark-filter: grayscale(1) saturate(1) contrast(.74) brightness(1.12);
+  --metal-base: #393c3d;
+  --metal-0: #46494a;
+  --metal-1: #676c6e;
+  --metal-2: #94999a;
+  --metal-3: #a7adae;
+  --metal-4: #cdd2d2;
+  --metal-light: #eef1f1;
   --material-floor: #3f4242;
   --material-ink: #fff;
   --material-muted: #ecefeb;
   --material-glaze: .025;
-  --material-glint: rgb(228 236 232 / .11);
 }
 
 :root[data-finish="magnesium-matte"] {
@@ -74,12 +84,17 @@
   --tile-3: #bbbcb5;
   --tile-4: #c4c5bd;
   --tile-5: #cecec8;
-  --mark-filter: grayscale(0) saturate(.35) contrast(.76) brightness(1.16);
+  --metal-base: #676864;
+  --metal-0: #777874;
+  --metal-1: #8e8e88;
+  --metal-2: #b4b3ad;
+  --metal-3: #c9c7bf;
+  --metal-4: #e2dfd4;
+  --metal-light: #fffff6;
   --material-floor: #a5a69f;
   --material-ink: #181a17;
   --material-muted: #2c302b;
   --material-glaze: .035;
-  --material-glint: rgb(255 254 245 / .18);
 }
 
 :root[data-finish="snow"] {
@@ -101,12 +116,17 @@
   --tile-3: #e7e8e7;
   --tile-4: #eff0ef;
   --tile-5: #fafaf9;
-  --mark-filter: grayscale(1) saturate(1) contrast(.83) brightness(1.52);
+  --metal-base: #515453;
+  --metal-0: #676b6b;
+  --metal-1: #8c9292;
+  --metal-2: #bcbfbd;
+  --metal-3: #d4d7d4;
+  --metal-4: #eeefef;
+  --metal-light: #ffffff;
   --material-floor: #d0d3d1;
   --material-ink: #141815;
   --material-muted: #454d47;
   --material-glaze: .11;
-  --material-glint: rgb(255 255 255 / .36);
 }
 
 :root[data-finish="space"] {
@@ -128,12 +148,17 @@
   --tile-3: #181919;
   --tile-4: #202121;
   --tile-5: #292a2a;
-  --mark-filter: grayscale(1) saturate(1) contrast(1.16) brightness(.66);
+  --metal-base: #171818;
+  --metal-0: #262727;
+  --metal-1: #464747;
+  --metal-2: #626565;
+  --metal-3: #767979;
+  --metal-4: #a0a5a6;
+  --metal-light: #cfd4d4;
   --material-floor: #090a0a;
   --material-ink: #f5f6f4;
   --material-muted: #bfc4c1;
   --material-glaze: .07;
-  --material-glint: rgb(204 224 224 / .13);
 }
 
 :root[data-finish="storm"] {
@@ -155,46 +180,38 @@
   --tile-3: #50585c;
   --tile-4: #5e666a;
   --tile-5: #60696d;
-  --mark-filter: grayscale(.88) saturate(1) contrast(1.13) brightness(1.09);
+  --metal-base: #24272a;
+  --metal-0: #393d3e;
+  --metal-1: #6a7174;
+  --metal-2: #969ea0;
+  --metal-3: #b6c0c2;
+  --metal-4: #dbe5e7;
+  --metal-light: #f2ffff;
   --material-floor: #373d40;
   --material-ink: #fff;
   --material-muted: #f1f6f5;
   --material-glaze: .17;
-  --material-glint: rgb(218 237 244 / .22);
 }
-
-@property --plane-1 { syntax: "<color>"; inherits: false; initial-value: #222222; }
-@property --plane-2 { syntax: "<color>"; inherits: false; initial-value: #2b2b2a; }
-@property --plane-3 { syntax: "<color>"; inherits: false; initial-value: #363635; }
-@property --plane-4 { syntax: "<color>"; inherits: false; initial-value: #414140; }
-@property --plane-5 { syntax: "<color>"; inherits: false; initial-value: #4c4c4a; }
-@property --plane-floor { syntax: "<color>"; inherits: false; initial-value: #212121; }
 
 /* Three broad illuminated wall bands meet a solid floor. Tall columns and soft
    tonal changes give the flat surface depth without animated gradients or filters. */
 .material-field {
-  --plane-1: var(--tile-1);
-  --plane-2: var(--tile-2);
-  --plane-3: var(--tile-3);
-  --plane-4: var(--tile-4);
-  --plane-5: var(--tile-5);
-  --plane-floor: var(--material-floor);
   --wall-columns: linear-gradient(90deg,
-    var(--plane-1) 0 10.8%, var(--plane-2) 10.8% 22%,
-    var(--plane-3) 22% 33.2%, var(--plane-2) 33.2% 44.4%,
-    var(--plane-3) 44.4% 55.6%, var(--plane-4) 55.6% 67%,
-    var(--plane-3) 67% 78.3%, var(--plane-4) 78.3% 89.5%,
-    var(--plane-5) 89.5% 100%);
+    var(--tile-1) 0 10.8%, var(--tile-2) 10.8% 22%,
+    var(--tile-3) 22% 33.2%, var(--tile-2) 33.2% 44.4%,
+    var(--tile-3) 44.4% 55.6%, var(--tile-4) 55.6% 67%,
+    var(--tile-3) 67% 78.3%, var(--tile-4) 78.3% 89.5%,
+    var(--tile-5) 89.5% 100%);
   position: absolute;
   inset: 0;
   overflow: hidden;
-  isolation: isolate;
+  contain: strict;
   pointer-events: none;
   user-select: none;
   color: var(--material-ink);
-  background-color: var(--plane-floor);
+  background-color: var(--material-floor);
   background-image:
-    linear-gradient(to bottom, transparent 0 75%, var(--plane-floor) 75%),
+    linear-gradient(to bottom, transparent 0 75%, var(--material-floor) 75%),
     linear-gradient(to bottom,
       rgb(0 0 0 / .13) 0 25.5%, transparent 25.5% 48.5%,
       rgb(255 255 255 / .047) 48.5% 75%, transparent 75%),
@@ -216,44 +233,6 @@
   width: 48%;
   height: 69.8%;
   pointer-events: none;
-  background: var(--magnesium-art) center / contain no-repeat;
-  filter: var(--mark-filter);
+  display: block;
+  shape-rendering: geometricPrecision;
 }
-.material-field::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  pointer-events: none;
-  background: linear-gradient(113deg, transparent 13%,var(--material-glint) 54%,transparent 80%);
-}
-.material-flash .material-field::after,
-.material-field.material-flash::after {
-  animation: material-glint 420ms cubic-bezier(.18,.66,.32,1) 1;
-}
-/* Retargeting a finish mid-sweep starts from the currently painted values.
-   Only the wallpaper's six local paint colors and the mark transition. */
-@media (prefers-reduced-motion: no-preference) {
-  :root:not(.reduce-motion):not(.light-rendering) .material-field {
-    transition-property: --plane-1, --plane-2, --plane-3, --plane-4, --plane-5, --plane-floor;
-    transition-duration: 450ms;
-    transition-timing-function: cubic-bezier(.22,.61,.36,1);
-  }
-  :root:not(.reduce-motion):not(.light-rendering) .material-mark {
-    transition: filter 450ms cubic-bezier(.22,.61,.36,1);
-  }
-  :root:not(.reduce-motion):not(.light-rendering) .material-field::before {
-    transition: opacity 450ms ease-out;
-  }
-}
-@keyframes material-glint {
-  0% { opacity: 0; transform: translateX(-12%); }
-  27% { opacity: 1; }
-  100% { opacity: 0; transform: translateX(9%); }
-}
-:root.reduce-motion .material-field::after,
-:root.light-rendering .material-field::after { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  .material-field::after { animation: none !important; }
-}
-:root { --magnesium-art: url("magnesium.webp"); }

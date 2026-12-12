@@ -100,7 +100,7 @@ def files(con,method,args,dialog):
             try:
                 st=p.lstat()
                 if not (stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode)) or p.name.startswith('.'): continue
-                rows.append(dict(name=p.name,size=st.st_size,mtime=datetime.datetime.fromtimestamp(st.st_mtime,datetime.timezone.utc).isoformat(),isDir=p.is_dir()))
+                rows.append(dict(name=p.name,size=st.st_size,mtime=datetime.datetime.fromtimestamp(st.st_mtime,datetime.timezone.utc).isoformat(),isDir=stat.S_ISDIR(st.st_mode)))
             except OSError: continue
         return sorted(rows,key=lambda r:(not r['isDir'],r['name'].casefold()))
     if method=='import':
@@ -194,7 +194,7 @@ def dispatch(con,action,args,dialog):
     if action=='settings.set':
         key=args.get('key')
         if key=='workspace': raise ValueError('Use the workspace selector.')
-        return set_setting(con,key,args.get('value'))
+        return set_setting(con,key,args.get('value'),snapshot=not args.get('ackOnly'))
     if action=='workspaces.select':
         result=set_setting(con,'workspace',args.get('id'))
         note_event(con,'Selected workspace',result['workspace'])

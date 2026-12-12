@@ -1,56 +1,31 @@
 'use strict';
-// Fusion can deliver many wheel ticks between two software paints. Advance
-// the targeted surface once per frame, with no animation queue to drain.
+// Native overflow scrolling lets WebKit merge wheel events without waiting
+// for JavaScript. Never synthesize movement, cancel input or alter momentum.
 window.MagScroll = (() => {
-  let pending = null, frame = 0, enabled = false;
-  const fractions = new WeakMap();
-  const stage = document.getElementById('stage');
-  function flush() {
-    const {surface, pixels, pages} = pending;
-    frame = 0;
-    pending = null;
-    if (!surface.isConnected || surface.closest('[hidden]')) return;
-    const height = surface.clientHeight;
-    if (!height) return;
-    const raw = pixels + pages * height;
-    const rest = fractions.get(surface) || 0;
-    const distance = raw + (Math.sign(rest) === Math.sign(raw) ? rest : 0);
-    fractions.set(surface, distance - Math.trunc(distance));
-    // A stalled frame must not skip several screens of text on recovery.
-    surface.scrollTop += Math.min(height, Math.max(-height, Math.trunc(distance)));
+  const root = document.documentElement;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let entering = null;
+  function configure(display = {}) {
+    const gpu = display.graphicsAcceleration === 'hardware' && display.shellRendering !== 'software';
+    root.classList.toggle('light-rendering', !gpu);
   }
   function cancel() {
-    if (frame) cancelAnimationFrame(frame);
-    pending = null;
-    frame = 0;
+    entering?.cancel();
+    entering = null;
   }
-  function wheel(event) {
-    if (!event.cancelable || event.defaultPrevented || event.ctrlKey || event.altKey ||
-        event.metaKey || event.shiftKey || !event.deltaY || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-    const target = event.target;
-    // Editors, nested document viewers and horizontal gestures keep native input.
-    if (!(target instanceof Element) || target.closest('textarea,select,input,[contenteditable],audio,video,.textpreview,.tablewrap,.native-surface')) return;
-    let surface = target.closest('.hub-scroll,.turns,#drawer,.pane-content,#home,#appearance-surface,#pinned');
-    if (!surface) return;
-    if (surface.id === 'drawer') surface = surface.querySelector('.hub-scroll') || surface;
-    event.preventDefault();
-    const direction = Math.sign(event.deltaY);
-    if (!pending || pending.surface !== surface || pending.direction !== direction) {
-      pending = {surface, direction, pixels:0, pages:0};
-    }
-    if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) pending.pages += event.deltaY;
-    else pending.pixels += event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 20 : 1);
-    if (!frame) frame = requestAnimationFrame(flush);
+  function enter(pane) {
+    cancel();
+    if (!pane || reduced.matches || root.classList.contains('reduce-motion') || document.hidden) return;
+    // Never blend two Retina frames. On software, limit repainting to
+    // the title, keeping the newly selected app ready for immediate input.
+    const light = root.classList.contains('light-rendering');
+    const target = light ? document.getElementById('app-title') : pane;
+    if (!target?.animate) return;
+    const frames = light ? [{opacity:.65},{opacity:1}] :
+      [{transform:'translateX(7px)'},{transform:'translateX(0px)'}];
+    entering = target.animate(frames, {duration:light ? 100 : 135,easing:'cubic-bezier(.2,.7,.3,1)'});
+    entering.onfinish = event => { if (event.target === entering) entering = null; };
   }
-  function configure(light) {
-    if (light === enabled) return;
-    enabled = light;
-    document.documentElement.classList.toggle('light-rendering', light);
-    if (light) stage.addEventListener('wheel', wheel, {passive:false});
-    else {
-      stage.removeEventListener('wheel', wheel);
-      cancel();
-    }
-  }
-  return Object.freeze({configure, cancel});
+  reduced.addEventListener('change',cancel);
+  return Object.freeze({configure, cancel, enter});
 })();

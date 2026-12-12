@@ -226,12 +226,22 @@ label { display: grid; gap: 4px; }
 
 /* The backing store can be several million pixels at Retina resolutions.
    Keep invalidations inside the moving surface and use solid, opaque fills. */
-.light-rendering :is(.pane-content, #drawer, .hub-scroll, .turns) {
+:is(.pane-content, #drawer, .hub-scroll, .turns) {
   contain: paint;
   overscroll-behavior: contain;
   scroll-behavior: auto;
 }
-.light-rendering :is(.pane-content, .appgrid, .single) { background: var(--surface); }
+.pane-content { background: var(--surface); }
+#panes { contain: layout paint; background: var(--surface); }
+.pane { contain: layout paint; }
+/* Each group has predictable geometry, even before it enters the viewport. */
+.file-rows { --row-height: max(48px, 2.95em); content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(var(--count) * var(--row-height)); }
+.file-rows .listbtn { height: var(--row-height); padding-block: 0; }
+.file-rows .listbtn span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-rows .listbtn small { flex: none; }
+.file-rows .listbtn:focus-visible { outline-offset:-2px; }
 .light-rendering #drawer.left-panel, .light-rendering .hub-scroll { background: var(--surface-2); }
 .light-rendering #drawer { box-shadow: none; }
-.light-rendering[data-finish=magnesium] .material-mark { filter: none; }
+/* No full-surface gradient behind scrolling lists, including on GPUs. */
+.pane-content > .appgrid, .pane-content > .single { background: var(--surface); }

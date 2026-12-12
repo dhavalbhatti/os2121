@@ -11,8 +11,10 @@ def renderer_report(text):
             values[key] = value.strip()
     renderer = values.get('OpenGL renderer string', '')
     acceleration = {'yes': 'hardware', 'no': 'software'}.get(values.get('Accelerated'), 'unknown')
-    if any(name in renderer.lower() for name in ('llvmpipe', 'softpipe', 'swrast', 'software rasterizer')):
+    if any(name in renderer.lower() for name in ('llvmpipe', 'softpipe', 'swrast', 'software rasterizer', 'lavapipe', 'swiftshader')):
         acceleration = 'software'
+    elif values.get('direct rendering','').lower() == 'no':
+        acceleration = 'unknown'
     elif (acceleration == 'unknown' and values.get('direct rendering') == 'Yes'
           and renderer.upper().startswith('SVGA3D')):
         # Some X servers omit GLX_MESA_query_renderer but identify VMware's 3D driver.
@@ -33,12 +35,22 @@ def probe():
     return 'unknown', ''
 
 
+def shell_policy():
+    # Only request persistent compositing after a positive GPU probe. A
+    # second session attempt always takes precedence over the GLX report.
+    if os.environ.get('OS2121_SHELL_RENDERER') == 'software':
+        return 'software'
+    if os.environ.get('OS2121_OPENGL','').partition(':')[0] == 'hardware':
+        return 'accelerated'
+    return 'automatic'
+
+
 def graphics_details():
     kind, _, name = os.environ.get('OS2121_OPENGL', '').partition(':')
     return {
         'graphicsAcceleration': kind if kind in ('hardware', 'software') else 'unknown',
         'graphicsRenderer': name,
-        'shellRendering': 'software' if os.environ.get('OS2121_SHELL_RENDERER') == 'software' else 'automatic',
+        'shellRendering': shell_policy(),
     }
 
 
