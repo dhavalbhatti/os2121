@@ -2,6 +2,16 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.2.0 internet installer
+
+Verify the ISO with [SHA256SUMS](release/SHA256SUMS). See [first start](packages/desktop/usr/share/doc/os2121-desktop/whats-new.txt) for the installed release notes.
+
+- The sign-in screen remembers your local account. Enter your password to continue. VMware guest tools, Retina scaling and display preview with automatic rollback are included.
+- Screen awareness starts on for a new workspace. Click the eye to change it. Review a screenshot using **Ask about screen** or press **Super+Shift+S** to copy it into a web conversation. Web sign-in does not grant an existing thread live desktop control.
+- Choose **Connect** in the bottom chat panel to set up the official desktop client. Once authorized, type or dictate a prompt, then read the reply in the bar. Management actions use reviewed tools. Click the same menu button twice to open and close it.
+- **Files → Chats** saves local sessions. Choose **Import chat export** for a ChatGPT or Claude export or put the ZIP or JSON in `~/OS2121/Chats/Inbox` for the next login. Select **Continue in desktop chat** to prepare an editable excerpt. Browser history and account credentials are never scraped.
+- **Hub → System → Updates** displays percentage progress and status by source. The signed primary feeds are configured in the updater. This release keeps the combined signed archive available to earlier installations.
+
 ## Magnesium 0.1.10 update
 
 **Hub → System → Updates** retries the live release check when the connection fails. If a signed mirror has a newer Magnesium release, the window offers it and tells you whether it could verify the latest stable release. Automatic checks use the same update path.
@@ -30,10 +40,10 @@ The eye opens the screenshot controls from the first session. Choose a window or
 
 ## Install in VMware Fusion
 
-1. Use an ARM64 Linux virtual machine with UEFI on an Apple silicon Mac. Power off the VM, attach the 0.1.6 internet ISO to its CD/DVD drive, connect the guest network adapter, and choose manual installation if Fusion offers the choice.
+1. Use an ARM64 Linux virtual machine with UEFI on an Apple silicon Mac. Power off the VM, attach the 0.2.0 internet ISO to its CD/DVD drive, connect the guest network adapter, and choose manual installation if Fusion offers the choice.
 2. A starting configuration is 4 virtual CPUs, 8 GB RAM and a 40 GB virtual disk. For high-DPI displays, enable full-resolution Retina display and automatic guest resizing in Fusion if offered. Enable **Settings → Isolation → Enable Copy and Paste** in Fusion for host–guest text exchange. Voice input requires a guest sound device and permission for Fusion to use the Mac microphone.
 3. Start the VM from the ISO. The first boot entry opens graphical setup. A keyboard installer is also available. Use the native dialogs to set the Linux username and password. Review the virtual disk and confirm before writing partitions. The installer downloads Debian dependencies from a package mirror.
-4. Disconnect the ISO when setup asks you to restart. At the sign-in screen, use the Linux username and password created in step 3. The Magnesium desktop then offers ChatGPT, Claude and Gemini, with a choice to connect later.
+4. Disconnect the ISO when setup asks you to restart. At the sign-in screen, enter the password for the selected Linux user. The Magnesium desktop then offers ChatGPT, Claude and Gemini, with a choice to connect later.
 
 ## Use the desktop
 
@@ -50,9 +60,17 @@ The eye opens the screenshot controls from the first session. Choose a window or
 
 ## Updates
 
-Open **Hub → System → Updates**, check the repositories, review the packages and install. Use the administrator password created during installation. Reopen the affected app, sign out for session changes, or restart for kernel/firmware changes as indicated. Debian supplies its own packages. OS2121 packages come from the signed APT feed in this repository. The installer contains the OS2121 public signing key. The update-signing private key is outside this repository.
+Open **Hub → System → Updates**, check the repositories, review the packages and install. Use the administrator password created during installation. Reopen the affected app, sign out for session changes, or restart for kernel/firmware changes as indicated. Debian supplies its own packages. OS2121 packages come from the signed APT feeds in this repository. The installer contains the OS2121 public signing key. The update-signing private key is outside this repository.
 
-Signed Magnesium package updates run automatically. The timer checks after boot, then hourly, and skips work for 24 hours after a successful check. The Updates window shows the last result, permits changing the automatic update schedule preference and supports a manual package review. The installer configures two mirrors of the signed archive. APT verifies the signed release, indexes and package contents on either path. System details lists the installed versions. Manual review and installation also cover available Debian updates.
+Signed Magnesium package updates run automatically. The timer checks after boot, then hourly, and skips work for 24 hours after a successful check. The Updates window shows the last result, permits changing the automatic update schedule preference and supports a manual package review. The updater checks the direct path and a CDN mirror for both Magnesium catalogs. APT verifies the signed release, indexes and package contents on either path. System details lists the installed versions. Manual review and installation also cover available Debian updates.
+
+| Source | Fixed primary URL | Scope |
+| --- | --- | --- |
+| Debian | `https://deb.debian.org/debian` | Debian 13 and its updates, with the security archive at `https://deb.debian.org/debian-security` |
+| AI agents | `https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt-agents` | OS2121 desktop agent integration. The vendor supplies each official client separately. |
+| Apps | `https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt-apps` | Desktop, platform, shell, updater and feedback |
+
+The progress percentage combines verification stages, APT transfer reports and package installation. The updater reserves 100% for a completed operation. A partial check lists failed sources in the details. Normal checks do not depend on a separate GitHub API lookup.
 
 ## Rebuild
 
@@ -63,10 +81,11 @@ The main branch contains the installer and package source. See [installer build 
 Change the component under `packages/` and increment its Debian version in `DEBIAN/control`. To deliver a new component to existing installations, add a dependency to `os2121-desktop` and bump its version too. Build the packages, keep previously published versions in the package pool and rebuild the signed repository using the trusted maintainer signing key. The key fingerprint is `D4A1 76C4 DD88 E1F8 DF4A 1B59 9523 17A0 A393 7E3A`.
 
 ```sh
-tools/build-feed --debs out/debs --out apt --gpg-key D4A176C4DD88E1F8DF4A1B59952317A0A3937E3A
+tools/build-packages out/debs
+tools/build-channels out/debs --gpg-key D4A176C4DD88E1F8DF4A1B59952317A0A3937E3A
 ```
 
-Commit the source, package pool and signed `apt/dists` metadata together. The **Verify published package feed** workflow runs when the signed release changes on `main`. To run it manually after publishing, run `tools/verify-published-feed NEW_COMMIT --previous PREVIOUS_RELEASE_COMMIT --purge` from the matching release checkout on Debian 13. Supply full commit hashes. The command verifies the signed metadata and both architectures at the immutable release and raw branch URLs, purges the mutable CDN paths, and checks what older clients receive when they revalidate a previous release. Run it without `--purge` from another network to check a second location. The output identifies the responding edge when available.
+Commit the source, package pools and signed indexes in `apt-agents/`, `apt-apps/` and `apt/` together. The **Verify published package feed** workflow runs when the signed release changes on `main`. To run it manually after publishing, run `tools/verify-published-feed NEW_COMMIT --previous PREVIOUS_RELEASE_COMMIT --purge` from the matching release checkout on Debian 13. Supply full commit hashes. The command verifies the signed metadata and both architectures at the immutable release and raw branch URLs, purges the mutable CDN paths, and checks what older clients receive when they revalidate a previous release. Run it without `--purge` from another network to check a second location. The output identifies the responding edge when available.
 
 If a CDN still serves older bytes, the workflow waits and retries the affected path. Twice a day it checks for a verification receipt for the current feed and verifier. It repeats the network checks only when a receipt is missing or expired. A manual workflow run always performs the checks.
 

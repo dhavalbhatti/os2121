@@ -9,8 +9,8 @@
   let state = {}, machine = {}, open = [], visible = [], active = '', popup = '', systemSection = 'Display', toastTimer;
   let layoutWrite=Promise.resolve(), layoutKey=null;
   let setupChoice = null;
-  const setupSharing = new Set();
-  let awareness = false, stackHover, stackPinned = false;
+  const setupSharing = new Set(Object.keys(providers));
+  let awareness = false;
   let windows = [], sound = false;
   let appearance = false, restored = '', project = null, projectRequest = 0;
   const nativeApps = {chromium:'Chromium',terminal:'Terminal',capture:'Screenshot',recorder:'Audio recorder',updates:'Updates',feedback:'Feedback'};
@@ -37,6 +37,7 @@
     const path=document.createElementNS(ns,'path'); path.setAttribute('d',strokes[name]||strokes.apps); svg.append(path);
     return svg;
   }
+  strokes.chat='M3 4h18v13H9l-6 4z M7 9h10 M7 12h6';
   strokes.pin='m8 3 9 3-2 2-1 5 2 3-1 1-5-2-5 6-1-1 4-7-4-4 1-1 3 1 3-4z';
   strokes.terminal='M3 4h18v16H3z M6 9l3 3-3 3 M12 15h5';
   document.querySelectorAll('[data-icon]').forEach(item=>item.replaceWith(icon(item.dataset.icon)));
@@ -75,7 +76,9 @@
     }else{closePanel(false);await refreshWindows()}
   }
   async function choose(id,visit=true){
-    await call('workspaces.select',{id});state.workspace=id;
+    await call('workspaces.select',{id});
+    if(state.workspace!==id){MagVoice.reset();q('#command').value=''}
+    state.workspace=id;
     visible=visible.filter(available);if(!visible.includes(active))active=visible[0]||'';
     await setting('onboarded',true);closePanel(false);await loadAwareness();paint();await refreshProject();
     if(visit && machine.online!==false)await launch(id)
@@ -94,9 +97,9 @@
     if(!visible.length)await app('files');
   }
   function onPin(id){
-    if(id==='projects')return panel('projects');
-    if(id==='chat')return state.workspace?launch(state.workspace):panel('agents');
-    if(id==='tools')return panel('tools');
+    if(id==='projects')return togglePanel('projects');
+    if(id==='chat')return togglePanel(state.workspace?'chat':'agents');
+    if(id==='tools')return togglePanel('tools');
     if(Object.hasOwn(nativeApps,id))return launch(id);
     return app(id);
   }
@@ -145,7 +148,7 @@
     const check=el('label',null,'setup-permission');
     check.append(permission,el('span','Enable screen awareness for '+providers[id]));
     const enter=async web=>{
-      if(permission.checked)await call('settings.awareness',{provider:id,enabled:true});
+      await call('settings.awareness',{provider:id,enabled:permission.checked});
       await choose(id,web);
       setupChoice=null;
       if(!web)await launch(id+'-assistant');
@@ -156,7 +159,7 @@
     }
     actions.append(option('Open web workspace','Sign in to '+providers[id]+' in Chromium.',true),
       option('Connect desktop assistant','Use '+assistantNames[id]+' with the files and windows you select.',false),
-      check,el('p','The eye in the bottom bar lets you review one window image, then paste it into an existing chat. A connected desktop assistant can also request a window.','share-hint'),
+      check,el('p','The assistant can see the active app name and request a screenshot. Review images before sending. Connect once to chat in the voice bar.','share-hint'),
       group(button('Try microphone',()=>panel('voice'),'text-action'),button('Back',()=>{setupChoice=null;home()},'text-action')));
     host.append(intro,actions);
   }
@@ -202,16 +205,20 @@
     if(acts.dataset.controls!==controlKey){
       acts.dataset.controls=controlKey;acts.replaceChildren();
     if(hasWindow){
-      const splitButton=iconButton('split',pair?'End split view':'Split window',()=>pair?endSplit():panel('split'),pair?'End split':'Split');
+      const splitButton=iconButton('split',pair?'End split view':'Split window',()=>pair?endSplit():togglePanel('split'),pair?'End split':'Split');
       splitButton.className='split';acts.append(splitButton);
       if(!pair)acts.append(iconButton('min','Minimize '+label(active),()=>minimize(active)),
         iconButton(restored===active?'max':'restore',restored===active?'Maximize window':'Restore window',()=>{restored=restored===active?'':active;paint()}),
         iconButton('close','Close '+label(active),()=>closeApp(active)));
     }else{
-      acts.append(iconButton('bell','Notifications',()=>panel('activity')),iconButton('sliders','Quick settings',()=>panel('quick')));
+      acts.append(iconButton('bell','Notifications',()=>togglePanel('activity')),iconButton('sliders','Quick settings',()=>togglePanel('quick')));
     }
     }
-    for(const [id,menu] of [['hub','hub'],['stack','stack'],['hardware','quick'],['agent','agents'],['eye','awareness']])q('#'+id).setAttribute('aria-expanded',String(popup===menu));
+    for(const [id,menu] of [['hub','hub'],['stack','stack'],['hardware','quick'],['agent','agents'],['eye','awareness'],['chat-toggle','chat'],['mic','voice']])q('#'+id).setAttribute('aria-expanded',String(popup===menu));
+    for(const [label,menu] of [['Notifications','activity'],['Quick settings','quick'],['Split window','split']]){
+      const control=acts.querySelector('[aria-label="'+label+'"]');
+      if(control)control.setAttribute('aria-expanded',String(popup===menu));
+    }
     q('#count').textContent=String(open.filter(x=>!nativeId(x)).length+windows.length);
     q('#focus').setAttribute('aria-pressed',String(!!sound));
   }
@@ -233,7 +240,7 @@
     if(id===active)return;closePanel(false);appearance=false;restored='';if(!open.includes(id))open.push(id);
     visible=[active||'files',id];if(!open.includes(visible[0]))open.push(visible[0]);active=id;paint();
   }
-  function context(){return {state,machine,call,el,button,list,field,pick,group,title,notify,invoke,setting,app,launch,panel,closePanel,refresh:paint,getLayout:()=>({workspace:state.workspace||'',layout:visible.filter(id=>!nativeId(id)),activeApp:nativeId(active)?'':active,noteId:state.lastNote||''}),restoreLayout,provider:()=>providers[state.workspace]||'',activateWorkspace:choose,refreshWindows}}
+  function context(){return {state,canShare:()=>awareness,panelName:()=>popup,showForCapture,machine,call,el,button,list,field,pick,group,title,notify,invoke,setting,app,launch,panel,closePanel,refresh:paint,getLayout:()=>({workspace:state.workspace||'',layout:visible.filter(id=>!nativeId(id)),activeApp:nativeId(active)?'':active,noteId:state.lastNote||''}),restoreLayout,provider:()=>providers[state.workspace]||'',activateWorkspace:choose,refreshWindows}}
   async function restoreLayout(record){
     if(providers[record.workspace]){
       await call('workspaces.select',{id:record.workspace});
@@ -271,17 +278,22 @@
       caption('Choose a window or the VM display, then review the image. Paste it into your open chat with Ctrl+V, or save it to attach as a file.'));
     const capture=async method=>{
       if(state.workspace!==provider)return;
-      closePanel(false);
-      if(visible.some(nativeId))await MagProviders.placeCurrent();
-      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      await showForCapture();
       const ok=await call('screen.'+method,{provider});
       if(ok)notify(method==='copy'?'Screenshot copied. Paste it in your chat with Ctrl+V, then send.':'Screenshot saved.');
     };
     const copy=button('Copy screenshot',()=>capture('copy'),'primary');
     const save=button('Save screenshot…',()=>capture('save'));
     copy.disabled=save.disabled=!awareness;
-    host.append(group(copy,save),caption('In '+assistantNames[provider]+', ask “Show me the window I select.” You approve each request.'),
+    const ask=button('Ask about screen',()=>panel('chat','screen'));
+    ask.disabled=!awareness;
+    host.append(group(ask,copy,save),caption('Use Super + Shift + S to copy a reviewed screenshot from any app.'),caption('In '+assistantNames[provider]+', ask “Show me the window I select.” You approve each request.'),
       list('Open '+assistantNames[provider],'Desktop assistant',()=>launch(provider+'-assistant')));
+  }
+  async function showForCapture(){
+    closePanel(false);
+    if(visible.some(nativeId))await MagProviders.placeCurrent();
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   }
   function reveal(){call('windows.desktop').catch(e=>console.warn(e.message))}
   function paint(){
@@ -308,21 +320,30 @@
     closePanel(true,'dismiss');
   }
   function closePanel(resume=true,reason='clear'){
+    if(popup==='voice')MagVoice.finish();
     if(popup==='voice')window.webkit?.messageHandlers?.magnesiumVoiceDismissed?.postMessage(reason);
-    const wasProjects=popup==='projects';stackPinned=false;clearTimeout(stackHover);popup='';
+    const wasProjects=popup==='projects';popup='';
     q('#drawer').hidden=true;q('#drawer').replaceChildren();chrome();
     if(wasProjects)invoke(refreshProject)();if(resume)presentNative();
   }
+  function togglePanel(name){
+    if(popup===name){dismissPanel();return}
+    panel(name)
+  }
   function panel(name,tab='Apps'){
+    if(popup==='voice'&&name!=='voice')MagVoice.finish();
     if(popup==='voice'&&name!=='voice')window.webkit?.messageHandlers?.magnesiumVoiceDismissed?.postMessage('clear');
     reveal();
     const d=q('#drawer');popup=name;d.hidden=false;d.dataset.panel=name;
-    const locations={hub:'left-panel',quick:'quick-panel',agents:'center-panel',voice:'center-panel',awareness:'center-panel',tools:'center-panel',stack:'stack-panel',activity:'activity-panel',projects:'left-panel'};
+    const locations={chat:'center-panel',hub:'left-panel',quick:'quick-panel',agents:'center-panel',voice:'center-panel',awareness:'center-panel',tools:'center-panel',stack:'stack-panel',activity:'activity-panel',projects:'left-panel'};
     d.className=locations[name]||'right-panel';d.replaceChildren();chrome();
-    const labels={hub:'Hub',agents:'Workspaces',quick:'Quick settings',stack:'Window stack',voice:'Voice input',awareness:'Screen awareness',tools:'Agent tools',split:'Split view',projects:'Projects',handoff:'Second opinion',activity:'Notifications'};
+    const labels={chat:'Desktop chat',hub:'Hub',agents:'Workspaces',quick:'Quick settings',stack:'Window stack',voice:'Voice input',awareness:'Screen awareness',tools:'Agent tools',split:'Split view',projects:'Projects',handoff:'Second opinion',activity:'Notifications'};
     d.setAttribute('aria-label',labels[name]||'Desktop menu');
     const head=el('div',null,'row drawer-title');const dismiss=iconButton('close','Close '+(labels[name]||'menu'),dismissPanel);dismiss.className='icon-button';
     head.append(el('h2',labels[name]||'Menu'),dismiss);d.append(head);
+    if(name==='chat'){
+      invoke(()=>MagChat.mount(d,context(),tab==='screen'))();return
+    }
     if(name==='projects'||name==='handoff'){invoke(()=>window.MagnesiumProjects.mount(d,context(),name))();return}
     if(name==='hub'){
       const tabs=el('div',null,'tabs');tabs.setAttribute('aria-label','Hub sections');
@@ -400,7 +421,7 @@
       for(const id of ids){
         const row=el('div',null,'stack-row'),select=button('',()=>app(id),'listbtn');select.dataset.stackKey=id;
         select.append(el('span',label(id),'stack-name'),el('small',visible.includes(id)?'Visible':'Background','muted'));
-        const quit=iconButton('close','Close '+label(id),async()=>{await closeApp(id);panel('stack');stackPinned=true});
+        const quit=iconButton('close','Close '+label(id),async()=>{await closeApp(id);panel('stack');});
         row.append(select,quit);d.append(row);
       }
       if(!ids.length)d.append(el('p','No open windows.','empty'));
@@ -491,10 +512,13 @@
   actions['open word']=()=>app('word');
   async function run(raw){
     const command=raw.trim().toLowerCase().replace(/[.!?]+$/,'');if(!command)return;
-    if(!Object.hasOwn(actions,command)){await MagVoice.review(raw,context());return}
+    if(!Object.hasOwn(actions,command)){await MagChat.submit(context(),raw);return}
     closePanel(false);await actions[command]();
   }
-  function listen(){return MagVoice.toggle(context(),run)}
+  function listen(){
+    if(popup==='voice'){MagVoice.finish();dismissPanel();return}
+    return MagVoice.toggle(context(),run)
+  }
   async function init(){
     const s=await call('state.get');state=Object.assign({finish:'magnesium',customApps:[],appData:{}},s);
     buildSetupWall();bindFinishes();markFinishes();applyAppearance();await loadAwareness();await status();
@@ -520,27 +544,43 @@
     if(!Array.isArray(ids)||!ids.length||ids.length>2||ids.some(id=>!Object.hasOwn(local,id)||MagProviders.has(id)))throw new Error('Choose one or two local apps.');
     await app(ids[0]);if(ids.length===2)split(ids[1]);return true;
   };
+  window.magnesiumCopyScreen=invoke(async()=>{
+    const provider=state.workspace;
+    if(!provider||!awareness){notify('Choose a workspace and enable screen awareness first.');return}
+    if(await call('screen.copy',{provider}))notify('Image copied. Paste into the open chat with Ctrl+V.');
+  });
   window.magnesiumGlobalVoice=()=>{
-    if(popup!=='voice')panel('voice');
+    if(popup==='voice'){MagVoice.finish();dismissPanel();return true}panel('voice');
     requestAnimationFrame(()=>q('.voice-controls .voice-record')?.focus());return true;
   };
   q('#wordmark').onclick=q('#app-title').onclick=invoke(desktop);
   q('#finish-done').onclick=invoke(()=>{appearance=false;applyAppearance();return desktop()});
+  q('#chat-toggle').onclick=()=>togglePanel('chat');
   q('#hardware').onclick=()=>popup==='quick'?closePanel():panel('quick');
   q('#hub').onclick=()=>popup==='hub'?closePanel():panel('hub');
-  q('#focus').onclick=invoke(()=>focus());q('#agent').onclick=()=>panel('agents');q('#eye').onclick=()=>popup==='awareness'?closePanel():panel('awareness');
-  q('#stack').onclick=invoke(async()=>{if(popup==='stack'&&stackPinned){closePanel();return}await refreshWindows();panel('stack');stackPinned=true});
-  q('#stack').addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!popup)stackHover=setTimeout(()=>{if(!popup)panel('stack')},190)});
-  q('#stack').addEventListener('pointerleave',()=>clearTimeout(stackHover));
-  q('#drawer').addEventListener('pointerleave',e=>{if(popup==='stack'&&!stackPinned&&!e.relatedTarget?.closest?.('#stack'))closePanel()});q('#mic').onclick=invoke(listen);q('#mic').oncontextmenu=e=>{e.preventDefault();panel('voice')};
-  q('#commands').onsubmit=invoke(async e=>{const v=q('#command').value;await run(v);q('#command').value=''});q('#commands').addEventListener('submit',e=>e.preventDefault());
+  q('#focus').onclick=invoke(()=>focus());q('#agent').onclick=()=>togglePanel('agents');q('#eye').onclick=()=>popup==='awareness'?closePanel():panel('awareness');
+  q('#stack').onclick=invoke(async()=>{
+    if(popup==='stack'){dismissPanel();return}
+    panel('stack');
+    await refreshWindows();
+    if(popup==='stack')panel('stack');
+  });
+  q('#mic').onclick=invoke(listen);
+  q('#mic').oncontextmenu=e=>{e.preventDefault();togglePanel('voice')};
+  q('#commands').onsubmit=e=>{
+    e.preventDefault();
+    const input=q('#command'), text=input.value;
+    if(!text.trim())return;
+    if(state.workspace||Object.hasOwn(actions,text.trim().toLowerCase()))input.value='';
+    invoke(()=>run(text))();
+  };
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){
       if(popup)dismissPanel();else if(appearance){appearance=false;applyAppearance();paint()}
       return;
     }
     if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();popup==='hub'?closePanel():panel('hub');return}
-    if(e.metaKey&&e.key==='Tab'){e.preventDefault();if(popup==='stack')closePanel();else{panel('stack');stackPinned=true}return}
+    if(e.metaKey&&e.key==='Tab'){e.preventDefault();if(popup==='stack')closePanel();else{panel('stack');}return}
     if(e.code==='Space'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!popup&&!e.target.closest('input,button,textarea,select,[contenteditable]')){
       e.preventDefault();invoke(()=>MagVoice.hold(context(),run))();return;
     }

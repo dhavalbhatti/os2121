@@ -30,6 +30,8 @@ def feed_url(feed):
 class FallbackTests(unittest.TestCase):
     def setUp(self):
         stack = self.enterContext(ExitStack())
+        # Exercise the combined archive recovery path independently of split sources.
+        stack.enter_context(patch.object(helper, "verified", helper.legacy_verified))
         tmp = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         sources = tmp / "sources"
         sources.mkdir()

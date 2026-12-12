@@ -9,6 +9,8 @@ def schema(properties):
 
 APP = {"type":"string","enum":["files","notes","settings","calculator","history","builder","word","library","store"]}
 TOOLS = [
+    {"name":"system_information","description":"Ask to read the installed desktop version, screen dimensions and VMware service status.","inputSchema":schema({})},
+    {"name":"open_updates","description":"Open the local System updates window for the user to check and install updates.","inputSchema":schema({})},
     {"name":"open_app","description":"Open one built-in Magnesium app in the active provider’s desktop after user approval.",
      "inputSchema":schema({"app": APP})},
     {"name":"tile_apps","description":"Place two different built-in Magnesium apps side by side after user approval.",
@@ -16,7 +18,7 @@ TOOLS = [
     {"name":"create_note","description":"Propose a new local note. The desktop shows the title and full text before saving it in Magnesium Notes.",
      "inputSchema":schema({"title":{"type":"string","minLength":1,"maxLength":96},"text":{"type":"string","minLength":1,"maxLength":32000}})},
     {"name":"share_window_context",
-     "description":"Ask the user for a one-time share of one application window. The user chooses a window and reviews its title and app or a still JPEG before sending it. The desktop awareness switch must be on.",
+     "description":"Ask the user for a one-time share of an application window or display screenshot. The user chooses a window and reviews its title and app or a still JPEG before sending it. The desktop awareness switch must be on.",
      "inputSchema":{"type":"object","properties":{"mode":{"type":"string","enum":["details","screenshot"],"default":"details"}},"additionalProperties":False}},
     {"name":"share_selected_text","description":"Ask the user to choose a local CSV, text or Markdown file and review its contents for sharing with this agent.","inputSchema":schema({})},
     {"name":"save_draft","description":"Ask the user to save a new Markdown draft in Files → Generated. The user reviews the exact text before saving. Existing files are never replaced.","inputSchema":schema({"title":{"type":"string","minLength":1,"maxLength":96},"text":{"type":"string","minLength":1,"maxLength":32000}})},
@@ -30,7 +32,7 @@ def dispatch(method, params):
         supported = ('2025-11-25','2025-06-18','2025-03-26','2024-11-05')
         requested = params.get('protocolVersion')
         return {'protocolVersion': requested if requested in supported else supported[0],
-                'capabilities': {'tools': {}}, 'serverInfo': {'name':'OS2121 Magnesium','version':'0.1.6'}}
+                'capabilities': {'tools': {}}, 'serverInfo': {'name':'OS2121 Magnesium','version':'0.2.0'}}
     if method == 'ping':
         return {}
     if method == 'tools/list':

@@ -1,0 +1,80 @@
+"""Browser smoke test for the packaged frontend using an in-memory bridge."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import shutil, os
+
+root = Path(__file__).resolve().parents[1]
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM') or shutil.which('chromium'),headless=True)
+    p = browser.new_page(viewport={'width':1280,'height':800})
+    p.set_default_timeout(3000)
+    errors = []
+    p.on('pageerror',lambda e:errors.append(str(e)))
+    p.add_init_script("""let testState={workspace:'',onboarded:false,customApps:[],pins:[],layout:[],finish:'magnesium',extensions:{}};
+    let turns=[],enabled=true;
+    window.calls=[];
+    window.os2121={call:async(action,x={})=>{
+      calls.push([action,x]);
+      switch(action){
+       case 'state.get':return testState;
+       case 'settings.set':testState[x.key]=x.value;return testState;
+       case 'system.status':return {online:true,display:{},volume:60};
+       case 'settings.awareness':if('enabled' in x)enabled=x.enabled;return enabled;
+       case 'workspaces.select':testState.workspace=x.id;return testState;
+       case 'agents.status':return {chatgpt:{installed:true}};
+       case 'files.list':return [{name:'Conversations.json',size:168}];
+       case 'files.transcript':return {title:'My exported chat',messages:[{role:'user',text:'Context from my first thread'}]};
+       case 'chat.load':return turns.slice();
+       case 'chat.new':turns=[];return [];
+       case 'chat.ask':turns.push({prompt:x.text,reply:'Response from test client'});return {answer:'Response from test client',file:'turn.md'};
+       case 'chat.list':return [{session:'a',title:'Saved test',created:'2026-12-12'}];
+       case 'voice.inputs':return {sources:[]};
+       case 'voice.start':throw new Error('No test microphone');
+       case 'notes.list':case 'notes.index':case 'windows.list':case 'projects.list':case 'history.list':return [];
+       default:return true
+      }
+    }};""")
+    p.goto((root/'packages/shell/usr/share/os2121/shell/index.html').as_uri())
+    p.locator('.choices button').first.click()
+    assert p.locator('.setup-permission input').is_checked()
+    p.locator('.setup-option').first.click()
+    p.wait_for_selector('#eye[data-enabled=true]')
+    def toggle(which,name):
+        p.locator(which).click()
+        p.wait_for_selector('#drawer[data-panel='+name+']:visible')
+        p.locator(which).click()
+        p.wait_for_selector('#drawer[hidden]',state='attached')
+    for selector,key in [('#hub','hub'),('#agent','agents'),('#eye','awareness'),('#hardware','quick'),
+                         ('#window-actions [aria-label=Notifications]','activity'),('#window-actions [aria-label="Quick settings"]','quick'),
+                         ('#chat-toggle','chat'),('#stack','stack'),('#mic','voice')]:
+        toggle(selector,key)
+    p.evaluate('window.calls=[]')
+    p.fill('#command','Write a short note')
+    p.press('#command','Enter')
+    p.get_by_text('Response from test client',exact=True).wait_for()
+    assert not p.evaluate('calls.some(([action])=>action==="apps.launch")')
+    p.locator('#eye').click()
+    p.get_by_text('Ask about screen',exact=True).click()
+    assert p.locator('.attach-screen input').is_checked()
+    p.fill('#drawer textarea','What is visible?')
+    p.get_by_text('Send',exact=True).click()
+    p.get_by_text("What is visible?",exact=True).wait_for()
+    assert p.evaluate('calls.some(([a,x])=>a==="chat.ask"&&x.screen)')
+    p.get_by_text('Saved chats',exact=True).click()
+    p.get_by_text('Saved test',exact=True).wait_for()
+    assert p.locator('.appnav button').count()==5
+    p.get_by_text('Conversations.json',exact=True).click()
+    p.get_by_text('Continue in desktop chat',exact=True).click()
+    assert 'Context from my first thread' in p.locator('#drawer textarea').input_value()
+    assert p.evaluate("calls.filter(([a])=>a==='chat.ask').length") == 2
+    p.locator('#chat-toggle').click()
+    toggle('#window-actions .split','split')
+    for size in [(800,600),(1728,1084),(1280,800)]:
+        p.set_viewport_size(dict(zip(('width','height'),size)))
+        p.locator('#chat-toggle').click()
+        p.wait_for_selector('#drawer[data-panel=chat]:visible')
+        assert p.evaluate("['#topbar','body > footer','#commandbar','#drawer'].every(s=>{let n=document.querySelector(s);return n.scrollWidth<=n.clientWidth+2})"), size
+        p.locator('#chat-toggle').click()
+    assert not errors,errors
+    browser.close()
+    print('Passed first login, 10 menu toggles, embedded chat, screen attachment, Files history and 3 viewport sizes.')

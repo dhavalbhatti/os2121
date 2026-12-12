@@ -37,15 +37,15 @@ os2121-agent assistant chatgpt|claude|gemini
   and application name, or the captured still, for final approval. Only the
   reviewed result is returned to the requesting client. Screenshot delivery
   uses the MCP image content type; the client and model must support images.
-  Screen capture is limited to a single visible X11 application in the
-  Magnesium session. The desktop never falls back to a whole-screen snapshot.
+  Choose a single X11 window or explicitly choose Entire display for a still.
+  The desktop never falls back to a whole-screen snapshot.
   Toggle the eye off to refuse further requests, including pending approvals.
-  Permission is per provider and starts off. The setting is stored in
+  Awareness starts on for new providers. Existing choices persist. The setting is stored in
   $XDG_CONFIG_HOME/os2121/window-awareness.json (or ~/.config/os2121),
   with independent boolean keys inside the "providers" object.
 
   To show an existing web chat what you see, open the eye on the command bar,
-  enable screen awareness for the current workspace, and choose to copy or
+  check screen awareness for the current workspace and choose to copy or
   save a screenshot. Select a window or explicitly choose Entire display.
   Review the still, then copy it and press Ctrl+V in the existing chat, or
   save it as a JPEG and attach it. Send the message to share it. This works
@@ -81,3 +81,16 @@ Vendor references:
   https://code.claude.com/docs/en/legal-and-compliance
   https://antigravity.google/download
   https://antigravity.google/docs/mcp/
+
+os2121-agent prompt chatgpt|claude|gemini
+  Internal JSON request from the bottom bar. Choose Connect to authorize the
+  desktop client first. Normal requests run in an isolated project, return
+  text to the bar and may ask for access to approved tools. The agent can
+  ask for system_information or open_updates. Only the user can authorize
+  installing updates in the privileged updater. Requests can include the
+  active built-in app name and a reviewed still when awareness is enabled.
+
+  Desktop chat text is saved under the Linux user. Files → Chats can reopen
+  local sessions or prepare an editable excerpt from an imported export.
+  Web session cookies and browser chat history are never used as credentials.
+  Press Super+Shift+S to review and copy an image into a web conversation.

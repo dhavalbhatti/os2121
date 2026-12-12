@@ -22,6 +22,7 @@ from gi.repository import Gdk, GLib, Gtk, WebKit2
 from display import configure
 from native import dispatch
 from awareness import preference, screenshot
+import conversation
 from projects import project_action
 from recovery import reset_layout
 
@@ -209,6 +210,8 @@ class Host:
         con=database()
         try:
             with con:
+                if action.startswith("chat."):
+                    return conversation.dispatch(con,action.split(".",1)[1],params)
                 if action == 'layout.reset':
                     if self.ask('confirm','Restore the Magnesium layout?', 'Your documents, accounts, notes and saved apps stay on this device.'):
                         reset_layout(con)
@@ -252,6 +255,7 @@ def main():
     Gtk.init(None)
     host=Host()
     Gtk.main()
+    conversation.shutdown()
     host.requests.shutdown(wait=False,cancel_futures=True)
     return 1 if host.failed else 0
 

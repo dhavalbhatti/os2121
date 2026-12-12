@@ -28,6 +28,8 @@ def discover():
 
 
 def refresh():
+    if os.environ.get("OS2121_FIXED_SOURCES") == "1":
+        return
     if not SOURCE.is_file() or str(MIRRORS) not in SOURCE.read_text():
         return
     try:

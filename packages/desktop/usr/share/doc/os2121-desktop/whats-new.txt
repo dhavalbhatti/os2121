@@ -1,3 +1,18 @@
+OS2121 Magnesium 0.2.0
+Internet installer for VMware Fusion on Apple silicon
+
+Install on an ARM64 Linux VM with UEFI, internet access and a virtual disk. Use the graphical installer, create the local account and review the disk before confirming. Eject the ISO at the restart prompt. The greeter remembers the local account and asks for its password. VMware Tools and desktop integration are included. For Retina, enable full resolution and automatic guest resizing in Fusion, then open Settings → Display → Fit guest display.
+
+Screen awareness starts on for new workspaces. The eye controls access. Choose Ask about screen to review and send a window or display image with a desktop prompt. For an existing web thread, press Super+Shift+S in the guest, review and copy the screenshot, then press Ctrl+V in the thread and send it. Web sign-in alone gives this thread no live view or control of the guest.
+
+Choose ChatGPT, Claude or Gemini. Open the chat button in the bottom bar and choose Connect. Complete the official desktop client's separate installation and account sign-in. Close the setup terminal when ready. Type into the bar or review microphone dictation and choose Ask. Normal replies appear in the bar. Supported desktop actions ask for confirmation. Try asking the agent to check the display resolution or open Updates.
+
+Files has Projects, Downloads, Shared, Generated and Chats. Desktop conversations save locally. For earlier web history use Files → Chats → Import chat export, or put a supported ChatGPT or Claude ZIP or JSON export in ~/OS2121/Chats/Inbox before the next local sign-in. Open an imported conversation and choose Continue in desktop chat to review an excerpt before sending it. A web login does not sync private history.
+
+Open Hub → System → Updates. Check the Debian, AI agent integration and app sources, watch the percentage and review the proposed versions. The details identify unavailable sources. Approve installation, then follow any sign-out or restart notice. The AI source updates the OS2121 integration. Vendor clients use their own distribution channels.
+
+Click a menu button again to close it. The microphone shortcut is Super+Shift+Space. Sign out and back in to apply desktop updates.
+
 OS2121 Magnesium 0.1.10
 Checking for signed updates
 

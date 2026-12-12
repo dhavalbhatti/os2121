@@ -9,3 +9,14 @@
 .voice-review textarea {box-sizing:border-box;width:100%;min-height:6em;resize:vertical}
 .voice-controls [hidden] {display:none}
 #mic[aria-pressed=true] {box-shadow:inset 0 0 0 1px var(--accent)}
+#drawer[data-panel=chat] {width:min(610px,calc(100% - 12px));display:grid;gap:12px;grid-template-rows:auto minmax(40px,1fr) auto auto auto auto}
+#drawer[data-panel=chat] .drawer-title {margin-bottom:0}
+#drawer[data-panel=chat] textarea {width:100%;min-width:0;resize:vertical;line-height:1.5}
+.turns {min-height:0;max-height:35vh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.turns article {padding:12px 4px;border-bottom:1px solid var(--rule)}
+.turn-text {white-space:pre-wrap;word-break:break-word;line-height:1.5;margin-top:4px;user-select:text}
+.attach-screen {display:flex;align-items:center;gap:8px;font-size:.9em}
+.attach-screen input {margin:0;accent-color:var(--accent)}
+#chat-toggle {width:32px;justify-content:center}
+#commandbar button[aria-expanded=true],#topbar button[aria-expanded=true] {box-shadow:inset 0 -2px 0 currentColor}
+@media (max-width:780px) { #chat-toggle {width:24px;padding:2px} }

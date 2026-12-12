@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Publish the two signed Magnesium catalogs alongside the legacy combined feed."""
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+if len(sys.argv) != 4 or sys.argv[2] not in ('--secret-key-file', '--gpg-key'):
+    sys.exit('Usage: tools/build-channels DEB_DIRECTORY --secret-key-file PATH | --gpg-key FINGERPRINT')
+debs = Path(sys.argv[1]).resolve()
+files = sorted(debs.glob('os2121-*.deb'))
+if len(files) != 6 or len(list(debs.glob('os2121-agents_*.deb'))) != 1:
+    sys.exit('Supply one complete six-package release.')
+for feed in ('apt-agents', 'apt-apps', 'apt'):
+    with tempfile.TemporaryDirectory() as tmp:
+        for file in files:
+            agent = file.name.startswith('os2121-agents_')
+            if feed == 'apt' or (feed == 'apt-agents') == agent:
+                shutil.copyfile(file, Path(tmp) / file.name)
+        subprocess.run([str(root / 'tools/build-feed'), '--debs', tmp, '--out', str(root / feed),
+                        *sys.argv[2:]], check=True)

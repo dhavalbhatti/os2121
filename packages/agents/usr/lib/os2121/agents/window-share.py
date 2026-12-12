@@ -25,6 +25,8 @@ def enabled(provider):
             return False
         grants = prefs.get('providers')
         return isinstance(grants, dict) and grants.get(provider) is True
+    except FileNotFoundError:
+        return provider in PROVIDERS
     except (OSError, ValueError, TypeError):
         return False
 
@@ -102,7 +104,7 @@ def pick(Gtk, display, X, error, mode, name):
         choices.append((win, app, title))
         picker.append_text(f'{app}  ·  {title}')
     manual = mode in ('copy', 'save')
-    if manual:
+    if manual or mode in ('screenshot','attach'):
         choices.append((screen.root, 'Entire display', 'All visible windows'))
         picker.append_text('Entire display (all visible windows)')
     if not choices:
@@ -110,8 +112,8 @@ def pick(Gtk, display, X, error, mode, name):
     picker.set_active(next((i for i, (win, _, _) in enumerate(choices) if win.id in active), 0))
     if manual:
         detail = 'Select a window or choose the entire display to include every visible window.'
-    elif mode == 'screenshot':
-        detail = 'You will review a still image before sharing.'
+    elif mode in ('screenshot','attach'):
+        detail = 'Choose one window or the entire guest display. Preview the image before sharing.'
     else:
         detail = 'You will review the application name and title before sharing.'
     def selected():
@@ -213,7 +215,7 @@ def execute(provider, mode):
         raise ValueError('The desktop cannot show the window picker.')
     manual = mode in ('copy', 'save')
     denied = {'ok': False, 'cancelled': True, 'message': 'Window sharing was cancelled.'}
-    if not manual:
+    if not manual and mode != 'attach':
         scope = 'a still image' if mode == 'screenshot' else 'the application name and window title'
         if not dialog(Gtk, f'Window request from {name}', f'{name} is requesting {scope} of one window. Choose which window to review.', 'Choose window'):
             return denied
@@ -225,7 +227,7 @@ def execute(provider, mode):
         if not chosen or not enabled(provider):
             return denied
         win, app, title = chosen
-        whole_display = manual and win.id == display.screen().root.id
+        whole_display = win.id == display.screen().root.id
         if not whole_display and identity(win, display, X) != (app, title):
             raise ValueError('The selected window changed. Choose it again.')
         scoped_details = 'Entire display · All visible windows' if whole_display else f'Application: {app}\nWindow title: {title}'
@@ -253,6 +255,7 @@ def execute(provider, mode):
             view.add(Gtk.Image.new_from_pixbuf(loader.get_pixbuf()))
             preview_title = 'Review screenshot' if manual else f'Share this window image with {name}?'
             hint, action = {
+                'attach': ('Send this still with your prompt to ' + name + '?', 'Share with ' + name),
                 'copy': ('Paste it into your open chat, then send it when ready.', 'Copy image'),
                 'save': ('Save the image locally, then attach it in your open chat.', 'Choose where to save'),
                 'screenshot': ('The reviewed image will be shared once.', 'Share this image'),
@@ -271,7 +274,7 @@ def execute(provider, mode):
 
 if __name__ == '__main__':
     try:
-        if len(sys.argv) != 3 or sys.argv[1] not in PROVIDERS or sys.argv[2] not in ('details','screenshot','copy','save'):
+        if len(sys.argv) != 3 or sys.argv[1] not in PROVIDERS or sys.argv[2] not in ('details','screenshot','copy','save','attach'):
             raise ValueError('Unsupported window request.')
         result = execute(sys.argv[1], sys.argv[2])
     except ValueError as exc:

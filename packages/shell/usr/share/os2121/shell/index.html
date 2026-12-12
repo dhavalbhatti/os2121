@@ -18,6 +18,7 @@
   <script defer src="stack.js"></script>
   <script defer src="display-options.js"></script>
   <script defer src="word.js"></script>
+  <script defer src="chat.js"></script>
   <script defer src="shell.js"></script>
 </head>
 <body>
@@ -55,7 +56,8 @@
     <div id="commandbar">
       <button id="agent" aria-label="Choose workspace"><span id="agent-name">Workspace</span><i data-icon="down"></i></button>
       <button id="mic" aria-label="Dictate or speak a desktop shortcut" title="Dictate or speak a desktop shortcut"><i data-icon="mic"></i></button>
-      <form id="commands"><input id="command" aria-label="Type a command or prompt" placeholder="Type a command…" autocomplete="off"></form>
+      <form id="commands"><input id="command" aria-label="Type a command or prompt" placeholder="Ask or command…" maxlength="16000" autocomplete="off"></form>
+      <button id="chat-toggle" aria-label="Desktop chat" title="Desktop chat" aria-controls="drawer"><i data-icon="chat"></i></button>
       <button id="eye" aria-label="Screen awareness" aria-expanded="false" aria-controls="drawer" title="Screen awareness"><i data-icon="eyeOff"></i></button>
     </div>
     <div class="right"><button id="stack" aria-label="Window stack"><i data-icon="stack"></i><span>Stack</span><output id="count">0</output></button></div>

@@ -70,7 +70,21 @@ window.MagWork = (() => {
       form.onsubmit=e=>{e.preventDefault();if(save.disabled)return;save.disabled=true;
         c.call('files.mkdir',{location:copyFolder,directory:sub,name:input.value.trim()}).then(()=>c.refresh(),e=>{save.disabled=false;c.notify(e.message)})}
     }));body.append(toolbar);
-    if(folder==='Chats'&&!sub)body.append(c.group(c.button('Import chat export…',()=>c.launch('chat-archive')),c.button('Refresh',()=>c.refresh())));
+    if(folder==='Chats'&&!sub){
+      const id=c.state.workspace;
+      const tools=c.group(c.button('Import chat export…',()=>c.launch('chat-archive')),c.button('Refresh',()=>c.refresh()));
+      if(id)tools.append(c.button('Open '+c.provider()+' history',()=>c.launch(id)));
+      body.append(tools,c.el('p','Desktop chats are saved automatically. Import a web export once, or drop it into Chats / Inbox for the next sign-in.','drawer-note'));
+      if(id){
+        const saved=await c.call('chat.list',{provider:id});
+        if(!body.isConnected)return;
+        if(saved.length){
+          body.append(c.el('h3','Continue with '+c.provider()));
+          for(const t of saved)body.append(c.list(t.title,dateTime(t.created),()=>MagChat.resume(c,t.session)));
+        }
+      }
+      body.append(c.el('h3','Local files'));
+    }
     const entries=await c.call('files.list',{location:copyFolder,directory:sub});if(!body.isConnected||copyFolder!==folder||directory!==sub)return;
     if(!entries.length){body.append(c.el('p',folder==='Chats'?'Saved conversations and exports placed here are available offline.':'This folder is empty.','empty'));return}
     toolbar.append(c.button('Create ZIP…',()=>zipSelection(body,c,copyFolder,sub,entries)));
@@ -123,6 +137,10 @@ window.MagWork = (() => {
       search.oninput=update;update();
       if(data.total>data.titles.length)body.append(c.el('p','Showing the first '+data.titles.length+' conversations.','muted'));
     }else{
+      if(data.messages.length&&c.state.workspace){
+        body.append(c.button('Continue in desktop chat',()=>MagChat.prepare(c,data)),
+          c.el('p','Review an excerpt of up to 12 displayed messages in a new draft for '+c.provider()+'.','muted'));
+      }
       for(const turn of data.messages){
         const article=c.el('article',null,'transcript-turn');
         article.append(c.el('strong',turn.role==='user'?'You':'Assistant'),c.el('p',turn.text));body.append(article)
@@ -525,5 +543,6 @@ window.MagWork = (() => {
   }
   async function render(id,root,c){try{if(id==='files')await files(root,c);else if(id==='notes')await notes(root,c);else if(id==='history')await history(root,c);else if(id==='library')await library(root,c);else if(id==='store')await store(root,c);else if(id==='calculator')calculator(root,c);else if(id==='builder')await builder(root,c);else await custom(id,root,c)}
     catch(e){if(root.isConnected){const b=unit(root,c,'Could not open this view','Magnesium');b.append(c.el('p',e.message),c.group(c.button('Try again',()=>c.refresh()),c.button('Files',()=>{clearFile();return c.app('files')})))}}}
-  return {render,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection,openSelectedFile};
+  function showChats(){folder='Chats';directory='';clearFile()}
+  return {render,showChats,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection,openSelectedFile};
 })();

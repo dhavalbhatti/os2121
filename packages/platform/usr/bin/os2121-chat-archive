@@ -8,12 +8,13 @@ import re
 import tempfile
 import threading
 import zipfile
+import sys
 
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk
 
-MAX_SOURCE = 64 * 1024 * 1024
+MAX_SOURCE = 128 * 1024 * 1024
 MAX_OUTPUT = 15 * 1024 * 1024
 MEMBER = re.compile(r"conversations?(?:[-_][0-9]+)?\.json$", re.I)
 
@@ -29,7 +30,7 @@ def json_sources(path):
         if not members:
             raise ValueError("The ZIP contains no conversations JSON file.")
         if len(members) > 100 or sum(entry.file_size for entry in members) > MAX_SOURCE:
-            raise ValueError("Select a conversations JSON file up to 64 MiB from this export.")
+            raise ValueError("Select a conversations JSON file up to 128 MiB from this export.")
         for entry in members:
             with archive.open(entry) as source:
                 yield source.read(MAX_SOURCE + 1)
@@ -37,7 +38,7 @@ def json_sources(path):
 
 def groups(data):
     if len(data) > MAX_SOURCE:
-        raise ValueError("Choose a conversations JSON file up to 64 MiB.")
+        raise ValueError("Choose a conversations JSON file up to 128 MiB.")
     records = json.loads(data)
     if not isinstance(records, list):
         records = [records]
@@ -62,6 +63,8 @@ def groups(data):
 def import_file(path):
     chats = Path.home() / "OS2121" / "Chats"
     chats.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if chats.is_symlink() or path.is_symlink() or not path.is_file():
+        raise ValueError("Choose a local export file.")
     with tempfile.TemporaryDirectory(dir=chats, prefix=".chat-import-") as private:
         stage = Path(private)
         for raw in json_sources(path):
@@ -88,8 +91,31 @@ def import_file(path):
         return "Open Files → Chats to read the imported conversations."
 
 
+def inbox():
+    # Only a dedicated user-controlled drop folder is enrolled. Browser profiles,
+    # arbitrary ZIPs in Downloads and provider credentials are never read.
+    chats = Path.home() / "OS2121" / "Chats"
+    if chats.is_symlink():
+        return
+    directory = chats / "Inbox"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if directory.is_symlink():
+        return
+    failures = []
+    for path in directory.iterdir():
+        if not path.name.startswith(".") and path.suffix.lower() in (".json", ".zip"):
+            try:
+                import_file(path)
+            except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, RecursionError, UnicodeError) as error:
+                failures.append(path.name + " · " + str(error)[:160])
+    if failures:
+        print("Chat import problems: " + " / ".join(failures)[:640],file=sys.stderr)
+
+
 def main():
     os.umask(0o077)
+    if sys.argv[1:] == ['--inbox']:
+        return inbox()
     picker = Gtk.FileChooserDialog(title="Import chat export", action=Gtk.FileChooserAction.OPEN)
     picker.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Import", Gtk.ResponseType.OK)
     types = Gtk.FileFilter()

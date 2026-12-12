@@ -18,6 +18,7 @@ APPS = {
 PROVIDERS = {'chatgpt': 'ChatGPT', 'claude': 'Claude', 'gemini': 'Gemini'}
 XML = '''<node><interface name="com.os2121.Magnesium.Actions">
   <method name="ShowVoice"/>
+  <method name="ShareScreen"/>
   <method name="Request">
     <arg type="s" direction="in" name="provider"/>
     <arg type="s" direction="in" name="action"/>
@@ -138,6 +139,13 @@ class DesktopActions:
             original.focus(Gdk.CURRENT_TIME)
 
     def request(self, connection, sender, path, interface, method, values, invocation):
+        if method == 'ShareScreen':
+            if not self.host.uri_guard(self.host.web):
+                invocation.return_dbus_error('com.os2121.Magnesium.Busy', 'Desktop is unavailable.')
+                return
+            self.host.web.run_javascript('window.magnesiumCopyScreen?.();', None, None, None)
+            invocation.return_value(GLib.Variant('()', ()))
+            return
         if method == 'ShowVoice':
             self.show_voice(invocation)
             return

@@ -24,6 +24,7 @@ ENV = {
     "LC_ALL": "C",
     "DEBIAN_FRONTEND": "noninteractive",
     "NEEDRESTART_MODE": "l",
+    "OS2121_FIXED_SOURCES": "1",
 }
 OPTIONS = ["-o", "DPkg::Lock::Timeout=45"]
 UPGRADE = ["--with-new-pkgs", "--no-remove", "upgrade"]
@@ -41,8 +42,15 @@ class Progress:
                          "start_ticks": Path("/proc/self/stat").read_text().rsplit(")", 1)[1].split()[19],
                          "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip()}
         self.last = None
+        self.low, self.high, self.value = 0, 2, 0
+
+    def phase(self, label, low, high):
+        self.low, self.high = low, high
+        self.show(label, low)
 
     def show(self, stage, percent=None):
+        self.value = max(self.value, self.low if percent is None else percent)
+        percent = round(min(99, self.value), 1)
         value = (stage, percent)
         if self.last == value:
             return
@@ -69,11 +77,11 @@ class Progress:
         kind, package, number = match.groups()
         percent = round(min(100.0, float(number)), 1)
         if kind == "dlstatus":
-            self.show(download_stage, percent)
+            self.show(download_stage, self.low + (self.high-self.low) * percent/100)
         elif package == "dpkg-exec":
-            self.show("Installing packages", percent)
+            self.show("Installing packages", 85 + percent * .14)
         else:
-            self.show("Installing " + package, percent)
+            self.show("Installing " + package, 85 + percent * .14)
 
 
 def run(args, program=APT, cwd="/", progress=None, download_stage="Downloading packages"):
@@ -155,7 +163,8 @@ def current_versions():
     return versions
 
 
-def authoritative_indexes(feed, expected):
+def authoritative_indexes(feed, expected, names=None):
+    names = names or COMPONENTS
     listing = run([*feed, "indextargets", "--format", "$(FILENAME)", "Created-By: Packages"])
     files = {Path(row.rsplit("_dists_stable_", 1)[0] + "_dists_stable_InRelease")
              for row in listing.splitlines() if row.startswith("/") and "_dists_stable_" in row}
@@ -176,7 +185,7 @@ def authoritative_indexes(feed, expected):
             name, version = fields[:2]
             if name not in versions or older(versions[name], version):
                 versions[name] = version
-    if set(versions) != set(COMPONENTS):
+    if set(versions) != set(names):
         raise RuntimeError("The signed release has an incomplete Magnesium package index.")
     return versions, digest, parsedate_to_datetime(date[1].decode("ascii")).timestamp()
 
@@ -285,13 +294,14 @@ def choose_release(source, feed, progress, installed, old):
 
 
 def release_status(record):
-    return {"release_verified": record["release_verified"], "release_state": record["release_state"],
+    return {"channels": record.get("channels", []), "partial": record.get("partial", False),
+            "release_verified": record["release_verified"], "release_state": record["release_state"],
             "upgrade_verified": record["release_state"] != "mirror-match", "commit": record["commit"],
             "catalog_date": record["date"], "verification_detail": record["verification_detail"]}
 
 
 @contextmanager
-def verified(progress):
+def legacy_verified(progress):
     progress.show("Verifying the latest Magnesium release")
     # Isolate the project source, then include normal Debian sources for the
     # solver. An outdated global project conffile cannot shadow this catalog.
@@ -326,6 +336,135 @@ def verified(progress):
         yield full, feed, system_opts, targets, record, installed["os2121-desktop"]
 
 
+# Only these channels participate in the graphical updater. Keep Debian security
+# enabled and keep the main archive, agent integration and apps independently usable.
+DEBIAN = "https://deb.debian.org/debian"
+AGENTS = "https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt-agents"
+APPS = "https://raw.githubusercontent.com/dhavalbhatti/os2121/main/apt-apps"
+CHANNELS = (("AI agents", AGENTS, ["os2121-agents"]),
+            ("Apps & desktop", APPS, [c for c in COMPONENTS if c != "os2121-agents"]))
+
+
+def source_options(path):
+    return ["-o", f"Dir::Etc::sourcelist={path}", "-o", "Dir::Etc::sourceparts=-", *NO_CLEAN]
+
+
+def debian_source(url, suites):
+    return (f"Types: deb\nURIs: {url}\nSuites: {suites}\nComponents: main non-free-firmware\n"
+            "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\nCheck-Valid-Until: yes\n\n")
+
+
+def check_recorded_versions(versions, issued, installed):
+    # A fallback must never offer an older package than a previously verified
+    # split feed. Compare package versions across feeds, not their build dates.
+    for name in (STATE_FILE, "apt-apps.json", "apt-agents.json"):
+        path = STATE / name
+        if path.is_file():
+            prior = json.loads(path.read_text()).get("versions", {})
+            check_history({"versions": prior}, versions, issued, installed)
+
+
+def channel_catalog(directory, label, url, names, installed, progress, position):
+    previous = STATE / (url.split("/")[-1] + ".json")
+    old = json.loads(previous.read_text()) if previous.exists() else {}
+    errors, candidates = [], []
+    # Compare signed metadata on both paths. Never block on a live git/API lookup.
+    for i, address in enumerate((url, CDN + "main/" + url.split("/")[-1])):
+        file = directory / f"channel-{position}-{i}.sources"
+        set_source(file, address)
+        options = source_options(file)
+        try:
+            progress.phase("Verifying " + label, position + i * 10, position + (i+1) * 10)
+            run([*options, *STRICT, "update"], progress=progress, download_stage="Checking " + label)
+            versions, sha, issued = authoritative_indexes(options, "", names)
+            check_history(old, versions, issued, installed)
+            check_recorded_versions(versions, issued, installed)
+            candidates.append((issued, sha, versions, file))
+        except (OSError, ValueError, RuntimeError) as exc:
+            errors.append(str(exc)[-240:])
+    if not candidates:
+        raise RuntimeError(" / ".join(errors))
+    issued, sha, versions, file = max(candidates, key=lambda x: x[0])
+    for date, digest, observed, _ in candidates:
+        if date == issued and digest != sha:
+            raise RuntimeError("Signed mirrors disagree at the same release time.")
+        check_history({"date": date, "versions": observed}, versions, issued, installed)
+    record = dict(date=issued, versions=versions, sha256=sha)
+    temporary = previous.with_suffix(".pending")
+    temporary.write_text(json.dumps(record))
+    temporary.replace(previous)
+    return file.read_text(), record
+
+
+@contextmanager
+def verified(progress):
+    with tempfile.TemporaryDirectory(dir=STATE, prefix="channels-") as tmp:
+        directory = Path(tmp)
+        directory.chmod(0o755)
+        installed = current_versions()
+        versions, reports, sources, hashes, dates = {}, [], [], [], []
+        for index, (label, url, names) in enumerate(CHANNELS):
+            try:
+                source, record = channel_catalog(directory, label, url, names, installed, progress, 2+20*index)
+                versions.update(record["versions"])
+                sources.append(source)
+                hashes.append(record["sha256"])
+                dates.append(record["date"])
+                reports.append(label + " · signed index checked")
+            except (OSError, ValueError, RuntimeError) as error:
+                reports.append(label + " · unavailable · " + str(error)[-280:])
+        # Older releases used a single signed index. Use it only as a complete,
+        # consistent recovery set when a split source cannot be verified.
+        if len(sources) != 2:
+            try:
+                with legacy_verified(progress) as result:
+                    full, feed, _, targets, record, current = result
+                    check_recorded_versions(record["versions"], record["date"], installed)
+                    legacy = Path(next(v.split("=",1)[1] for v in feed if v.startswith("Dir::Etc::sourcelist=")))
+                    sources = [legacy.read_text()]
+                    versions, hashes, dates = record["versions"], [record["sha256"]], [record["date"]]
+                    reports.append("Using the combined signed backup for AI agents and apps.")
+            except (OSError, ValueError, RuntimeError) as error:
+                reports.append("Combined backup · unavailable · " + str(error)[-160:])
+
+        system = []
+        for index, (name, url, suites) in enumerate((("Debian", DEBIAN, "trixie trixie-updates"),
+                                                     ("Debian security", DEBIAN + "-security", "trixie-security"))):
+            path = directory / f"system-{index}.sources"
+            text = debian_source(url, suites)
+            path.write_text(text)
+            path.chmod(0o644)
+            progress.phase("Checking " + name, 42+index*10, 52+index*10)
+            try:
+                run([*source_options(path), *STRICT, "update"], progress=progress, download_stage="Checking " + name)
+                system.append(text)
+                reports.append(name + " · signed index checked")
+            except (OSError, RuntimeError) as exc:
+                reports.append(name + " · unavailable · " + str(exc)[-240:])
+        if not system and not sources:
+            raise RuntimeError("\n".join(reports))
+        def combine(name, parts):
+            path = directory / name
+            path.write_text("\n".join(parts))
+            path.chmod(0o644)
+            return source_options(path)
+        full = combine("all.sources", sources + system)
+        feed = combine("desktop.sources", sources)
+        targets = {name: v for name, v in versions.items() if name in installed and older(installed[name], v)}
+        held = {line.split(":")[0] for line in run(["showhold"], program="/usr/bin/apt-mark").splitlines()}
+        if held.intersection(targets):
+            raise RuntimeError("Updates on hold: " + ", ".join(sorted(held.intersection(targets))))
+        complete = len(versions) == len(COMPONENTS) and len(system) == 2
+        # This proves a signed version, even when there is no online freshness witness.
+        partial = not complete
+        record = dict(date=max(dates, default=0), versions=versions,
+                      sha256=hashlib.sha256(json.dumps([hashes,system]).encode()).hexdigest(),
+                      release_verified=False, release_state="newer-signed" if targets else "mirror-match",
+                      commit="", verification_detail="\n".join(reports), channels=reports, partial=partial)
+        progress.phase("Reviewing package versions", 62, 66)
+        yield full, feed, None, targets, record, installed["os2121-desktop"]
+
+
 def automatic(progress):
     if (STATE / "paused").exists():
         return
@@ -337,17 +476,17 @@ def automatic(progress):
     now = int(time.time())
     # A successful mirror check may offer further updates when the live
     # service recovers. Let the next hourly timer try again in that case.
-    interval = 86400 if previous.get("release_verified", True) else 1200
+    interval = 86400 if (previous.get("release_verified", True) or (previous.get("channels") and not previous.get("partial"))) else 1200
     if 0 <= now - previous.get("last_success", 0) < interval:
         return
     result = {"checked": now, "last_success": previous.get("last_success", 0)}
     try:
         with verified(progress) as (full, feed, system, targets, record, _):
-            result["published"] = record["versions"]["os2121-desktop"]
+            result["published"] = record["versions"].get("os2121-desktop")
             if targets:
                 refresh_system(system, progress)
                 with archives_from(feed, targets, progress) as archives:
-                    progress.show("Installing Magnesium updates")
+                    progress.phase("Installing Magnesium updates", 78, 85)
                     run([*full, "-y", "--no-remove", "--no-install-recommends",
                          "-o", "Dpkg::Options::=--force-confold", "install", *archives], progress=progress)
                 confirm_installed(targets)
@@ -368,7 +507,7 @@ def archives_from(feed, targets, progress):
         return
     with tempfile.TemporaryDirectory(dir="/var/cache", prefix="os2121-update-") as stage:
         os.chown(stage, pwd.getpwnam("_apt").pw_uid, -1)
-        progress.show("Downloading signed Magnesium packages")
+        progress.phase("Downloading signed Magnesium packages", 66, 78)
         run([*feed, "download", *[f"{name}={version}" for name, version in targets.items()]],
             cwd=stage, progress=progress)
         # Staged paths are passed as arguments (no shell); only APT can write this directory.
@@ -379,6 +518,8 @@ def archives_from(feed, targets, progress):
 
 
 def refresh_system(system, progress):
+    if system is None:
+        return
     progress.show("Refreshing system package lists")
     run([*system, "--error-on=any", "update"], progress=progress,
         download_stage="Downloading system repository indexes")
@@ -421,8 +562,9 @@ def action(args, progress):
         if record["release_state"] == "mirror-match" and any(
                 item["name"].startswith("os2121-") for item in items):
             raise RuntimeError("APT proposed a Magnesium change outside the matching signed release. Check again.")
-        published = record["versions"]["os2121-desktop"]
+        published = record["versions"].get("os2121-desktop", installed)
         if args == ["check"]:
+            progress.phase("Review ready", 99, 99)
             return {"packages": items, "plan": digest, "published": published,
                     "installed_release": installed, **release_status(record),
                     "restart": Path("/run/reboot-required").exists()}
@@ -433,7 +575,7 @@ def action(args, progress):
                 _, staged_digest = plan(full, archives, targets, record["sha256"])
                 if staged_digest != digest:
                     raise RuntimeError("The signed package transaction changed. Check again before installing.")
-                progress.show("Installing updates")
+                progress.phase("Installing updates", 78, 85)
                 run([*full, "-y", "-o", "Dpkg::Options::=--force-confold", *UPGRADE, *archives], progress=progress)
             confirm_installed(targets)
         names = [item["name"].split(":")[0] for item in items]
@@ -467,6 +609,8 @@ def main(args):
             raise RuntimeError("Another Magnesium update is running. Try again after it finishes.")
         progress = Progress(args[0]) if args and args[0] in ("check", "apply", "auto-run") else None
         try:
+            if progress:
+                progress.show("Starting verified update")
             return action(args, progress)
         finally:
             (STATE / "progress.json").unlink(missing_ok=True)

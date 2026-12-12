@@ -265,6 +265,23 @@ def handle(provider,request):
             return {'ok': False, 'message': 'The active Magnesium desktop did not acknowledge this request.'}
         ok, message = result.unpack()
         return {'ok': ok, 'message': message}
+    if op == 'system_information' and not args:
+        if not consent(label,'Share the Magnesium version, guest display resolution and VMware Tools status?'):
+            return {'ok':False,'message':'System details declined.'}
+        def read(cmd):
+            return subprocess.run(cmd,timeout=6,capture_output=True,text=True).stdout.strip()[:180]
+        details = {
+            'magnesium': read(['/usr/bin/dpkg-query','-W','-f=${Version}','os2121-desktop']),
+            'pixels': read(['/usr/bin/xdotool','getdisplaygeometry']),
+            'vmware': read(['/usr/bin/systemctl','is-active','open-vm-tools.service'])
+        }
+        return {'ok':True,'message':json.dumps(details)}
+    if op == 'open_updates' and not args:
+        if not consent(label,'Open the System updates window? You review and authorize installation there.'):
+            return {'ok':False,'message':'Updates window declined.'}
+        subprocess.Popen(['/usr/bin/os2121-updates'], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+        return {'ok':True,'message':'Asked the desktop to start System updates. No packages installed.'}
     if op=='set_volume' and set(args)=={'percent'}:
         value=args['percent']
         if type(value) is not int or not 0<=value<=100:
@@ -276,11 +293,65 @@ def handle(provider,request):
         return {'ok':True,'message':f'Output volume set to {value}%.'}
     raise ValueError('Unsupported desktop action.')
 
-def service(provider,endpoint,box):
+def prompt_argv(provider, prompt, has_image):
+    # Use only the official client already authorized by the user. A normal
+    # turn never invokes the installer, OAuth browser or an interactive terminal.
+    cmd = cli_argv(provider)
+    if provider == 'chatgpt':
+        return cmd + ['exec', '--skip-git-repo-check', '--color', 'never',
+                      *(['--image', '/work/selection.jpg'] if has_image else []), '-'], prompt
+    if provider == 'claude':
+        return cmd + ['--allowedTools', 'mcp__magnesium', '--print', '--output-format', 'text'], prompt
+    # Keep private prompts out of the host's process list. Antigravity reads
+    # the prepared request from its isolated project using its file tool.
+    return cmd + ['--print', 'Read /work/request.txt as my current request and answer it. Use the Magnesium tools as needed.'], ''
+
+
+def serve_prompt(provider):
+    if not has_client(provider):
+        raise ValueError("Connect the desktop assistant once before sending a prompt.")
+    request = json.load(sys.stdin)
+    prompt = request['text']
+    if not isinstance(prompt, str) or not prompt or len(prompt) > 60000 or '\x00' in prompt:
+        raise ValueError('Check the length of your message.')
+    with tempfile.TemporaryDirectory(prefix='os2121-turn-') as tmp:
+        workspace = Path(tmp)/'work'
+        workspace.mkdir(mode=0o700)
+        endpoint = Path(tmp)/'desktop'
+        image = None
+        if request.get('screen'):
+            snap = subprocess.run(['/usr/bin/python3','-I',str(LIB/'window-share.py'),provider,'attach'],
+                                  stdout=subprocess.PIPE, timeout=240, check=True)
+            result = json.loads(snap.stdout)
+            if not result.get('ok'):
+                raise ValueError(result.get('message') or 'Screen request cancelled.')
+            import base64
+            image = result['jpeg']
+            if provider == 'chatgpt':
+                (workspace/'selection.jpg').write_bytes(base64.b64decode(image, validate=True))
+            else:
+                prompt = 'First call share_window_context in screenshot mode for the image I approved.\n' + prompt
+        if provider == 'gemini':
+            (workspace/'request.txt').write_text(prompt)
+        args, data = prompt_argv(provider, prompt, image is not None)
+        with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as response:
+            source.write(data.encode())
+            source.seek(0)
+            rc = service(provider, endpoint, isolated(provider,workspace,endpoint), args, None if provider == 'chatgpt' else image,
+                         stdin=source, stdout=response, stderr=subprocess.DEVNULL)
+            response.seek(0)
+            text = response.read(256000).decode('utf-8','replace').strip()
+        if rc or not text:
+            raise ValueError('The desktop client could not answer. Check sign-in, connection and plan access in Connect.')
+        print(json.dumps({'answer': text[:60000]}))
+    return 0
+
+
+def service(provider,endpoint,box,argv=None,image=None,**io):
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
         server.bind(str(endpoint));server.listen(4)
-        cmd=box+cli_argv(provider)
-        process=subprocess.Popen(cmd)
+        cmd=box+(argv or cli_argv(provider))
+        process=subprocess.Popen(cmd, **io)
         try:
             while process.poll() is None:
                 if not select.select([server],[],[],0.3)[0]:
@@ -291,7 +362,17 @@ def service(provider,endpoint,box):
                         try:
                             line=f.readline(512*1024)
                             if not line.endswith(b'\n'): raise ValueError('Malformed action')
-                            reply=handle(provider,json.loads(line))
+                            request=json.loads(line)
+                            if not isinstance(request,dict) or not isinstance(request.get('arguments'),dict):
+                                raise ValueError('Invalid desktop request.')
+                            if argv and request.get('op')=='auth_browser':
+                                raise ValueError('Use Connect first to authorize this desktop assistant.')
+                            if (image and request.get('op')=='share_window_context'
+                                    and request.get('arguments',{}).get('mode')=='screenshot'):
+                                reply={'ok':True,'message':'Approved screenshot for this turn','jpeg':image}
+                                image=None
+                            else:
+                                reply=handle(provider,request)
                         except (OSError, ValueError, subprocess.SubprocessError) as e:
                             reply={'ok':False,'message':str(e) if isinstance(e,ValueError) else 'Desktop action unavailable or timed out.'}
                         with contextlib.suppress(OSError):
@@ -320,13 +401,15 @@ def main():
     os.umask(0o077)
     parser=argparse.ArgumentParser(description='Open an OS2121 provider workspace or its official client.')
     actions=parser.add_subparsers(dest='action',required=True)
-    for action in ('open','assistant','client'):
+    for action in ('open','assistant','client','prompt'):
         p=actions.add_parser(action)
         p.add_argument('provider',choices=PROVIDERS)
         if action=='open':
             p.add_argument('feature',nargs='?',default='chat')
     actions.add_parser('status')
     args=parser.parse_args()
+    if args.action=='prompt':
+        return serve_prompt(args.provider)
     if args.action=='status':
         print(json.dumps({p:{'installed':has_client(p),'web':bool(shutil.which('chromium'))} for p in PROVIDERS}))
     elif args.action=='open':

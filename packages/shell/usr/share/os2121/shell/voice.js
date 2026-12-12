@@ -103,6 +103,7 @@ window.MagVoice = (() => {
     try {
       const result = await ctx.call('voice.start', {mode});
       session.id = result.id;
+      if(session!==current){await ctx.call("voice.cancel",{id:session.id});return}
       if (session.ending) await ctx.call(session.discard ? 'voice.cancel' : 'voice.stop', {id:session.id});
       await watch(session, ctx, run);
     } catch (err) {
@@ -255,10 +256,8 @@ window.MagVoice = (() => {
       showStatus();
     });
     const provider = ctx.provider();
-    const handoff = provider ? button('Copy & open '+provider, async () => {
-      await ctx.call('voice.copy', {text:draft});
-      await ctx.launch(ctx.state.workspace);
-      ctx.notify('Prompt copied. Paste it in '+provider+' and send when ready.');
+    const handoff = provider ? button('Ask '+provider, async () => {
+      await run(draft);
     },'primary') : null;
     form.append(editor,group(...[handoff,copy,save,clear].filter(Boolean)));
     const name=drawer.querySelector('.drawer-title h2');
@@ -277,5 +276,14 @@ window.MagVoice = (() => {
     }
   });
 
-  return Object.freeze({mount,toggle,hold,release,review});
+  function finish(){
+    if(current&&!current.ending&&!current.processing)end(false).catch(error=>{message=error.message;showStatus()});
+  }
+  function clearSent(text){if(draft.trim()===text.trim())setDraft('')}
+  function reset(){
+    const old=current;current=null;held=false;
+    if(old?.id)window.os2121.call('voice.cancel',{id:old.id}).catch(()=>{});
+    unduck();setDraft('');message='';
+  }
+  return Object.freeze({mount,toggle,hold,release,review,finish,reset,clearSent});
 })();

@@ -52,6 +52,8 @@ done
 if [ "$vm" = vmware ]; then
     /usr/lib/os2121/guest-tools start &
 fi
+# Keep imported history local and let first paint proceed without waiting for ZIPs.
+nice -n 10 /usr/bin/os2121-chat-archive --inbox &
 if [ -x /usr/bin/nm-applet ]; then nm-applet --indicator >/dev/null 2>&1 & fi
 if [ -f "$runtime/xsettings.conf" ]; then
     xsettingsd -c "$runtime/xsettings.conf" &

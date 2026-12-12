@@ -118,7 +118,7 @@ class Updates(Gtk.Window):
             "toggled", lambda b: self.start("auto-on" if b.get_active() else "auto-off"))
         box.pack_start(self.auto_button, False, False, 0)
         self.refresh_automatic()
-        self.status = Gtk.Label(label="Check for Debian and OS2121 updates.")
+        self.status = Gtk.Label(label="Debian  ·  AI agents  ·  Apps & desktop")
         self.status.set_xalign(0)
         self.status.set_line_wrap(True)
         box.pack_start(self.status, False, False, 0)
@@ -208,12 +208,9 @@ class Updates(Gtk.Window):
                 self.progress.set_fraction(percent / 100)
                 self.progress.set_text(f"{percent:.0f}%")
                 self.progress.set_show_text(True)
-            else:
-                self.progress.set_show_text(False)
-                self.progress.pulse()
         elif self.busy:
-            self.progress.set_show_text(False)
-            self.progress.pulse()
+            # Hold the last actual value during authentication and between APT stages.
+            pass
         elif self.external_mode:
             self.progress.hide()
             self.external_mode = None
@@ -306,8 +303,9 @@ class Updates(Gtk.Window):
                               "apply": "Preparing the reviewed updates for installation…",
                               "auto-on": "Turning scheduled updates on…",
                               "auto-off": "Turning scheduled updates off…"}[mode])
-        self.progress.set_show_text(False)
-        self.progress.pulse()
+        self.progress.set_fraction(0.0)
+        self.progress.set_show_text(True)
+        self.progress.set_text("0%")
         self.progress.show()
 
         def worker():
@@ -325,7 +323,12 @@ class Updates(Gtk.Window):
 
     def finish(self, mode, result, error):
         self.busy = False
-        self.progress.hide()
+        if error or mode not in ("check", "apply"):
+            self.progress.hide()
+        else:
+            self.progress.set_show_text(True)
+            self.progress.set_fraction(1.0)
+            self.progress.set_text("100%")
         self.check.set_sensitive(True)
         self.auto_button.set_sensitive(True)
         self.refresh_automatic()
@@ -394,6 +397,15 @@ class Updates(Gtk.Window):
                 message += " Check again for later releases."
         if result and mode in ("check", "apply") and result.get("verification_detail"):
             detail = "\n\n".join(filter(None, (detail, result["verification_detail"])))
+        if result and result.get("channels"):
+            version = result.get("published")
+            if result.get("partial"):
+                message = "Some sources were unavailable. " + (message if self.token or mode == "apply" else "See details and check again.")
+                if not any("Apps & desktop · signed" in r for r in result["channels"]):
+                    version = "Unavailable"
+            self.release.set_text(f"Installed Magnesium   {self.installed}     •     Signed apps catalog   {version}")
+            if not result.get("partial") and mode == "check" and not result.get("packages"):
+                message = "No upgrades found in the signed catalogs." + (" Restart to finish." if result["restart"] else "")
         self.status.set_text(message)
         if detail is not None:
             self.detail.get_buffer().set_text(detail)

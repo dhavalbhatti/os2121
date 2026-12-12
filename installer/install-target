@@ -39,6 +39,16 @@ in-target /bin/sh -ec '
     fi
     printf "%s\n" "lightdm shared/default-x-display-manager select lightdm" |
         debconf-set-selections
+    # Select the account created by Debian on the first boot. The GTK greeter
+    # updates last-user itself on subsequent logins. PAM still requires a password.
+    login=$(getent passwd 1000 | cut -d: -f1)
+    if [ -n "$login" ] && [ ! -e /var/lib/lightdm/.cache/lightdm-gtk-greeter/state ]; then
+        install -d -m 0700 -o lightdm -g lightdm /var/lib/lightdm/.cache /var/lib/lightdm/.cache/lightdm-gtk-greeter
+        state=/var/lib/lightdm/.cache/lightdm-gtk-greeter/state
+        printf "[greeter]\nlast-user=%s\n" "$login" > "$state"
+        chown lightdm:lightdm "$state"
+        chmod 0600 "$state"
+    fi
     systemctl enable --force lightdm.service
     systemctl set-default graphical.target
 ' >> "$log" 2>&1 || {

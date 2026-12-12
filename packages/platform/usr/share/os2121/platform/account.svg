@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+ <defs><linearGradient id="alloy" x2="0.65" y2="1"><stop stop-color="#fcfcf9"/><stop offset="1" stop-color="#aaa9a4"/></linearGradient></defs>
+ <circle cx="64" cy="64" r="61" fill="url(#alloy)" stroke="#fcfbf8" stroke-width="2"/>
+ <path fill="#27282b" d="M45 49a19 19 0 1 1 38 0a19 19 0 1 1-38 0M28 95c4-15 17-22 36-22s32 7 36 22a47 47 0 0 1-72 0"/>
+</svg>

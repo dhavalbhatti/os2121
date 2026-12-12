@@ -27,7 +27,9 @@ def preference(params):
             stored = json.loads(path.read_text()).get('providers', {})
             if not isinstance(stored, dict):
                 stored = {}
-        except (FileNotFoundError, UnicodeError, ValueError, AttributeError):
+        except FileNotFoundError:
+            stored = dict.fromkeys(PROVIDERS, True)
+        except (UnicodeError, ValueError, AttributeError):
             stored = {}
         providers = {key: stored.get(key) is True for key in PROVIDERS}
         if 'enabled' in params:
