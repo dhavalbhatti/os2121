@@ -1,3 +1,12 @@
+OS2121 Magnesium 0.3.1-1
+Scrolling and VMware playback
+
+Restart the guest after updating. No new ISO or ChatGPT sign-in is required for this update.
+
+Magnesium groups rapid wheel input by frame in VMware and on software renderers. Menus open without a fade. Files loads long folders in batches as you scroll. Retina scaling and screen sharing controls stay as configured.
+
+Buffered playback is enabled for the VMware virtual analog stereo output. It uses a 48 kHz output rate and extra buffering to help avoid breaks in sound under load. To compare it with the original setting, open Settings → Sound & network → VMware playback and select Debian default. Switching briefly interrupts sound. The microphone, Bluetooth and USB routes are unchanged.
+
 OS2121 Magnesium 0.3.0-2
 Download recovery
 
@@ -5,7 +14,7 @@ The updater now switches between GitHub Raw and jsDelivr if a package download t
 
 ChatGPT in the desktop bar
 
-Select Hub → System → Updates, check for updates and install 0.3.0-2. Restart the guest. Your existing ISO and local account can stay in place.
+Select Hub → System → Updates, check for updates and install the latest version. Restart the guest. Your existing ISO and local account can stay in place.
 
 1. Select ChatGPT and open the chat button beside the bottom bar. Choose Continue with ChatGPT once. Sign in through Chromium and authorize plan usage for OS2121 Magnesium. Eligibility and usage limits depend on OpenAI. Signing in on the website alone does not authorize the bar.
 2. Open Settings → Display. Type “What am I looking at right now? Read the selected resolution.” Approve screen sharing after hiding private content. The status under the reply shows the dimensions of the view sent. Switch to Files, then ask “What about now?” The red eye stops sharing.

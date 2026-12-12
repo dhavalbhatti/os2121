@@ -2,6 +2,16 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.3.1-1 · Scrolling and VMware playback
+
+Open **Hub → System → Updates**, check for updates, install **0.3.1-1** and restart the guest. This release updates the platform, shell and desktop packages. The ChatGPT client, screen controls, updater and Retina scale settings are unchanged.
+
+- In VMware and on software renderers, Magnesium groups rapid wheel input by frame and drops pending movement when you reverse direction. Menus open without a fade. Maximized apps hide the wallpaper behind them. Files loads long folders in groups of 100 as you scroll.
+- VMware guests default to buffered playback for the virtual PCI analog stereo output. The profile requests 48 kHz playback with 3,072 frames of headroom. It leaves the microphone, Bluetooth and USB routes alone. A larger buffer can add a little delay.
+- Under **Settings → Sound & network → VMware playback**, compare **Buffered** with **Debian default** using the same audio clip. Switching briefly interrupts sound. Your choice persists after restart. If a different output is selected, open **Sound and microphone** to inspect the active device.
+
+To check the change, scroll down a long folder, reverse direction, then open and close Hub during music playback. Try both normal and Retina scale. The automated frontend and package checks do not measure Fusion frame times or speaker quality.
+
 ## Magnesium 0.3.0-2 · Download recovery
 
 Install **0.3.0-2** from **Hub → System → Updates**. This package revision retains the 0.3.0-1 ChatGPT assistant, platform and shell. It changes the updater and desktop metapackage. If a server times out during a download, the new updater retries the other host with the exact version, size and SHA256 from the signed APT index. Both manual and automatic installation use the verified local packages.
@@ -10,7 +20,7 @@ An older updater must download this fix before it can use the new fallback. The 
 
 ## Magnesium 0.3.0 · ChatGPT in the desktop bar
 
-Select **Hub → System → Updates**, check for updates and install **0.3.0-2**. Restart the guest. Your existing ISO and local account can stay in place.
+Select **Hub → System → Updates**, check for updates and install the latest version. Restart the guest. Your existing ISO and local account can stay in place.
 
 1. Select **ChatGPT** and open the chat button beside the bottom bar. Choose **Continue with ChatGPT** once. Sign in through Chromium and authorize plan usage for OS2121 Magnesium. Eligibility and usage limits depend on OpenAI. Signing in on the website alone does not authorize the bar.
 2. Open Settings → Display. Type “What am I looking at right now? Read the selected resolution.” Approve screen sharing after hiding private content. The status under the reply shows the dimensions of the view sent. Switch to Files, then ask “What about now?” The red eye stops sharing.

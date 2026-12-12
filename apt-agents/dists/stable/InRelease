@@ -5,7 +5,7 @@ Origin: OS2121
 Label: OS2121 Magnesium
 Suite: stable
 Codename: stable
-Date: Sat, 12 Dec 2026 17:22:22 GMT
+Date: Sat, 12 Dec 2026 17:53:41 GMT
 Architectures: amd64 arm64
 Components: main
 Acquire-By-Hash: yes
@@ -18,9 +18,9 @@ SHA256:
 
 -----BEGIN PGP SIGNATURE-----
 
-wr0EARYKAG8Fgmsdgs4JEAxGTZqmMUAHRxQAAAAAAB4AIHNhbHRAbm90YXRpb25z
-LnNlcXVvaWEtcGdwLm9yZ3hQepseCudTZYrUHjGTovUelgkCBOS8MHX1ap23irIJ
-FiEE2Bl0ktOxCtxlwjo5DEZNmqYxQAcAACg3AP9QRWY9uGJZDk5k3gghrOekKrag
-M3Yu3qnCAXyg3YYNqAEAgwevKCy9nVkRaLsZSwjDvWPtu0GjJiiU4ZlTB5rEywA=
-=5jeZ
+wr0EARYKAG8FgmsdiiUJEAxGTZqmMUAHRxQAAAAAAB4AIHNhbHRAbm90YXRpb25z
+LnNlcXVvaWEtcGdwLm9yZ/Tln+XWU68iGm4XK9ovpuQJFu3x9Ff0Qjl7A0UoEdeE
+FiEE2Bl0ktOxCtxlwjo5DEZNmqYxQAcAABV6AQCXih2Eb+nFHAYQ4XZazeVUvpik
+xvUg4G/iwFBaWDoztAEA7VgY7iET4Qq4jTH7ynqjTuvXM695uH7qEcL+DGpsSAw=
+=6Rn+
 -----END PGP SIGNATURE-----

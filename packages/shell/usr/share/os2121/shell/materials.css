@@ -234,15 +234,15 @@
 /* Retargeting a finish mid-sweep starts from the currently painted values.
    Only the wallpaper's six local paint colors and the mark transition. */
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.reduce-motion):not(.software-rendering) .material-field {
+  :root:not(.reduce-motion):not(.light-rendering) .material-field {
     transition-property: --plane-1, --plane-2, --plane-3, --plane-4, --plane-5, --plane-floor;
     transition-duration: 450ms;
     transition-timing-function: cubic-bezier(.22,.61,.36,1);
   }
-  :root:not(.reduce-motion):not(.software-rendering) .material-mark {
+  :root:not(.reduce-motion):not(.light-rendering) .material-mark {
     transition: filter 450ms cubic-bezier(.22,.61,.36,1);
   }
-  :root:not(.reduce-motion):not(.software-rendering) .material-field::before {
+  :root:not(.reduce-motion):not(.light-rendering) .material-field::before {
     transition: opacity 450ms ease-out;
   }
 }
@@ -252,7 +252,7 @@
   100% { opacity: 0; transform: translateX(9%); }
 }
 :root.reduce-motion .material-field::after,
-:root.software-rendering .material-field::after { animation: none; }
+:root.light-rendering .material-field::after { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .material-field::after { animation: none !important; }
 }

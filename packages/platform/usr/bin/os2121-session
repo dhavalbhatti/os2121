@@ -37,6 +37,8 @@ fi
 openbox --config-file "$rc" &
 wm=$!
 vm=$(/usr/lib/os2121/guest-tools detect)
+# Apply the per-user playback rule once, before any desktop audio clients start.
+/usr/bin/python3 /usr/lib/os2121/playback.py "$vm" || true
 end_session() {
     if [ "$vm" = vmware ]; then
         /usr/lib/os2121/guest-tools stop || true

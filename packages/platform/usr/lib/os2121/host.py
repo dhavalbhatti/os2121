@@ -19,7 +19,7 @@ gi.require_version('Gdk','3.0')
 gi.require_version('Gtk','3.0')
 gi.require_version('WebKit2','4.1')
 from gi.repository import Gdk, GLib, Gtk, WebKit2
-from display import configure
+from display import configure, virtual
 from native import dispatch
 from awareness import preference, screenshot
 import conversation
@@ -60,6 +60,8 @@ class Host:
         settings=self.web.get_settings()
         if SOFTWARE_RENDERING:
             settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
+        if SOFTWARE_RENDERING or virtual() == 'vmware':
+            settings.set_enable_smooth_scrolling(False)
         settings.set_property('enable-developer-extras',False)
         settings.set_property('javascript-can-open-windows-automatically',False)
         self.web.connect('decide-policy',self.policy)

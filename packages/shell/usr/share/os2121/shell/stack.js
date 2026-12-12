@@ -7,7 +7,9 @@ window.MagStack = (() => {
     'SPAN','STRONG','B','SMALL','H1','H2','H3','H4','UL','OL','LI','TABLE','TR','TH','TD','TBODY','THEAD']);
   function capture(panes) {
     for (const pane of panes?.querySelectorAll('.pane[data-app]') || []) {
-      if (!pane.isConnected || !pane.getClientRects().length || !pane.innerText.trim()) continue;
+      // Stay within the preview budget even for long folder listings. Reading
+      // innerText here would synchronously lay out the entire previous pane.
+      if (!pane.isConnected || pane.closest('[hidden]') || pane.dataset.app.startsWith('native-')) continue;
       let budget = 150;
       const mirror = node => {
         if (--budget < 0) return null;

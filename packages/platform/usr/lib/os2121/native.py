@@ -217,6 +217,11 @@ def dispatch(con,action,args,dialog):
         note_event(con,'Opened application',name)
         return result
     if action=='agents.status': return json.loads(check(['os2121-agent','status']))
+    if action=='audio.playback' and virtual()=='vmware':
+        import playback
+        if 'mode' in args:
+            playback.configure('vmware', args['mode'])
+        return playback.details()
     if action=='system.status': return status()
     if action=='system.volume': check(['wpctl','set-volume','@DEFAULT_AUDIO_SINK@',str(bounded(args.get('value')))+'%']);return True
     if action=='system.mute': check(['wpctl','set-mute','@DEFAULT_AUDIO_SINK@','toggle']);return True

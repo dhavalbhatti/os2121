@@ -88,10 +88,39 @@ window.MagWork = (() => {
     const entries=await c.call('files.list',{location:copyFolder,directory:sub});if(!body.isConnected||copyFolder!==folder||directory!==sub)return;
     if(!entries.length){body.append(c.el('p',folder==='Chats'?'Saved conversations and exports placed here are available offline.':'This folder is empty.','empty'));return}
     toolbar.append(c.button('Create ZIP…',()=>zipSelection(body,c,copyFolder,sub,entries)));
-    for(const item of entries){const action=async()=>{
-        if(item.isDir){directory=[sub,item.name].filter(Boolean).join('/');clearFile();c.refresh();return}
-        clearFile();fileName=item.name;c.refresh()};
-      body.append(c.list(item.name,item.isDir?'Folder':fileSize(item.size),action))}
+    // Keep opening and repainting large folders bounded. Load the next
+    // block just before it enters view, with a keyboard fallback.
+    let next=0,observer;
+    const more=c.button('Show more files',appendRows);
+    body.append(more);
+    function appendRows(){
+      if(!more.isConnected){observer?.disconnect();return}
+      const rows=document.createDocumentFragment(),end=Math.min(entries.length,next+100);
+      while(next<end){
+        const item=entries[next++];
+        rows.append(c.list(item.name,item.isDir?'Folder':fileSize(item.size),async()=>{
+          if(item.isDir){directory=[sub,item.name].filter(Boolean).join('/');clearFile();c.refresh();return}
+          clearFile();fileName=item.name;c.refresh()
+        }));
+      }
+      const first=rows.firstElementChild,focused=document.activeElement===more;
+      more.before(rows);
+      if(next>=entries.length){observer?.disconnect();more.remove()}
+      else if(observer){
+        // A second jump to the end can happen before the observer has seen
+        // the marker leave view. Re-arm it for the newly appended block.
+        observer.unobserve(more);observer.observe(more);
+      }
+      if(focused)first?.focus();
+    }
+    appendRows();
+    if(more.isConnected&&window.IntersectionObserver){
+      observer=new IntersectionObserver(changes=>{
+        if(!more.isConnected)observer.disconnect();
+        else if(changes.some(change=>change.isIntersecting))appendRows();
+      },{root:body.closest('.pane-content'),rootMargin:'600px 0px'});
+      observer.observe(more);
+    }
   }
   function zipSelection(body,c,location,sub,entries){
     body.replaceChildren();

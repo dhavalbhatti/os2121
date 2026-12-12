@@ -364,6 +364,8 @@
     const root=q('#panes'),pair=visible.length>1;MagStack.capture(root);root.replaceChildren();root.hidden=!visible.length;
     q('#home').hidden=!!visible.length||appearance;q('#appearance-surface').hidden=!appearance||!!visible.length;
     root.className=pair?'panesplit':restored&&restored===active?'restored':'';
+    // A maximized or tiled pane completely covers the filtered wallpaper.
+    q('#stage > .material-field').hidden=!root.hidden&&!root.classList.contains('restored');
     for(const id of visible){
       const p=el('section',null,'pane');p.setAttribute('aria-label',label(id));p.dataset.app=id;p.dataset.active=String(id===active);
       function select(){if(active===id)return;active=id;for(const pane of root.children)pane.dataset.active=String(pane===p);chrome()}
@@ -385,7 +387,7 @@
     if(popup==='voice')MagVoice.finish();
     if(popup==='voice')window.webkit?.messageHandlers?.magnesiumVoiceDismissed?.postMessage(reason);
     const wasProjects=popup==='projects';popup='';
-    q('#drawer').hidden=true;q('#drawer').replaceChildren();chrome();
+    MagScroll.cancel();q('#drawer').hidden=true;q('#drawer').replaceChildren();chrome();
     if(wasProjects)invoke(refreshProject)();if(resume)presentNative();
   }
   function togglePanel(name){
@@ -396,6 +398,7 @@
     if(popup==='voice'&&name!=='voice')MagVoice.finish();
     if(popup==='voice'&&name!=='voice')window.webkit?.messageHandlers?.magnesiumVoiceDismissed?.postMessage('clear');
     reveal();
+    MagScroll.cancel();
     const d=q('#drawer');popup=name;d.hidden=false;d.dataset.panel=name;
     const locations={chat:'center-panel',hub:'left-panel',quick:'quick-panel',agents:'center-panel',voice:'center-panel',awareness:'center-panel',tools:'center-panel',stack:'stack-panel',activity:'activity-panel',projects:'left-panel'};
     d.className=locations[name]||'right-panel';d.replaceChildren();chrome();
@@ -533,6 +536,27 @@
     applyAppearance();markFinishes();paint();q('#finishes [aria-pressed="true"]')?.focus();
   }
   function caption(text){return el('p',text,'drawer-note')}
+  async function playbackSettings(body){
+    const box=el('div');body.append(box);
+    const render=info=>{
+      if(!box.isConnected)return;
+      const output=info.name||'No active output reported';
+      const technical=[info.rate&&info.rate+' Hz',info.headroom&&info.headroom+' frames of headroom'].filter(Boolean);
+      const line=caption([output,...technical].join(' · '));
+      if(info.mode==='custom'){
+        box.replaceChildren(caption('Using a custom WirePlumber configuration.'),line);return
+      }
+      const control=pick({buffered:'Buffered',standard:'Debian default'},info.mode,async mode=>{
+        control.disabled=true;
+        try{render(await call('audio.playback',{mode}))}
+        finally{control.disabled=false;control.value=info.mode}
+      });
+      control.setAttribute('aria-label','VMware playback');
+      box.replaceChildren(field('VMware playback','Buffering helps prevent audio breaks under load. Changing this briefly interrupts sound.',control),line);
+      if(info.name&&!info.matched)box.append(caption('Only the virtual analog stereo output uses this setting. Check the active device under Sound and microphone.'));
+    };
+    render(await call('audio.playback'));
+  }
   function settings(n){
     const grid=el('div',null,'appgrid settings-grid'), side=el('nav',null,'appnav'), body=el('div',null,'appbody');n.append(grid);grid.append(side,body);side.append(el('h3','Settings'));
     for(const page of ['Display','Appearance','Accounts','Sound & network','Privacy','System']){const b=button(page,()=>{systemSection=page;paint()},'');b.setAttribute('aria-current',String(systemSection===page));side.append(b)}
@@ -546,6 +570,7 @@
       const sharing=el('section');body.append(el('h3','Screen awareness'),sharing);awarenessControls(sharing);
     }
     if(systemSection==='Accounts'){body.append(el('p','Sign in inside each provider’s own window. Your browser profile is kept on this device.','drawer-note'));workspaceList(body);if(state.workspace){body.append(list('Desktop assistant',providers[state.workspace],()=>launch(state.workspace+'-assistant')));const text={chatgpt:'Library and Projects are available from the ChatGPT sidebar when enabled for your account.',claude:'Manage Skills inside Claude settings when enabled for your account.',gemini:'Canvas and image generation are available from the Gemini prompt controls when enabled for your account.'};body.append(caption(text[state.workspace]))}}
+    if(systemSection==='Sound & network'&&machine.virtualization==='vmware')invoke(()=>playbackSettings(body))();
     if(systemSection==='Sound & network'){for(const [id,n] of [['network','Network connections'],['audio','Sound and microphone'],['bluetooth','Bluetooth devices']])body.append(list(n,'',()=>launch(id)));body.append(list('Voice input','',()=>panel('voice')))}
     if(systemSection==='System'){body.append(list('System updates','Debian and OS2121 packages',()=>launch('updates')),list('Feedback','Report a problem or suggest an improvement',()=>launch('feedback')),list('Activity','Local history',()=>app('history')),list('Restore desktop layout','Personal appearance and window positions',async()=>{if(await call('layout.reset'))location.reload()}),list('Sign out','',()=>call('system.power',{action:'logout'})),list('Restart','',()=>call('system.power',{action:'restart'})),list('Shut down','',()=>call('system.power',{action:'shutdown'})))}
   }
@@ -563,7 +588,7 @@
   async function status(){
     machine=await call('system.status');if(!machine||typeof machine!=='object')machine={};
     const display=machine.display;
-    document.documentElement.classList.toggle('software-rendering',
+    MagScroll.configure(machine.virtualization==='vmware'||
       display?.shellRendering==='software'||display?.graphicsAcceleration==='software');
     if(grant)await getGrant().catch(()=>showGrant(null));
     MagDisplay.update(machine);chrome();
