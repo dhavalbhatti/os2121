@@ -23,6 +23,7 @@ from display import configure
 from native import dispatch
 from awareness import preference, screenshot
 import conversation
+from screen_service import ScreenService
 from projects import project_action
 from recovery import reset_layout
 
@@ -79,6 +80,7 @@ class Host:
         self.pending_resize=0
         self.resizing=False
         self.resize_again=False
+        self.sharing=ScreenService()
         self.requests=concurrent.futures.ThreadPoolExecutor(max_workers=4)
         self.screen=self.window.get_screen()
         self.screen.connect('size-changed',self.screen_changed)
@@ -103,6 +105,7 @@ class Host:
             print(f'Magnesium external file opening unavailable: {error}', file=sys.stderr, flush=True)
 
     def process_terminated(self,web,reason):
+        self.sharing.reset()
         self.crashes+=1
         print(f'Magnesium web process terminated: {reason.value_nick}',file=sys.stderr,flush=True)
         if self.crashes == 1:
@@ -176,6 +179,7 @@ class Host:
                 if kind=='confirm':
                     dialog=Gtk.MessageDialog(transient_for=self.window,modal=True,message_type=Gtk.MessageType.QUESTION,
                         buttons=Gtk.ButtonsType.OK_CANCEL,text=title)
+                    dialog.set_keep_above(True)
                     dialog.format_secondary_text(extra or '')
                     dialog.set_default_response(Gtk.ResponseType.CANCEL)
                     result.set_result(dialog.run()==Gtk.ResponseType.OK)
@@ -210,8 +214,12 @@ class Host:
         con=database()
         try:
             with con:
+                if action in ('screen.arm','screen.stop','screen.status','screen.preview'):
+                    return self.sharing.control(con,action.split('.')[1],params,self.ask)
+                if action in ('workspaces.select','layout.reset') or (action=='settings.awareness' and params.get('enabled') is False):
+                    self.sharing.reset()
                 if action.startswith("chat."):
-                    return conversation.dispatch(con,action.split(".",1)[1],params)
+                    return conversation.dispatch(con,action.split(".",1)[1],params,self.sharing)
                 if action == 'layout.reset':
                     if self.ask('confirm','Restore the Magnesium layout?', 'Your documents, accounts, notes and saved apps stay on this device.'):
                         reset_layout(con)
@@ -255,6 +263,7 @@ def main():
     Gtk.init(None)
     host=Host()
     Gtk.main()
+    host.sharing.reset()
     conversation.shutdown()
     host.requests.shutdown(wait=False,cancel_futures=True)
     return 1 if host.failed else 0

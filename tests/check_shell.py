@@ -11,7 +11,7 @@ with sync_playwright() as playwright:
     errors = []
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.add_init_script("""let testState={workspace:'',onboarded:false,customApps:[],pins:[],layout:[],finish:'magnesium',extensions:{}};
-    let turns=[],enabled=true;
+    let turns=[],enabled=true,sharing={mode:'',remaining:0,frames:0};
     window.calls=[];
     window.os2121={call:async(action,x={})=>{
       calls.push([action,x]);
@@ -20,13 +20,17 @@ with sync_playwright() as playwright:
        case 'settings.set':testState[x.key]=x.value;return testState;
        case 'system.status':return {online:true,display:{},volume:60};
        case 'settings.awareness':if('enabled' in x)enabled=x.enabled;return enabled;
+       case 'screen.arm':sharing={mode:x.mode,remaining:600,grant:3,frames:0};return sharing;
+       case 'screen.status':return sharing;
+       case 'screen.stop':sharing={mode:'',remaining:0,frames:0};return sharing;
+       case 'screen.preview':return '3456 × 2168';
        case 'workspaces.select':testState.workspace=x.id;return testState;
        case 'agents.status':return {chatgpt:{installed:true}};
        case 'files.list':return [{name:'Conversations.json',size:168}];
        case 'files.transcript':return {title:'My exported chat',messages:[{role:'user',text:'Context from my first thread'}]};
        case 'chat.load':return turns.slice();
        case 'chat.new':turns=[];return [];
-       case 'chat.ask':turns.push({prompt:x.text,reply:'Response from test client'});return {answer:'Response from test client',file:'turn.md'};
+       case 'chat.ask':if(x.display)sharing.frames++;turns.push({prompt:x.text,reply:'Response from test client'});return {answer:'Response from test client',file:'turn.md'};
        case 'chat.list':return [{session:'a',title:'Saved test',created:'2026-12-12'}];
        case 'voice.inputs':return {sources:[]};
        case 'voice.start':throw new Error('No test microphone');
@@ -75,6 +79,32 @@ with sync_playwright() as playwright:
         p.wait_for_selector('#drawer[data-panel=chat]:visible')
         assert p.evaluate("['#topbar','body > footer','#commandbar','#drawer'].every(s=>{let n=document.querySelector(s);return n.scrollWidth<=n.clientWidth+2})"), size
         p.locator('#chat-toggle').click()
+    def send_bar(value):
+        p.fill('#command',value)
+        p.press('#command','Enter')
+        p.get_by_text(value,exact=True).first.wait_for()
+        return p.evaluate("calls.filter(([a])=>a==='chat.ask').at(-1)[1]")
+    a=send_bar('What am I looking at right now?')
+    assert a['display']=='smart' and a['grant']==3 and not a['screen']
+    assert p.locator('#eye').get_attribute('data-sharing')=='smart'
+    p.locator('#chat-toggle').click()
+    assert send_bar('What about now?')['display']=='smart'
+    p.locator('#chat-toggle').click()
+    assert send_bar('Write a thank you note.')['display']==''
+    p.locator('#eye').click()
+    p.wait_for_selector('#eye[data-sharing=""]')
+    p.locator('#eye').click()
+    p.get_by_text('Share each turn for 10 min',exact=True).click()
+    assert send_bar('Explain this selection')['display']=='session'
+    p.locator('#chat-toggle').click()
+    assert send_bar('Without a screenshot, write a thank you note.')['display']==''
+    p.locator('#eye').click()
+    p.wait_for_selector('#eye[data-sharing=""]')
+    p.locator('#eye').click()
+    p.get_by_text('Turn off',exact=True).click()
+    p.locator('#eye').click()
+    assert send_bar('Can you see my screen?')['display']==''
+    assert not p.evaluate('calls.some(([action])=>action==="apps.launch")')
     assert not errors,errors
     browser.close()
-    print('Passed first login, 10 menu toggles, embedded chat, screen attachment, Files history and 3 viewport sizes.')
+    print('Passed first login, 10 menu toggles, embedded chat, screen attachment, Files history 3 viewport sizes, Smart screen requests, follow-ups, session mode, stop and off.')

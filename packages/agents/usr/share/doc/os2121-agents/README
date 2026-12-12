@@ -88,7 +88,11 @@ os2121-agent prompt chatgpt|claude|gemini
   text to the bar and may ask for access to approved tools. The agent can
   ask for system_information or open_updates. Only the user can authorize
   installing updates in the privileged updater. Requests can include the
-  active built-in app name and a reviewed still when awareness is enabled.
+  active built-in app name, release number and an authorized display view.
+  The shell can authorize a 10-minute grant for screen questions or each
+  bottom-bar turn. Only explicit bottom-bar requests capture a frame.
+  Click the red eye to stop. App-initiated MCP requests keep the picker.
+  Preview display runs locally and sends nothing to a provider.
 
   Desktop chat text is saved under the Linux user. Files → Chats can reopen
   local sessions or prepare an editable excerpt from an imported export.

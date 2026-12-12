@@ -1,3 +1,14 @@
+OS2121 Magnesium 0.2.1
+Smart screen awareness
+
+Install the signed update, then restart the guest or sign out and back in. Under the eye button choose Preview display to check local capture. The preview stays on this computer.
+
+Open the bottom chat bar and use Connect for the desktop assistant if needed. Bring an app into view and type or dictate “What am I looking at right now?” Once you approve the request, the assistant receives a fresh display image for recognized screen questions for up to 10 minutes. Change the visible app and ask “What about now?” to request another view.
+
+The red eye means sharing is authorized. Click it to stop sharing immediately. The separate Share each turn option includes a fresh display view with each message for 10 minutes. Hide private windows first. No frames are recorded between messages. To choose a single window instead, use Ask about screen and review the selection. Disabling awareness is remembered for this workspace.
+
+These controls affect the native desktop assistant. For a web chat, press Super+Shift+S to review and copy a still, then paste it into that conversation.
+
 OS2121 Magnesium 0.2.0
 Internet installer for VMware Fusion on Apple silicon
 

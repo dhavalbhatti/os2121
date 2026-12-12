@@ -298,7 +298,7 @@ def prompt_argv(provider, prompt, has_image):
     # turn never invokes the installer, OAuth browser or an interactive terminal.
     cmd = cli_argv(provider)
     if provider == 'chatgpt':
-        return cmd + ['exec', '--skip-git-repo-check', '--color', 'never',
+        return cmd + ['exec', '--skip-git-repo-check', '--ephemeral', '--color', 'never',
                       *(['--image', '/work/selection.jpg'] if has_image else []), '-'], prompt
     if provider == 'claude':
         return cmd + ['--allowedTools', 'mcp__magnesium', '--print', '--output-format', 'text'], prompt
@@ -314,21 +314,28 @@ def serve_prompt(provider):
     prompt = request['text']
     if not isinstance(prompt, str) or not prompt or len(prompt) > 60000 or '\x00' in prompt:
         raise ValueError('Check the length of your message.')
-    with tempfile.TemporaryDirectory(prefix='os2121-turn-') as tmp:
+    runtime = os.environ.get('XDG_RUNTIME_DIR') or None
+    with tempfile.TemporaryDirectory(prefix='os2121-turn-',dir=runtime) as tmp:
         workspace = Path(tmp)/'work'
         workspace.mkdir(mode=0o700)
         endpoint = Path(tmp)/'desktop'
-        image = None
+        image = request.get('frame')
+        if image is not None and (not isinstance(image,str) or not image or len(image)>1_200_000):
+            raise ValueError('Invalid guest screen image.')
         if request.get('screen'):
             snap = subprocess.run(['/usr/bin/python3','-I',str(LIB/'window-share.py'),provider,'attach'],
                                   stdout=subprocess.PIPE, timeout=240, check=True)
             result = json.loads(snap.stdout)
             if not result.get('ok'):
                 raise ValueError(result.get('message') or 'Screen request cancelled.')
-            import base64
             image = result['jpeg']
+        if image:
+            import base64
+            raw = base64.b64decode(image, validate=True)
+            if not raw.startswith(b'\xff\xd8') or not raw.endswith(b'\xff\xd9'):
+                raise ValueError('The guest display image could not be decoded.')
             if provider == 'chatgpt':
-                (workspace/'selection.jpg').write_bytes(base64.b64decode(image, validate=True))
+                (workspace/'selection.jpg').write_bytes(raw)
             else:
                 prompt = 'First call share_window_context in screenshot mode for the image I approved.\n' + prompt
         if provider == 'gemini':
@@ -427,7 +434,7 @@ def main():
 if __name__=='__main__':
     try:
         code=main()
-    except (OSError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as error:
         print(f'OS2121: {error}',file=sys.stderr)
         if sys.argv[1:2]==['client'] and sys.stdin.isatty():
             with contextlib.suppress(EOFError, KeyboardInterrupt): input('Press Enter to close. ')

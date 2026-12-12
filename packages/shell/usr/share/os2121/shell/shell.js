@@ -10,7 +10,36 @@
   let layoutWrite=Promise.resolve(), layoutKey=null;
   let setupChoice = null;
   const setupSharing = new Set(Object.keys(providers));
-  let awareness = false;
+  let awareness = false, grant=null, expiryTimer;
+  function showGrant(value){
+    clearTimeout(expiryTimer);
+    grant=value?.remaining>0&&value?.mode ? value : null;
+    const eye=q('#eye');
+    eye.dataset.sharing=grant?.mode||'';
+    if(grant)expiryTimer=setTimeout(()=>{
+      showGrant(null);
+      if(popup==='awareness')panel('awareness');
+      if(popup==='chat')panel('chat');
+    },grant.remaining*1000);
+    chrome();
+  }
+  async function getGrant(mode){
+    const provider=state.workspace;
+    const value=await call(mode?'screen.arm':'screen.status',{provider,mode});
+    if(provider!==state.workspace)throw new Error('Workspace changed. Try again.');
+    showGrant(value);
+    if(mode&&(!grant||grant.mode!==mode))throw new Error('Sharing did not start. Restart Magnesium after updating.');
+    return grant
+  }
+  async function stopGrant(){
+    const provider=state.workspace;
+    showGrant(null);
+    await call('screen.stop',{provider});
+    if(popup==='awareness')panel('awareness');
+    if(popup==='chat')panel('chat');
+    notify('Screen sharing stopped.');
+  }
+
   let windows = [], sound = false;
   let appearance = false, restored = '', project = null, projectRequest = 0;
   const nativeApps = {chromium:'Chromium',terminal:'Terminal',capture:'Screenshot',recorder:'Audio recorder',updates:'Updates',feedback:'Feedback'};
@@ -194,7 +223,7 @@
     q('#agent-name').textContent=providers[state.workspace]||'Workspace';
     const eye=q('#eye');
     eye.dataset.enabled=String(awareness);eye.replaceChildren(icon(awareness?'eye':'eyeOff'));
-    eye.title='Screen awareness · '+(awareness?'On':'Off');
+    eye.title=grant?'Display sharing · '+(grant.mode==='session'?'each message':'screen questions')+' · Click to stop':('Screen awareness · '+(awareness?'Smart':'Off'));
     eye.setAttribute('aria-label',eye.title);
     q('#wordmark').hidden=hasWindow;q('#context').hidden=hasWindow;q('#app-title').hidden=!hasWindow;
     q('#context').textContent=appearance?'Appearance':state.onboarded?'Workspace':'First login';
@@ -240,7 +269,7 @@
     if(id===active)return;closePanel(false);appearance=false;restored='';if(!open.includes(id))open.push(id);
     visible=[active||'files',id];if(!open.includes(visible[0]))open.push(visible[0]);active=id;paint();
   }
-  function context(){return {state,canShare:()=>awareness,panelName:()=>popup,showForCapture,machine,call,el,button,list,field,pick,group,title,notify,invoke,setting,app,launch,panel,closePanel,refresh:paint,getLayout:()=>({workspace:state.workspace||'',layout:visible.filter(id=>!nativeId(id)),activeApp:nativeId(active)?'':active,noteId:state.lastNote||''}),restoreLayout,provider:()=>providers[state.workspace]||'',activateWorkspace:choose,refreshWindows}}
+  function context(){return {state,canShare:()=>awareness,getGrant,grant:()=>grant,panelName:()=>popup,showForCapture,machine,call,el,button,list,field,pick,group,title,notify,invoke,setting,app,launch,panel,closePanel,refresh:paint,getLayout:()=>({workspace:state.workspace||'',layout:visible.filter(id=>!nativeId(id)),activeApp:nativeId(active)?'':active,noteId:state.lastNote||''}),restoreLayout,provider:()=>providers[state.workspace]||'',activateWorkspace:choose,refreshWindows}}
   async function restoreLayout(record){
     if(providers[record.workspace]){
       await call('workspaces.select',{id:record.workspace});
@@ -255,9 +284,13 @@
   }
   async function loadAwareness(){
     const provider=state.workspace;
+    showGrant(null);
     if(!provider){awareness=false;return}
     const enabled=await call('settings.awareness',{provider});
-    if(provider===state.workspace)awareness=enabled;
+    if(provider===state.workspace){
+      awareness=enabled;
+      if(awareness)await getGrant().catch(()=>showGrant(null))
+    }
   }
   function awarenessControls(host){
     const provider=state.workspace;
@@ -270,12 +303,26 @@
       try{
         const enabled=await call('settings.awareness',{provider,enabled:!awareness});
         if(provider!==state.workspace)return;
-        awareness=enabled;chrome();host.replaceChildren();awarenessControls(host);
+        awareness=enabled;showGrant(null);host.replaceChildren();awarenessControls(host);
       }finally{allowed.disabled=false}
     });
     allowed.setAttribute('aria-label',(awareness?'Turn off':'Turn on')+' screen awareness for '+providers[provider]);
-    host.append(field(providers[provider],awareness?'Screen awareness on':'Screen awareness off',allowed),
-      caption('Choose a window or the VM display, then review the image. Paste it into your open chat with Ctrl+V, or save it to attach as a file.'));
+    host.append(field(providers[provider],awareness?'Smart screen awareness':'Screen awareness off',allowed));
+    if(awareness){
+      host.append(caption('Ask “What am I looking at?” in the bottom bar. Approve a 10-minute session for screen questions. A fresh view is captured only when you ask.'));
+      if(grant)host.append(field('Sharing with '+providers[provider],
+        grant.mode==='session'?'Every bottom-bar message includes the display.':'Only screen questions include the display.',
+        button('Stop sharing',stopGrant,'primary')));
+      const preview=button('Preview display',async()=>{
+        await showForCapture();
+        const size=await call('screen.preview',{provider});
+        notify('Local preview · '+size+' · No image sent.');
+      });
+      const auto=button('Share each turn for 10 min',async()=>{
+        await getGrant('session');closePanel();notify('Every bottom-bar message includes the display. Click the red eye to stop.');
+      });
+      host.append(group(preview,...(grant?.mode==='session'?[]:[auto])));
+    }
     const capture=async method=>{
       if(state.workspace!==provider)return;
       await showForCapture();
@@ -287,13 +334,13 @@
     copy.disabled=save.disabled=!awareness;
     const ask=button('Ask about screen',()=>panel('chat','screen'));
     ask.disabled=!awareness;
-    host.append(group(ask,copy,save),caption('Use Super + Shift + S to copy a reviewed screenshot from any app.'),caption('In '+assistantNames[provider]+', ask “Show me the window I select.” You approve each request.'),
+    host.append(group(ask,copy,save),caption('Web chats are separate. Use Super + Shift + S to copy a reviewed image, then paste it into the conversation.'),
       list('Open '+assistantNames[provider],'Desktop assistant',()=>launch(provider+'-assistant')));
   }
   async function showForCapture(){
     closePanel(false);
     if(visible.some(nativeId))await MagProviders.placeCurrent();
-    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,180))));
   }
   function reveal(){call('windows.desktop').catch(e=>console.warn(e.message))}
   function paint(){
@@ -503,6 +550,7 @@
     const display=machine.display;
     document.documentElement.classList.toggle('software-rendering',
       display?.shellRendering==='software'||display?.graphicsAcceleration==='software');
+    if(grant)await getGrant().catch(()=>showGrant(null));
     MagDisplay.update(machine);chrome();
   }
   function tick(){q('#clock').textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
@@ -558,7 +606,7 @@
   q('#chat-toggle').onclick=()=>togglePanel('chat');
   q('#hardware').onclick=()=>popup==='quick'?closePanel():panel('quick');
   q('#hub').onclick=()=>popup==='hub'?closePanel():panel('hub');
-  q('#focus').onclick=invoke(()=>focus());q('#agent').onclick=()=>togglePanel('agents');q('#eye').onclick=()=>popup==='awareness'?closePanel():panel('awareness');
+  q('#focus').onclick=invoke(()=>focus());q('#agent').onclick=()=>togglePanel('agents');q('#eye').onclick=invoke(()=>grant?stopGrant():popup==='awareness'?closePanel():panel('awareness'));
   q('#stack').onclick=invoke(async()=>{
     if(popup==='stack'){dismissPanel();return}
     panel('stack');

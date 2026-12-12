@@ -8,29 +8,68 @@ window.MagChat = (() => {
   };
   const user = ctx => ctx.state.workspace;
 
-  async function submit(ctx, value, includeScreen=false) {
+  function asksForScreen(value,followUp=false) {
+    const text=value.trim().toLowerCase().replace(/[’']/g,"'").replace(/\s+/g,' ');
+    if(text.length>1600||/^use this saved conversation/.test(text)||/\b(?:do not|don't|never|without)\b.{0,36}\b(?:screen|display|screenshot|capture|share)\b/.test(text))return false;
+    return /\bwhat (?:am i|are we) (?:looking at|seeing|viewing|working on)\b|\bwhat (?:can|do) you see\b|\bcan you see (?:it|what i(?: am|'m) seeing|this|my (?:screen|desktop|display|window))\b/.test(text)
+      || /\b(?:what|which|read|describe|look at|see|check|inspect|show|explain|analy[zs]e|identify|help|fix)\b.{0,90}\b(?:on (?:my |the |this )?(?:screen|display|desktop)|my screen|my desktop|this (?:window|screen|error|dialog)|current (?:app|window|screen|display)|visible|open right now|in front of me)\b/.test(text)
+      || /\b(?:what|which) (?:app|application|window|program|page|website|tab) (?:is|am i|do i)\b/.test(text)
+      || (followUp&&/^(?:and now|what about now|how about now|check again|look again|what changed|can you see it now)[?!.]*$/.test(text))
+      || /(?:मेरी स्क्रीन|स्क्रीन पर क्या|મારી સ્ક્રીન|સ્ક્રીન પર શું)/.test(text)
+  }
+  function suggested(c,value){
+    if(!c.canShare()||/\b(?:do not|don't|never|without)\b.{0,36}\b(?:screen|display|screenshot|capture|share)\b/i.test(value))return '';
+    return c.grant()?.mode==='session'?'session':asksForScreen(value,Boolean(c.grant()))?'smart':''
+  }
+  async function submit(ctx, value, includeScreen=false, suppress=false) {
     const provider=user(ctx), text=value.trim();
     if(!text)return;
     if(!provider){ctx.panel('agents');ctx.notify('Choose a workspace, then send your prompt.');return}
     const s=session(provider);
     if(s.busy){ctx.notify('Wait for the current reply or choose Stop.');return}
+    const display=(includeScreen||suppress)?'':suggested(ctx,text);
+    const visual=Boolean(display||includeScreen);
+    let polling;
     s.revision++;
     s.draft=text;s.screen=includeScreen;s.busy=true;s.message='';
     try {
-      if(includeScreen)await ctx.showForCapture();
-      else ctx.panel('chat');
-      const result=await ctx.call('chat.ask',{provider,text,app:ctx.getLayout().activeApp,screen:includeScreen});
+      let grant;
+      if(visual){
+        const clients=await ctx.call('agents.status');
+        if(!clients[provider]?.installed)throw new Error('Choose Connect to sign in to '+names[provider]+'. No screenshot was taken.');
+        if(display)grant=await ctx.getGrant(display);
+        if(user(ctx)!==provider)throw new Error('Workspace changed. Try again.');
+        await ctx.showForCapture();
+        if(display){
+          // Restore the drawer after capture, so it cannot cover the subject.
+          let checking=false;
+          polling=setInterval(async()=>{
+            if(checking||!s.busy||user(ctx)!==provider)return;
+            checking=true;
+            try{
+              const live=await ctx.call('screen.status',{provider});
+              if(live?.frames>grant.frames||live?.grant!==grant.grant){
+                clearInterval(polling);
+                if(s.busy&&user(ctx)===provider&&!ctx.panelName())ctx.panel('chat');
+              }
+            }catch{clearInterval(polling)}
+            finally{checking=false}
+          },450)
+        }
+      }else ctx.panel('chat');
+      const result=await ctx.call('chat.ask',{provider,text,app:ctx.getLayout().activeApp,screen:includeScreen,display,grant:grant?.grant});
       s.turns.push({prompt:text,reply:result.answer});
       s.turns=s.turns.slice(-12);
       s.draft='';s.screen=false;
       s.message=result.file?'Saved in Files → Chats.':'Saved locally. The copy in Files could not be written.';
+      if(result.pixels)s.message='Shared one fresh view · '+result.pixels+' · '+s.message;
       if(user(ctx)===provider)MagVoice.clearSent(text);
     } catch(error) {
       s.message=error.message || 'The assistant is unavailable.';
     } finally {
-      s.busy=false;s.revision++;
+      clearInterval(polling);s.busy=false;s.revision++;
       if(user(ctx)===provider) {
-        if(ctx.panelName()==='chat'||(includeScreen&&!ctx.panelName()))ctx.panel('chat');
+        if(ctx.panelName()==='chat'||(visual&&['','voice','awareness'].includes(ctx.panelName())))ctx.panel('chat');
         else ctx.notify(s.message);
       }
     }
@@ -58,13 +97,25 @@ window.MagChat = (() => {
     const input=el('textarea');
     input.setAttribute('aria-label','Message '+c.provider());
     input.placeholder='Ask '+c.provider()+'…';input.rows=2;input.maxLength=16000;input.value=s.draft;
-    input.oninput=()=>{s.draft=input.value};input.disabled=s.busy;
-    const screen=el('input');screen.type='checkbox';screen.checked=(s.screen||withScreen)&&c.canShare();
-    screen.disabled=!c.canShare()||s.busy;
-    screen.onchange=()=>{s.screen=screen.checked};
+    input.disabled=s.busy;
+    const screen=el('input');screen.type='checkbox';
+    const detail=el('span');
+    let manual=Boolean(s.screen||withScreen),override=false;
+    const sync=()=>{
+      const auto=suggested(c,input.value);
+      screen.disabled=!c.canShare()||s.busy;
+      if(!override)screen.checked=(manual||!!auto)&&c.canShare();
+      detail.textContent=!c.canShare()?'Screen awareness off':
+        manual?'Choose and review one window or display':
+        auto&&screen.checked?'Include current display · '+(c.grant()?'sharing active':'permission required'):
+        'Include screen · review before sending';
+    };
+    input.oninput=()=>{s.draft=input.value;sync()};
+    screen.onchange=()=>{override=true;manual=screen.checked&&!suggested(c,input.value);s.screen=manual;sync()};
     const label=el('label',null,'attach-screen');
-    label.append(screen,el('span',c.canShare()?'Include screen · review before sending':'Screen awareness off'));
-    const send=()=>submit(c,input.value,screen.checked);
+    label.append(screen,detail);
+    sync();
+    const send=()=>submit(c,input.value,manual&&screen.checked,!screen.checked);
     const sendBtn=button('Send',send,'primary');
     const connect=button('Connect',()=>c.launch(id+'-assistant'));
     connect.title='Install or sign in to '+names[id]+' once';

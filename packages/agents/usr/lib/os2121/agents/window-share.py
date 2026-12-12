@@ -164,13 +164,16 @@ def jpeg(window, display, X, error, whole_display, manual):
         if not shot:
             raise ValueError('The application did not provide an image.')
         image = Image.frombytes('RGB', (geom.width, geom.height), shot.data, 'raw', 'BGRX')
-        image.thumbnail((2560, 1920) if manual else (1440, 1024), Image.Resampling.LANCZOS)
-        with io.BytesIO() as out:
-            image.save(out, format='JPEG', quality=90 if manual else 82, optimize=True)
-            data = out.getvalue()
-        if len(data) > (5_000_000 if manual else MAX_IMAGE_BYTES):
-            raise ValueError('Resize the window to share a smaller image.')
-        return data
+        # Keep Retina text legible. Adapt compression before reducing dimensions.
+        sizes = [(2560,1920,90)] if manual else [(2048,1440,88),(2048,1440,72),(1600,1200,70),(1280,900,65)]
+        for w,h,quality in sizes:
+            image.thumbnail((w,h),Image.Resampling.LANCZOS)
+            with io.BytesIO() as out:
+                image.save(out,format='JPEG',quality=quality,optimize=True)
+                data = out.getvalue()
+            if len(data) <= (5_000_000 if manual else MAX_IMAGE_BYTES):
+                return data
+        raise ValueError('Resize the window to share a smaller image.')
     finally:
         if not whole_display:
             source.free()
@@ -208,6 +211,7 @@ def execute(provider, mode):
         raise ValueError('Individual window sharing requires the Magnesium X11 session.')
     import gi
     gi.require_version('Gtk', '3.0')
+    gi.require_version('Gdk', '3.0')
     from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
     from Xlib import X, display as xdisplay, error
     ready, _ = Gtk.init_check()
@@ -215,7 +219,7 @@ def execute(provider, mode):
         raise ValueError('The desktop cannot show the window picker.')
     manual = mode in ('copy', 'save')
     denied = {'ok': False, 'cancelled': True, 'message': 'Window sharing was cancelled.'}
-    if not manual and mode != 'attach':
+    if not manual and mode not in ('attach','preview','automatic'):
         scope = 'a still image' if mode == 'screenshot' else 'the application name and window title'
         if not dialog(Gtk, f'Window request from {name}', f'{name} is requesting {scope} of one window. Choose which window to review.', 'Choose window'):
             return denied
@@ -223,6 +227,29 @@ def execute(provider, mode):
         return denied
     display = xdisplay.Display()
     try:
+        if mode in ('preview','automatic'):
+            # Only the desktop host chooses automatic mode, after it has
+            # authorized this turn. No agent tool exposes that mode.
+            screen = display.screen()
+            pixels = f'{screen.width_in_pixels} × {screen.height_in_pixels}'
+            display.sync()
+            data = jpeg(screen.root, display, X, error, True, False)
+            if not enabled(provider):
+                return denied
+            if mode == 'automatic':
+                return {'ok':True, 'pixels':pixels, 'jpeg':base64.b64encode(data).decode('ascii')}
+            loader = GdkPixbuf.PixbufLoader.new_with_type('jpeg')
+            loader.write(data)
+            loader.close()
+            picture = loader.get_pixbuf()
+            ratio = min(1, 780 / picture.get_width(), 440 / picture.get_height(),
+                        .75 * screen.width_in_pixels / picture.get_width(),
+                        .55 * screen.height_in_pixels / picture.get_height())
+            scaled = picture.scale_simple(max(1,int(picture.get_width()*ratio)),
+                                           max(1,int(picture.get_height()*ratio)), GdkPixbuf.InterpType.BILINEAR)
+            dialog(Gtk,'Guest screen preview',pixels+' · Local preview only. No image sent.',
+                   'Done',Gtk.Image.new_from_pixbuf(scaled))
+            return {'ok':True,'pixels':pixels}
         chosen = pick(Gtk, display, X, error, mode, name)
         if not chosen or not enabled(provider):
             return denied
@@ -274,7 +301,7 @@ def execute(provider, mode):
 
 if __name__ == '__main__':
     try:
-        if len(sys.argv) != 3 or sys.argv[1] not in PROVIDERS or sys.argv[2] not in ('details','screenshot','copy','save','attach'):
+        if len(sys.argv) != 3 or sys.argv[1] not in PROVIDERS or sys.argv[2] not in ('details','screenshot','copy','save','attach','preview','automatic'):
             raise ValueError('Unsupported window request.')
         result = execute(sys.argv[1], sys.argv[2])
     except ValueError as exc:

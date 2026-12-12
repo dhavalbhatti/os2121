@@ -2,6 +2,16 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.2.1 screen awareness update
+
+Install **0.2.1-1** from **Hub → System → Updates**, then restart or sign out and back in. The existing 0.2.0 installer remains available. The update changes the agent, platform, shell and desktop packages.
+
+1. Use **Eye → Preview display** to check local capture without sending an image.
+2. Connect your native assistant in the bottom chat panel. With a window visible, type or dictate “What am I looking at right now?” and approve the 10-minute permission. Recognized screen questions then include a fresh view. Switch windows and ask “What about now?”.
+3. The red eye stops sharing. **Share each turn for 10 min** is optional and includes the display with each bottom-bar message. **Ask about screen** retains the reviewed window picker. Images can contain private text, so hide sensitive information before approving.
+
+The screen service runs in the logged-in desktop shell. It checks the active login and workspace and keeps permission in memory. It captures on request, without a background stream. Browser conversations remain separate. Use **Super+Shift+S** to share a reviewed still with a web chat.
+
 ## Magnesium 0.2.0 internet installer
 
 Verify the ISO with [SHA256SUMS](release/SHA256SUMS). See [first start](packages/desktop/usr/share/doc/os2121-desktop/whats-new.txt) for the installed release notes.
