@@ -190,7 +190,9 @@ def dispatch(con,action,args,dialog):
     if action in ('voice.model','voice.prepare','voice.inputs','voice.select','voice.start','voice.status','voice.stop','voice.cancel','voice.copy'):
         import voice
         return voice.dispatch(action.split('.',1)[1],args)
-    if action=='state.get': return states(con)
+    if action=='state.get':
+        config = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')
+        return dict(states(con), forceClassic=(config/'os2121'/'classic').is_file())
     if action=='settings.set':
         key=args.get('key')
         if key=='workspace': raise ValueError('Use the workspace selector.')

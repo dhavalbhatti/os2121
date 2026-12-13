@@ -39,7 +39,7 @@ def exercise(browser, width, height, ratio):
     p.click("#hub")
     assert p.evaluate("oldPane.isConnected && !calls.includes('windows.desktop')")
     p.click("#hub")
-    p.get_by_text("Chromium", exact=True).click()
+    p.locator("#drawer").get_by_text("Chromium", exact=True).click()
     p.wait_for_function("()=>calls.includes('windows.place')")
     p.evaluate("window.live=document.querySelector('[data-native-window]');calls=[]; layers=[]")
 

@@ -1,0 +1,175 @@
+/* Shared geometry leaves Openbox's native window boundaries unchanged. */
+.eclipse {
+  --rim: color-mix(in srgb,var(--text) 17%,transparent);
+  --rule: var(--rim);
+  --pill: clamp(33px,4vh,41px);
+  --orb: clamp(40px,5.35vh,52px);
+  --slot: clamp(180px,14vw,235px);
+  --edge: clamp(12px,2.5vw,60px);
+}
+.eclipse.contrast { --rim: color-mix(in srgb,var(--text) 60%,transparent); --line: var(--rim); --muted: var(--text); }
+.eclipse.large-text :is(.appbody,.single,.pane-content,.turns,.config-row) { font-size: clamp(17px,1.28vw,22px); }
+.eclipse :is(button,#toast,.mini-window) { border-radius: 6px; }
+.eclipse :is(input:not([type=range]),select,textarea) { border-radius: 8px; }
+.eclipse :is(button,input,textarea,select,summary,[tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.eclipse :is(.single,.appgrid,.pane,.panehead,.appbody) { background: var(--surface); }
+.eclipse .appnav h3 { font-size: clamp(22px,2.05vw,38px); }
+.eclipse .appnav button { font-size: clamp(15px,1.18vw,22px); padding: .7em .9em; letter-spacing: -.026em; }
+.eclipse .appnav button[aria-current=true] { background: var(--selected); }
+.eclipse .appnav button[aria-current=true]::before { display: none; }
+.eclipse .appnav input[type=search] { width: 100%; margin-bottom: 14px; }
+.eclipse :is(.appbody,.single) > h2 { font-size: clamp(30px,3.45vw,62px); line-height: 1.06; letter-spacing: -.061em; }
+.eclipse :is(.panesplit,.restored) .appgrid { grid-template-columns: minmax(108px,25%) minmax(0,1fr); }
+.eclipse :is(.panesplit,.restored) .appnav button { font-size: 14px; padding: 7px; }
+.eclipse #panes.restored { border-radius: 14px; }
+.eclipse :is(.panehead,.config-row,.pane + .pane,.listbtn,.hub-row,.stack-row) { border-color: var(--rim); }
+.eclipse .pane[data-active=true] > .panehead { box-shadow: inset 0 2px var(--accent); }
+.eclipse #drawer { border: 1px solid var(--rim); background: var(--surface-2); border-radius: 14px; box-shadow: 0 4px 12px var(--shadow); }
+.eclipse.light-rendering #drawer { box-shadow: none; }
+.eclipse #drawer:is(.left-panel,.activity-panel) { inset-block: 5px; max-height: calc(100% - 10px); max-width: calc(100% - 12px); }
+.eclipse #drawer.left-panel { left: 6px; }
+.eclipse #drawer.activity-panel { right: 6px; }
+.eclipse #drawer.stack-panel { width: min(456px,calc(100% - 12px)); }
+.eclipse #drawer:is([data-panel=review],[data-panel=output],[data-panel=permissions]) { width: min(610px,calc(100% - 12px)); border-radius: 16px; }
+.eclipse .context-review { display: grid; gap: 10px; min-width: 0; }
+.eclipse .context-review textarea { width: 100%; }
+.eclipse .task-link { margin-left: auto; font-size: 13px; }
+.eclipse .task-status { display: grid; gap: 12px; padding-block: 10px; }
+.eclipse .ai-start { padding: clamp(10px,4vh,46px) 3%; }
+.eclipse .ai-start h3 { font-size: clamp(30px,4.5vw,72px); letter-spacing: -.065em; margin-block: .25em .45em; }
+.eclipse .ai-start button { border-radius: 999px; }
+.eclipse .tabs { gap: 5px; margin-block: 8px; }
+.eclipse .tabs button { min-width: 0; border-bottom-color: transparent; }
+.eclipse .tabs button[aria-selected=true] { background: var(--selected); }
+.eclipse [data-panel=stack] .tabs button { flex: 1; text-align: center; }
+.eclipse :is(.toolbar,.row) { flex-wrap: wrap; }
+.eclipse :is(.mini-window,.stack-drop-zones > span) { border-radius: 7px; }
+.eclipse #stage { overflow: visible; }
+.eclipse #stage > .material-field {
+  top: calc(0px - var(--header-height)); bottom: calc(0px - var(--footer-height));
+}
+.eclipse #stage:not(.first-login) > .material-field {
+  background-image: linear-gradient(to bottom, rgb(0 0 0 / .09) 0 25%,transparent 25% 50%,
+    rgb(255 255 255 / .045) 50% 75%, rgb(0 0 0 / .1) 75%),var(--wall-columns);
+}
+.eclipse .material-field::before { bottom: 0; }
+.eclipse .material-mark { left: 42.6%; top: 15%; width: 48%; height: 67%; }
+.eclipse #home:not(.setup-home) { left: 8.33%; top: 18%; width: 33.5%; max-height: 76%; }
+.eclipse #home:not(.setup-home) h1 { line-height: .97; letter-spacing: -.078em; margin: clamp(18px,4.8vh,64px) 0; font-size: clamp(42px,min(6.05vw,11vh),148px); }
+.eclipse #home .project-tasks { color: var(--material-ink); margin-left: 14px; font-size: .9em; }
+.eclipse .project-open { border-radius: 6px; padding: .57em .92em; margin-top: clamp(14px,2.7vh,38px); }
+.eclipse #topbar,.eclipse body > footer { background: transparent; color: var(--material-ink); border-color: transparent; }
+.eclipse.in-app #topbar,.eclipse.in-app body > footer { background: var(--surface); color: var(--text); border-color: var(--rim); }
+.eclipse #wordmark { font-weight: 450; flex: none; letter-spacing: -.076em; }
+.eclipse #context { color: inherit; opacity: .88; border: none; padding: 6px; font-size: clamp(13px,.91vw,16px); cursor: pointer; }
+.eclipse #context::after { content: "⌄"; margin-left: 8px; }
+.eclipse #topbar button:hover,.eclipse #context:hover { color: var(--text); background: var(--selected); border-radius: 6px; }
+.eclipse #topbar button:focus-visible { outline-color: currentColor; }
+.eclipse #hardware,.eclipse #hardware > * { border: none; font-size: clamp(12px,.91vw,16px); }
+.eclipse #hardware :is(#volume,#network) { display: none; }
+.eclipse .window-tabs { display: flex; gap: 3px; min-width: 0; }
+.eclipse #app-title { display: none; }
+.eclipse .window-tab { font-size: clamp(12px,.9vw,16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; padding-inline: 12px; }
+.eclipse .window-tab[aria-current=true] { background: var(--selected); }
+.eclipse #commandbar { height: var(--orb); gap: clamp(8px,1.12vw,20px); border: none; background: none; }
+.eclipse .workspace-choice,.eclipse #commands {
+  display: flex; align-items: center; height: var(--pill); border: 1px solid color-mix(in srgb,var(--text) 28%,transparent);
+  background: color-mix(in srgb,var(--surface) 72%,transparent); color: var(--text); border-radius: 999px;
+}
+.eclipse .workspace-choice,.eclipse .type-slot { width: var(--slot); min-width: 0; }
+.eclipse .workspace-choice { overflow: hidden; }
+.eclipse #commandbar button { font-weight: 430; padding-inline: 8px; border-radius: 999px; flex-shrink: 0; }
+.eclipse #commandbar #eye,.eclipse #commandbar #agent { flex: 1; width: auto; min-width: 0; border: none; justify-content: center; gap: 5px; }
+.eclipse #commandbar #agent { border-right: 1px solid var(--rim); border-radius: 0; }
+.eclipse #eye:not([data-sharing=smart],[data-sharing=session]) { background: none; color: var(--text); }
+.eclipse #eye:not([data-sharing=smart],[data-sharing=session]):hover { background: var(--selected); }
+.eclipse #eye:not([data-sharing=smart],[data-sharing=session])::after { content: attr(data-mode); }
+.eclipse #commandbar #eye[data-sharing=smart],.eclipse #commandbar #eye[data-sharing=session] { border-radius: 0; }
+.eclipse #commandbar #chat-toggle {
+  width: var(--orb); height: var(--orb); border: 1px solid #62829d; padding: 0; position: relative; touch-action: none;
+  background: radial-gradient(circle at 82% 10%,#cdeaff 0%,#5c83a1 6%,#203b52 17%,#101d28 32%,#0b1015 64%);
+}
+.eclipse #chat-toggle::after { content: ""; position: absolute; width: 11%; height: 11%; border-radius: 50%; top: 9%; right: 13%; background: #e3f5ff; box-shadow: 0 0 11px 4px #8bcafa; }
+.eclipse #chat-toggle svg { display: none; }
+.eclipse #commandbar #chat-toggle:is(:hover,[aria-expanded=true],[data-phase=running]) { box-shadow: 0 0 0 2px var(--surface),0 0 0 3px #86c2f0; }
+.eclipse #chat-toggle[data-phase=ready]::after { background: #a7f7d5; box-shadow: 0 0 9px 5px #4fbc99; }
+.eclipse #commandbar:has(#mic[aria-pressed=true]) #chat-toggle { border-color: #ffacac; box-shadow: 0 0 0 2px #bd3b47; }
+.eclipse #command { flex: 1; width: 100%; height: 100%; line-height: 1.4; padding: calc((var(--pill) - 1.4em - 2px) / 2) 1px; white-space: pre; overflow: hidden; }
+.eclipse .compose-tools,.eclipse #commands.composing #mic { display: none; }
+.eclipse #commands:focus-within { box-shadow: none; outline: 2px solid var(--accent); }
+.eclipse #commands.composing {
+  display: grid; grid-template-columns: minmax(0,1fr) 42px; grid-template-rows: minmax(45px,1fr) auto;
+  position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); width: min(680px,calc(100vw - 20px));
+  height: min(175px,44vh); border-radius: 16px; background: var(--surface-2); padding: 10px; z-index: 8;
+}
+.eclipse #commands.composing #command { white-space: pre-wrap; overflow: auto; padding: 8px; font-size: 16px; }
+.eclipse #commands.composing .compose-tools { grid-column: 1/-1; display: flex; height: 32px; margin: 0; }
+.eclipse #commands.composing .command-send { height: 38px; font-size: 19px; background: var(--accent); color: var(--on-accent); }
+.eclipse #ai-time { color: var(--text); padding-inline: 6px; border-radius: 16px; }
+.eclipse #count { border: none; background: var(--selected); color: var(--text); border-radius: 6px; }
+@media(max-width:1000px){
+  .eclipse #ai-time span,.eclipse .left button span,.eclipse #stack span { display: none; }
+  .eclipse #topbar { gap: 6px; }
+}
+@media(max-width:800px){
+  .eclipse .workspace-choice { width: min(38%,188px); }
+  .eclipse .type-slot { flex: 1; }
+  .eclipse .window-tabs,.eclipse #window-actions .ask-app { display: none; }
+  .eclipse #app-title { display: block; }
+  .eclipse #commandbar button { padding-inline: 4px; }
+  .eclipse #home:not(.setup-home) { width: 36%; left: 6%; }
+}
+@media(max-width:665px){
+  .eclipse #eye:not([data-sharing=smart],[data-sharing=session])::after,.eclipse #agent > svg,.eclipse #count { display: none; }
+  .eclipse #commandbar #eye { flex: none; width: 30px; }
+  .eclipse #ai-time { font-size: 10px; gap: 2px; }
+  .eclipse #commandbar { gap: 5px; }
+  .eclipse .appnav input[type=search] { display: none; }
+  .eclipse #topbar .identity { gap: 6px; }
+}
+@media(max-width:510px){
+  .eclipse { --orb: 32px; }
+  .eclipse #commandbar #agent { width: 26px; }
+  .eclipse #commandbar #agent-name,.eclipse #commands:not(.composing) .command-send,.eclipse.in-app #wordmark { display: none; }
+  .eclipse #agent > svg { display: block; }
+  .eclipse .workspace-choice { width: 57px; }
+  .eclipse #ai-time { font-size: 9px; padding-inline: 2px; }
+  .eclipse #stage .material-mark { left: 28%; width: 66%; height: 38%; top: 9%; }
+  .eclipse #home:not(.setup-home) { top: 44%; width: 86%; max-height: 54%; left: 7%; }
+  .eclipse #home:not(.setup-home) h1 { font-size: 38px; margin-block: 12px; }
+  .eclipse .appnav button { width: auto; }
+}
+@media(max-height:510px) {
+  .eclipse #home:not(.setup-home) { top: 6%; max-height: 88%; }
+  .eclipse #home:not(.setup-home) h1 { font-size: 36px; margin-block: 10px; }
+  .eclipse .ai-start { padding: 0; }
+  .eclipse .ai-start h3 { font-size: 24px; }
+}
+.eclipse #home:not(.setup-home) h1 { max-width: 8.8ch; text-wrap: balance; }
+.eclipse .config-row { flex-wrap: wrap; }
+.eclipse .config-row > * { max-width: 100%; overflow-wrap: anywhere; }
+.eclipse .config-row select { min-width: 0; max-width: 100%; }
+.eclipse .config-row :is(input[type=range],select) { accent-color: var(--accent); }
+.eclipse #drawer[data-panel=chat] .drawer-title { flex-wrap: nowrap; }
+.eclipse #drawer[data-panel=chat] .task-link { white-space: nowrap; }
+.eclipse #drawer[data-panel=chat] .drawer-title h2 { min-width: 0; overflow-wrap: anywhere; }
+.eclipse #drawer[data-panel=output] .turns { margin-bottom: 16px; }
+.eclipse #drawer .toolbar { row-gap: 6px; }
+@media(max-width:420px) {
+  .eclipse #commandbar #mic { padding-inline: 2px; }
+  .eclipse #commandbar #mic svg { width: 13px; }
+  .eclipse #commandbar { gap: 3px; }
+  .eclipse #commandbar #command { font-size: 12px; }
+  .eclipse #drawer[data-panel=chat] .drawer-title h2 { font-size: 22px; }
+}
+.eclipse .display-preview { position: relative; isolation: isolate; }
+.eclipse .display-preview .material-field { inset: 0 0 25px; z-index: -1; border-radius: 7px; }
+.eclipse .display-preview .display-screen { background: transparent; border-radius: 7px; }
+.eclipse .display-preview figcaption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eclipse .window-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(158px,100%),1fr)); gap: 12px; padding: 8px 0; }
+.eclipse .window-grid .stack-row { min-width: 0; position: relative; border: none; }
+.eclipse .window-grid .stack-preview-row { display: grid; grid-template-columns: minmax(0,1fr); padding: 6px; gap: 2px; text-align: left; }
+.eclipse .window-grid .mini-window { width: 100%; height: 90px; border: 1px solid var(--rim); background: var(--surface); margin-bottom: 4px; }
+.eclipse .window-grid .mini-canvas { transform: scale(.22); left: 9%; }
+.eclipse .window-grid .stack-row > button:last-child { position: absolute; top: 10px; right: 10px; padding: 4px; border-radius: 50%; background: var(--surface-3); }
+.eclipse .window-grid .stack-row > button:last-child:hover { background: var(--selected); }

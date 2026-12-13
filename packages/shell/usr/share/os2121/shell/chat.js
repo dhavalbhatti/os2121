@@ -33,7 +33,7 @@ window.MagChat = (() => {
       await c.call('screen.stop',{provider:id});
       await c.getGrant();
       const message=await c.call('chat.account',{provider:id,operation,key});
-      sessions.delete(id);
+      c.desk?.forget();sessions.delete(id);
       const next=session(id);
       if(operation==='login' && !s.wasConnected){
         next.draft=draft;next.screen=s.screen;
@@ -110,7 +110,7 @@ window.MagChat = (() => {
     if(ctx.panelName()==='chat'&&s.refresh?.())return;
     ctx.panel('chat');
   }
-  async function submit(ctx, value, includeScreen=false, suppress=false, expectedAccount=null, fromEditor=false) {
+  async function submit(ctx, value, includeScreen=false, suppress=false, expectedAccount=null, fromEditor=false, reviewed=null) {
     const provider=user(ctx), text=value.trim();
     if(!text)return;
     if(!provider){ctx.panel('agents');ctx.notify('Choose a workspace, then send your prompt.');return}
@@ -120,7 +120,7 @@ window.MagChat = (() => {
     let visual=Boolean(display||includeScreen);
     let polling;
     s.revision++;
-    s.pending=text;s.busy=true;s.message='';
+    s.pending=text;s.busy=true;s.background=false;s.ready=false;ctx.desk?.changed();s.message='';
     if(fromEditor){s.draft='';s.screen=false}
     let sent=false,discard=false;
     if(ctx.panelName()==='chat')s.refresh?.();
@@ -129,7 +129,9 @@ window.MagChat = (() => {
       if(provider==='chatgpt'||visual){
         info=(await ctx.call('agents.status'))[provider];
         if(expectedAccount && (!info?.connected || provider!=='chatgpt' || info.account!==expectedAccount)){
-          discard=true;throw new Error('Account changed. Voice input discarded.');
+          discard=true;
+          if(reviewed){ctx.desk?.forget();if(ctx.panelName()==='review')ctx.closePanel(false)}
+          throw new Error(reviewed?'Account changed. Review the attachment again.':'Account changed. Voice input discarded.');
         }
         if(user(ctx)!==provider)throw new Error('Workspace changed. Ask again.');
         if(provider==='chatgpt'&&!info?.connected){
@@ -141,7 +143,7 @@ window.MagChat = (() => {
         const access=await ctx.call('access.setup',{account:info.account});
         if(access?.temporary)window.magnesiumPermissions(access.temporary);
         if(access?.context===false){
-          if(includeScreen)throw Error('Enable screen and app context in Settings → Privacy → AI access.');
+          if(includeScreen||reviewed)throw Error('Enable screen and app context in Settings → Privacy → AI access.');
           visual=false;display='';
         }
         await MagWord.flush(ctx);
@@ -162,23 +164,26 @@ window.MagChat = (() => {
               const live=await ctx.call('screen.status',{provider});
               if(live?.frames>grant.frames||live?.grant!==grant.grant){
                 clearInterval(polling);
-                if(s.busy&&user(ctx)===provider&&!ctx.panelName())ctx.panel('chat');
+                if(s.busy&&!s.background&&user(ctx)===provider&&!ctx.panelName())ctx.panel('chat');
               }
             }catch{clearInterval(polling)}
             finally{checking=false}
           },450)
         }
-      }else showChat(ctx,s);
-      const view=ctx.getLayout();
-      const localText=provider==='chatgpt'&&ctx.canShare()?excerpt(view):'';
-      const result=await ctx.call('chat.ask',{provider,excerpt:localText,text,account:info?.account,app:view.activeApp,visible:view.layout,section:ctx.chatSection(),screen:includeScreen,display,grant:grant?.grant});
+      }else if(!s.background)showChat(ctx,s);
+      const view=ctx.getLayout(),startSelection=MagWork.currentSelection(),startSection=ctx.chatSection();
+      const localText=!reviewed&&provider==='chatgpt'&&ctx.canShare()?excerpt(view):'';
+      const result=await ctx.call('chat.ask',{provider,...(reviewed?{reviewed}:{}),excerpt:localText,text,account:info?.account,app:view.activeApp,visible:view.layout,section:ctx.chatSection(),screen:includeScreen,display,grant:grant?.grant});
       if(provider==='chatgpt'&&info.account&&result.session&&user(ctx)===provider){
-        const layout=ctx.getLayout(),selection=MagWork.currentSelection();
+        // Do not replace the task's resume point with an unrelated app the
+        // user opened while the answer was in the background.
+        const layout=s.background?view:ctx.getLayout();
+        const selection=s.background?startSelection:MagWork.currentSelection();
         if(result.edited){
           const changed=(await Promise.allSettled([MagWord.reloadSaved(ctx),MagWork.reloadSaved(ctx)])).some(r=>r.value);
-          if(changed&&layout.layout.some(id=>['word','notes'].includes(id)))ctx.refresh();
+          if(changed&&ctx.getLayout().layout.some(id=>['word','notes'].includes(id)))ctx.refresh();
         }
-        const record={...layout,section:ctx.chatSection()};
+        const record={...layout,section:s.background?startSection:ctx.chatSection()};
         if(layout.layout.includes('files'))Object.assign(record,{filesTab:selection.filesTab,directory:selection.directory,fileName:selection.fileName});
         record.noteId=layout.layout.includes('notes')?(selection.noteId||layout.noteId):'';
         try{await ctx.call('chat.checkpoint',{provider,account:info.account,session:result.session,record})}
@@ -196,10 +201,11 @@ window.MagChat = (() => {
       clearInterval(polling);
       if(!sent&&!discard&&!s.draft){s.draft=text;s.screen=includeScreen}
       s.pending='';s.busy=false;s.revision++;
+      s.ready=sent&&s.background;ctx.desk?.changed();
       if(user(ctx)===provider) {
-        if(ctx.panelName()==='chat'||(!sent&&!discard&&!ctx.panelName())||
-           (visual&&['','voice','awareness'].includes(ctx.panelName())))showChat(ctx,s);
-        else ctx.notify(s.message);
+        if(!s.background&&(ctx.panelName()==='chat'||(!sent&&!discard&&!ctx.panelName())||
+           (visual&&['','voice','awareness'].includes(ctx.panelName()))))showChat(ctx,s);
+        else ctx.notify(s.ready?'Reply ready · Open Stack to review.':s.message);
       }
     }
   }
@@ -207,6 +213,7 @@ window.MagChat = (() => {
     const id=user(c), {el,button,group}=c;
     if(!id){root.append(button('Choose a workspace',()=>c.panel('agents')));return}
     const s=session(id);
+    if(s.ready||s.background){s.ready=s.background=false;c.desk?.changed()}
     root.querySelector('h2').textContent=c.provider();
     const stream=el('div',null,'turns');
     stream.setAttribute('aria-live','polite');
@@ -218,10 +225,11 @@ window.MagChat = (() => {
       stream.replaceChildren();
       for(const turn of s.turns){role('You',MagReply.plain(turn.prompt));role(names[id],MagReply.render(turn.reply))}
       if(s.busy&&!s.accountBusy){role('You',MagReply.plain(s.pending||''));role(names[id],MagReply.plain('Working…'))}
-      if(!stream.childElementCount)stream.append(el('p','Ask a question or try “Create a note for my project”.','drawer-note'));
+      if(!stream.childElementCount&&c.desk)c.desk.welcome(stream);
+      else if(!stream.childElementCount)stream.append(el('p','Ask a question or try “Create a note for my project”.','drawer-note'));
       // Show the beginning of a long answer, or the entire last exchange if it fits.
       const last=stream.lastElementChild;
-      stream.scrollTop+=last.getBoundingClientRect().top-stream.getBoundingClientRect().top;
+      if(s.turns.length||s.busy)stream.scrollTop+=last.getBoundingClientRect().top-stream.getBoundingClientRect().top;
     };
     const status=el('p',s.message||'Desktop conversation · Saved on this computer','drawer-note');
     status.setAttribute('role','status');
@@ -295,6 +303,8 @@ window.MagChat = (() => {
       if(s.pending&&fromEditor){manual=override=false;fromEditor=false}
       sync();
       actions.replaceChildren(...(s.busy?[stop]:[sendBtn,connect,fresh,history]));
+      if(c.desk&&s.pending)actions.append(button('Work in background',()=>c.closePanel()));
+      if(c.desk&&!s.busy&&s.turns.length)actions.append(button('Review output',()=>c.panel('output')));
       redraw();
       if(s.busy)return;
       const current=()=>input.isConnected&&!input.hidden&&revision===s.revision&&user(c)===id;
@@ -310,7 +320,7 @@ window.MagChat = (() => {
           connect.className=info.connected?'ghost':'primary';
           if(info.connected){
             connect.title=info.label;
-            if(!s.message)status.textContent='ChatGPT · '+info.label+' · Saved in Files → Chats';
+            if(!s.message)status.textContent=['ChatGPT',info.label,'Saved in Files → Chats'].filter(Boolean).join(' · ');
           }else{
             if(!s.message)status.textContent='Authorize ChatGPT once to use this bar. Your draft stays here.';
             if(info.account)actions.append(button('Add account',()=>account(c,'login')));
@@ -362,5 +372,17 @@ window.MagChat = (() => {
     next.draft=text;next.message='Review this excerpt and add a request. Nothing is sent until you choose Send.';
     c.panel('chat')
   }
-  return {busy:ctx=>session(user(ctx)).busy,excerpt,submit,mount,resume,prepare,connect,lastTask,taskList};
+  function task(ctx){
+    const s=session(user(ctx));
+    return {running:!!s.pending,ready:s.ready,answer:s.turns.at(-1)?.reply||'',message:s.message};
+  }
+  function background(ctx){
+    const s=session(user(ctx));
+    if(s.pending){s.background=true;ctx.desk?.changed()}
+  }
+  function reviewed(ctx){
+    const s=session(user(ctx));
+    if(s.ready){s.ready=false;ctx.desk?.changed()}
+  }
+  return {task,background,reviewed,busy:ctx=>session(user(ctx)).busy,excerpt,submit,mount,resume,prepare,connect,lastTask,taskList};
 })();

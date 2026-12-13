@@ -178,10 +178,10 @@ window.MagVoice = (() => {
     return toggle(ctx,run);
   }
 
-  function release() {
+  function release(discard=false) {
     if (!held) return false;
     held = false;
-    end(false).catch(err => {
+    end(discard).catch(err => {
       message = err.message || String(err);
       showStatus();
     });

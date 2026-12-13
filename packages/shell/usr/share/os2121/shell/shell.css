@@ -261,7 +261,7 @@ label { display: grid; gap: 4px; }
 body { grid-template-columns: minmax(0,1fr); }
 #topbar,body > footer,#commandbar,#commands { min-width: 0; }
 #commands { height: 100%; display: flex; align-items: stretch; }
-#command { height: 100%; min-width: 0; cursor: text; }
+#command { resize: none; line-height: 1.35; padding-block: 8px; height: 100%; min-width: 0; cursor: text; }
 #command,#drawer textarea { user-select: text; -webkit-user-select: text; caret-color: currentColor; }
 #commands:focus-within { box-shadow: inset 0 -2px currentColor; }
 #command:focus-visible { outline-offset: -2px; }

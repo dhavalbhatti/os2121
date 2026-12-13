@@ -75,6 +75,38 @@ class DesktopIntelligence(TestCase):
             intelligence.files(dict(operation='mkdir',path='Projects/New'))
         self.assertFalse((root/'New').exists())
 
+    def test_eclipse_reviewed_text(self):
+        d=dict(provider='chatgpt',account='c'*32,app='files',text='Explain',reviewed='Just my selection',excerpt='Private pane')
+        def ask(**options):
+            with self.con:return conversation.dispatch(self.con,'ask',dict(d,**options))
+        with patch.object(conversation,'call_client',return_value='ok') as client:
+            ask()
+            req=client.call_args.args[1]
+            self.assertIn(d['reviewed'],req['text'])
+            self.assertNotIn(d['excerpt'],str(req))
+            self.assertNotIn(d['reviewed'],str(conversation.dispatch(self.con,'load',d)))
+            for invalid in [dict(screen=True),dict(account=''),dict(reviewed='X'*6001),dict(reviewed=[])]:
+                with self.assertRaises(ValueError):ask(**invalid)
+            with patch.object(conversation,'preference',return_value=False):
+                with self.assertRaises(ValueError):ask()
+            self.assertEqual(client.call_count,1)
+
+    def test_eclipse_recovery(self):
+        import native
+        def read():return native.dispatch(self.con,'state.get',{},None)
+        self.assertFalse(read()['forceClassic'])
+        for key in ['classic','largeText','contrast']:
+            self.assertFalse(read()[key])
+            with self.assertRaises(ValueError):common.set_setting(self.con,key,'False')
+            common.set_setting(self.con,key,True)
+            self.assertTrue(read()[key])
+        path=self.home/'config/os2121/classic'
+        path.parent.mkdir(exist_ok=True,parents=True)
+        path.touch()
+        self.assertTrue(read()['forceClassic'])
+        path.unlink()
+        self.assertFalse(read()['forceClassic'])
+
     def test_local_tasks_and_excerpt(self):
         params=dict(provider='chatgpt',account='a'*32,app='files',text='Read my folder',excerpt='Secret sample')
         def chat(action,**extra):

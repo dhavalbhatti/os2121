@@ -534,6 +534,21 @@ Priority: optional
 Description: OS2121 Magnesium desktop distribution
  Installs the complete release and carries new components into future upgrades.
 
+Package: os2121-desktop
+Version: 0.5.4-1
+Architecture: all
+Maintainer: OS2121 Project <noreply@github.com>
+Depends: os2121-platform (>= 0.5.4-1), os2121-shell (>= 0.5.4-1), os2121-agents (>= 0.4.6-1), os2121-updates (>= 0.5.4-1), os2121-feedback (>= 0.2.0-1)
+Filename: pool/main/os2121-desktop_0.5.4-1_all.deb
+Size: 9536
+MD5sum: f0b5401087677df98244c080fe35c3d9
+SHA1: 9788ee03fcaa2e2afbad2da0e8f7f5940d5aae75
+SHA256: e9d5a51554bc7de7116bdeb8338f1c7a6bc84c6f4d91397c6a41bc3b2506c3c6
+Section: metapackages
+Priority: optional
+Description: OS2121 Magnesium desktop distribution
+ Installs the complete release and carries new components into future upgrades.
+
 Package: os2121-feedback
 Version: 0.1.0-1
 Architecture: all
@@ -914,6 +929,22 @@ Description: Magnesium desktop session, display and native user controls
  An X11 session with VMware guest integration, automatic display sizing,
  native file handling and a narrowly scoped desktop bridge.
 
+Package: os2121-platform
+Version: 0.5.4-1
+Architecture: all
+Maintainer: OS2121 Project <maintainers@os2121.com>
+Depends: accountsservice, librsvg2-common, desktop-file-utils, pkexec, poppler-utils, mpv, plymouth, plymouth-themes, python3, python3-gi, python3-xlib, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, libgl1-mesa-dri, mesa-utils, openbox, xserver-xorg, x11-xserver-utils, x11-utils, procps, xterm, wmctrl, xdotool, numlockx, lightdm, lightdm-gtk-greeter, dbus-user-session, dbus-daemon, open-vm-tools, open-vm-tools-desktop, fuse3, chromium, network-manager, network-manager-gnome, pipewire-audio, wireplumber, pavucontrol, lxpolkit, xsettingsd, xdg-desktop-portal-gtk, gsettings-desktop-schemas, dconf-gsettings-backend, light-locker, gnome-keyring, libpam-gnome-keyring, thunar, blueman, bluez, xfce4-screenshooter, gnome-sound-recorder, brightnessctl, zenity
+Filename: pool/main/os2121-platform_0.5.4-1_all.deb
+Size: 458716
+MD5sum: 2dcfb5837fb7a72b978180ea56e2d032
+SHA1: fa54f974df05eea2af9ad8c220675509273fc1c9
+SHA256: 3f319a3dec66f6815e82444f04e5f523a09a1f4fb5b841e7279d5ea10612d0b3
+Section: x11
+Priority: optional
+Description: Magnesium desktop session, display and native user controls
+ An X11 session with VMware guest integration, automatic display sizing,
+ native file handling and a narrowly scoped desktop bridge.
+
 Package: os2121-shell
 Version: 0.1.0-1
 Architecture: all
@@ -1184,6 +1215,21 @@ Priority: optional
 Description: Magnesium desktop, multilingual local Whisper and voice shortcuts for OS2121
  Local desktop, files, notes, provider workspaces and audio controls.
 
+Package: os2121-shell
+Version: 0.5.4-1
+Architecture: all
+Maintainer: OS2121 Project <packages@os2121.com>
+Depends: os2121-platform (>= 0.5.4-1), fonts-inter-variable, fonts-noto-color-emoji, fonts-noto-core, libjs-marked (>= 4.2), python3, pocketsphinx, pocketsphinx-en-us, pulseaudio-utils, libstdc++6, ca-certificates, coreutils
+Filename: pool/main/os2121-shell_0.5.4-1_all.deb
+Size: 819552
+MD5sum: ac98f6be78f71fcd976a95ff413b15db
+SHA1: 3f011eab095aa9ab5910b41140c0d1bb96839fb9
+SHA256: ba9ce297e02c1c7979c2d2e02a685e05d06c7881812e7c06fbe269fc39c969d8
+Section: x11
+Priority: optional
+Description: Magnesium desktop, multilingual local Whisper and voice shortcuts for OS2121
+ Local desktop, files, notes, provider workspaces and audio controls.
+
 Package: os2121-updates
 Version: 0.1.0-1
 Architecture: all
@@ -1386,6 +1432,22 @@ Size: 23132
 MD5sum: 57c4d9eb6d3124a6ad5334ef0c2336df
 SHA1: 0b53669b32d4309ef3c26e0cda503b7efc4f5df4
 SHA256: 39e7036239cef18cd1abde725cf68f6fd6d99ac658fddd0d603881d2b2884819
+Section: admin
+Priority: optional
+Description: Signed Debian and OS2121 Magnesium system updates
+ Check signed catalogs from the active desktop without a password. Manual
+ installation and automatic update settings require administrator approval.
+
+Package: os2121-updates
+Version: 0.5.4-1
+Architecture: all
+Maintainer: OS2121 <archive@os2121.com>
+Depends: apt (>= 2.6), ca-certificates, pkexec, polkitd, python3, python3-gi, gir1.2-gtk-3.0
+Filename: pool/main/os2121-updates_0.5.4-1_all.deb
+Size: 23116
+MD5sum: 82d6328969a87103984b7035ef409092
+SHA1: 38ea07921ded33520b254acece8dc58cc6f02539
+SHA256: 2eefdbc85e91b343dbd5303df31eca426927706e8d31ee88f4130ec846407437
 Section: admin
 Priority: optional
 Description: Signed Debian and OS2121 Magnesium system updates

@@ -124,6 +124,13 @@ window.MagDisplay = (() => {
     }));
     vm.append(field('Guest integration', 'Reconnect the desktop agent for resize and clipboard sharing.', reconnect), diagnostics);
     const figure = el('figure', null, 'display-preview'), screen = el('div', '', 'display-screen'), caption = el('figcaption');
+    if(document.documentElement.classList.contains('eclipse')){
+      const wallpaper=document.querySelector('#stage > .material-field').cloneNode(true);
+      wallpaper.hidden=false;
+      wallpaper.querySelector('#setup-tiles')?.remove();
+      for(const node of wallpaper.querySelectorAll('[id]'))node.removeAttribute('id');
+      figure.append(wallpaper);
+    }
     figure.append(screen, caption);
     view.append(resizing, scaleRow, form, vm, figure);
 

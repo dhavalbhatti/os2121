@@ -2,6 +2,18 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.5.4-1 · Eclipse
+
+Eclipse brings the 0.5 desktop changes together in one update. Save your work, install through Hub → System → Updates and restart once. Your projects, accounts, permissions, finish and display scale carry over.
+
+- Use the window tabs to switch apps. Open Stack for window previews, split view, saved layouts and AI tasks.
+- Click the centre orb for chat. Hold to speak and release to finish. Escape cancels. The microphone opens language and review settings. Shift+Enter adds a line in the expanded command bar.
+- Click Ask to review text from the active app or selection. Use the eye to pin a visible Magnesium window for Ask, or choose a screenshot in the window picker. The pin expires when the pane closes or is replaced. Pinned text is reviewed each time. Turning off awareness keeps screen context private.
+- Choose Work in background to keep using the desktop during a reply. Return through Stack → AI tasks to stop, review or save a reply as a new note. Stack → Completed reopens recent saved ChatGPT tasks and their layouts if activity memory is enabled. One request runs at a time for the selected assistant. Signing out or switching accounts can interrupt it.
+- Search Settings, adjust larger text and contrast in Accessibility, or choose Classic under Appearance and sign in again to restore the previous layout.
+
+For recovery from a session that cannot load Eclipse, create an empty file named `classic` inside the user's `os2121` configuration directory (normally `~/.config/os2121/classic`) and sign in again. Remove that file to use the saved layout preference. This switch affects the shell layout only.
+
 ## Magnesium 0.4.10-1 · Chromium and desktop appearance
 
 Choose a finish in Settings → Appearance. Chromium uses the desktop palette for its tab strip, navigation controls, address bar and standard new-tab background. GTK windows, file pickers, window menus, the app switcher and local document previews follow the same finish. Apps that only support light and dark receive the matching preference.

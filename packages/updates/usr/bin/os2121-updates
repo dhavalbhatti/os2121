@@ -152,12 +152,12 @@ def stylesheet(scale, compact):
     .magnesium textview, .magnesium textview text {{ background-color: transparent;
         color: @theme_fg_color; font-size: {px(15 if compact else 17)}; }}
     .magnesium progressbar trough, .magnesium progressbar progress {{
-        border: none; border-radius: 2px; min-height: {px(9 if compact else 12)};
+        border: none; border-radius: {px(6)}; min-height: {px(9 if compact else 12)};
         background-image: none; transition: none; }}
     .magnesium progressbar trough {{ background-color: alpha(@theme_fg_color, .16); }}
     .magnesium progressbar progress {{ background-color: @theme_selected_bg_color; }}
     .magnesium button {{ font-size: {px(14 if compact else 16)}; font-weight: 600;
-        border-radius: 3px; min-height: {px(20 if compact else 24)}; padding: {px(5 if compact else 11)} {px(9 if compact else 16)};
+        border-radius: {px(6)}; min-height: {px(20 if compact else 24)}; padding: {px(5 if compact else 11)} {px(9 if compact else 16)};
         text-shadow: none; box-shadow: none; }}
     .magnesium checkbutton check:checked {{ background: @theme_selected_bg_color;
         border-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }}

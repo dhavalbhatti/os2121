@@ -33,12 +33,14 @@ treeview.view, iconview, list, listview, gridview, spinbutton, searchentry {
     color: @theme_text_color;
     border-color: @borders;
 }
+entry { border-radius: 8px; }
+button.suggested-action, button.destructive-action { border-radius: 6px; }
 frame > border, box.frame, separator { border-color: @borders; }
 button:not(.destructive-action):not(.suggested-action) {
     background: @mg_control;
     color: @theme_fg_color;
     border-color: @borders;
-    border-radius: 3px;
+    border-radius: 6px;
     text-shadow: none;
     box-shadow: none;
 }

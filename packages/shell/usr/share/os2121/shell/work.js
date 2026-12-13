@@ -602,5 +602,5 @@ window.MagWork = (() => {
     return app==='notes'? !noteError&&savedRevision===noteRevision :
       app==='files'&&![...liveDrafts.values()].some(draft=>draft.dirty);
   }
-  return {saved,reloadSaved,solve,render,currentSelection,currentFolder:()=>folder,showChats,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection,openSelectedFile};
+  return {selectedRows:()=>lastCsv&&selected.size?selectedText().slice(0,6000):"",saved,reloadSaved,solve,render,currentSelection,currentFolder:()=>folder,showChats,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection,openSelectedFile};
 })();
