@@ -219,6 +219,18 @@ class Connection(unittest.TestCase):
                 chatgpt.ask(key,'help',None,handle)
         handle.assert_not_called()
 
+    def test_missing_pane_at_limit_still_summarizes(self):
+        key=self.login()
+        calls=[dict(type='function_call',namespace='magnesium',name='computer',call_id=str(i),
+                    arguments='{"operation":"inspect","app":"desktop"}') for i in range(19)]
+        calls.append(dict(type='function_call',namespace='magnesium',name='read_active_app',call_id='20',arguments='{}'))
+        handle=Mock(side_effect=[dict(ok=True,message='Checked')]*19+[dict(ok=False,unavailable=True,message='Missing')])
+        answer=dict(type='message',content=[dict(type='output_text',text='Desktop checked. No pane.')])
+        with patch.object(auth,'fetch',side_effect=[self.event(calls),self.event([answer])]) as fetch:
+            self.assertEqual(chatgpt.ask(key,'Check desktop',None,handle),'Desktop checked. No pane.')
+            self.assertEqual(fetch.call_args.kwargs['body']['tool_choice'],'none')
+            self.assertEqual(handle.call_count,20)
+
     def test_long_turn_stops_at_decline(self):
         key=self.login()
         calls=[dict(type='function_call',namespace='magnesium',name='open_app',call_id=str(i),

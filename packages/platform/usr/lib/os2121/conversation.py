@@ -253,7 +253,7 @@ def dispatch(con, action, params, sharing=None):
         if cfg['state']=='paired' and not {'chromium','browser'}.intersection(blocked):
             context += 'Paired Chromium actions enabled for approved HTTPS sites: '+', '.join(cfg['caps'])+'. '
         else:
-            context += 'Chromium is not paired. Offer Settings → Security & Privacy → Browser Access for ongoing control. '
+            context += 'Chromium can launch, open an approved HTTPS address or search. Reading or controlling tabs needs Browser Access. '
     if not screen and not mode:
         context += 'No screenshot is attached on this turn. Never assume a previous image represents the current desktop. '
         if not enabled:

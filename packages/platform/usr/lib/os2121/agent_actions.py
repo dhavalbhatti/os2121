@@ -352,7 +352,7 @@ class DesktopActions:
     def run_browser(self,account,sender,args,valid,invocation):
         from concurrent.futures import Future
         from threading import Thread
-        from browser_access import execute
+        from browser_access import execute,PairRequired
         from permissions import Rule,canonical,TIMED,ONCE
         def on_ui(fn):
             future=Future()
@@ -372,6 +372,10 @@ class DesktopActions:
                 self.book.approve(account,sender,steps,self.ask_permission,valid,can_time=self.session_available)
                 self.publish_permissions(account)
             on_ui(review)
+        def offer_setup():
+            if valid():
+                self.host.web.run_javascript('window.magnesiumOfferBrowser?.()',None,None,None)
+            return False
         def finish(ok,text):
             self.host.web.run_javascript('window.magnesiumBrowserActivity?.(false)',None,None,None)
             self.busy=False
@@ -381,6 +385,9 @@ class DesktopActions:
             try:
                 reply=execute(account,args,lambda:on_ui(valid),approve)
                 GLib.idle_add(finish,True,reply)
+            except PairRequired as exc:
+                GLib.idle_add(offer_setup)
+                GLib.idle_add(finish,False,str(exc))
             except ValueError as exc:
                 GLib.idle_add(finish,False,str(exc)[:300])
             except Exception:

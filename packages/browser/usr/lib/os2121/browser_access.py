@@ -161,6 +161,10 @@ def exchange(path,payload,timeout=15):
         return result
 
 
+class PairRequired(ValueError):
+    """Only the shell can offer setup. The user chooses permissions."""
+
+
 def execute(account,args,valid,approve):
     args=args.copy()
     review=args.pop('_review',None)=='required'
@@ -170,7 +174,27 @@ def execute(account,args,valid,approve):
         subject=security60.identity('chatgpt',account)
         revision=security60.authorize(con,subject,'browser',args)
         cfg=load(con,account)
-        if cfg['state']!='paired':raise ValueError(ERROR)
+        if cfg['state']!='paired':
+            if cfg['state'] not in ('new','off','pending'):raise ValueError(ERROR)
+            if op not in ('launch','open','search'):
+                raise PairRequired('This action needs access to the page. In Browser Access, choose the sites and actions, then select Continue in Chromium and Allow in Chromium.')
+            # An explicit one-time launch gives no page or tab rights. Even if a
+            # previous grant is cached, never reuse it for an unpaired request.
+            def recheck():
+                if (not valid() or revision!=security60.authorize(con,subject,'browser',args)
+                        or cfg!=load(con,account) or states(con)['workspace']!='chatgpt'):
+                    raise ValueError('The workspace or Chromium permissions changed.')
+            recheck()
+            if op=='launch':
+                launch(['chromium','--no-first-run','--new-window'])
+                return 'Asked Chromium to open a window. No page access granted.'
+            url=cmd['url']
+            origin=public_url(url)
+            if len(url)>2048:raise ValueError('Use a shorter search or website address.')
+            approve(cap,origin,'Open this exact address in Chromium once? The site may receive your query.\n'+url,'once')
+            recheck()
+            launch(['chromium','--no-first-run','--new-tab',url])
+            return 'Sent the approved address to Chromium. Page loading and contents are unverified.'
         if cap not in cfg['caps']:raise ValueError('This browser action is disabled in Settings → Security & Privacy → Browser Access.')
         if 'tab' in cmd and 'tabs' not in cfg['caps']:
             raise ValueError('Enable tab management first.')

@@ -103,6 +103,7 @@ def required(tool,args):
     if tool=='create_note':needs.add('notes')
     if tool in ('browser','browser_tab','auth_browser'):
         needs.add('chromium')
+        if op in ('launch','open','search'):needs.add('windows')
         if op in ('click','follow','up','down'):needs.add('pointer')
         if op in ('fill','fill_search'):needs.add('keyboard')
     if tool in ('share_window_context','read_active_app'):needs.add('context')

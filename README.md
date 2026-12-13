@@ -2,6 +2,14 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.7.6-1 · Chromium launch and live app context
+
+Install in Hub → System → Updates and restart once.
+
+- Ask ChatGPT to open Chromium, YouTube or a public HTTPS site. Without pairing, approve each website or search destination. Opening a window grants no access to its contents. Existing browser blocks and paired action choices still apply.
+- For page reading and tab control, follow the Browser Access prompt and confirm in Chromium.
+- App text is refreshed on request after switching windows. When text is unavailable, ChatGPT can summarize earlier results. A declined action still stops the task. Check completed changes before trying again.
+
 ## Magnesium 0.7.5-1 · Computer Use and Developer Mode
 
 Save your work, install from Hub → System → Updates and restart once. Use the signed-in ChatGPT bar by voice or text.

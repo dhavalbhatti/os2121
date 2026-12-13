@@ -31,6 +31,17 @@ class ControlTests(TestCase):
         self.assertEqual(res['ok'],ok,res)
         return res['message']
 
+    def test_fresh_pane_and_no_stale_fallback(self):
+        self.ctl.bridge=True
+        def host(cmd):
+            if cmd['op']=='permission_review':return dict(ok=True)
+            self.assertEqual(cmd,dict(op='workspace_action',arguments={'operation':'live'}))
+            return dict(ok=True,message=json.dumps(dict(active=app,excerpt=text)))
+        self.host=host
+        for app,text in [('files','Projects'),('settings','Display'),('','')]:
+            result=self.invoke('read_active_app',ok=bool(text))
+            self.assertIn(text or 'No readable app text',result)
+
     def history(self):
         return ai_access.history(self.con,self.key)
 

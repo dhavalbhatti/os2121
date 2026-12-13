@@ -87,6 +87,34 @@ class Browser(TestCase):
         access_settings.manage(self.db,self.desktop,'revoke',{},lambda:self.account,Mock())
         self.assertEqual(web.load(self.db,self.account),{'state':'off'})
 
+    def test_unpaired_open_does_not_grant_page_access(self):
+        url='https://www.youtube.com/'
+        with patch.object(web,'launch') as start:
+            for state in ('new','off','pending'):
+                with self.db:web.store(self.db,self.account,dict(state=state))
+                def use(op,**kw):
+                    return web.execute(self.account,dict(operation=op,**kw),lambda:True,self.approve)
+                use('launch')
+                start.assert_called_with(['chromium','--no-first-run','--new-window'])
+                use('open',url=url)
+                start.assert_called_with(['chromium','--no-first-run','--new-tab',url])
+                self.assertEqual(self.approve.call_args.args[-1],'once')
+                use('search',query='cat & dog',engine='youtube')
+                self.assertTrue(start.call_args.args[0][-1].endswith('cat+%26+dog'))
+                with self.assertRaises(web.PairRequired):use('read')
+                self.assertEqual(web.load(self.db,self.account)['state'],state)
+
+    def test_unpaired_revocation(self):
+        cmd=dict(operation='open',url='https://www.youtube.com/')
+        with patch.object(web,'launch') as start:
+            with self.assertRaises(ValueError):
+                web.execute(self.account,cmd,Mock(side_effect=[True,False]),self.approve)
+            with self.assertRaises(ValueError):
+                web.execute(self.account,cmd,lambda:True,Mock(side_effect=ValueError('Declined')))
+            with self.db:web.security60.put(self.db,'deny/chatgpt/'+self.account,['chromium'])
+            with self.assertRaises(ValueError):web.execute(self.account,cmd,lambda:True,self.approve)
+            start.assert_not_called()
+
     def test_public_sites_and_queries(self):
         for url in ('file:///etc','https://127.0.0.1','https://a.local','https://u@site.invalid',
                     'https://site.invalid:88/','https://example.org/?access_token=x','https://abc\\foo.com','http://a.example'):

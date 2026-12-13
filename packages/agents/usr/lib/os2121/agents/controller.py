@@ -190,8 +190,22 @@ class Controller:
                 if hook is not None: review_hook.reset(hook)
                 if token is not None: guard.reset(token)
 
+    def live_context(self,host):
+        # Requery the shell on each read. Never reuse a previous pane or silently
+        # escalate to screenshots, website access or any other disclosure.
+        result=host(dict(op='workspace_action',arguments={'operation':'live'}))
+        if not result.get('ok'):return result
+        snapshot=json.loads(result['message'])
+        pane=snapshot.get('active')
+        if pane not in security60.APPS or pane=='chromium' or not (snapshot.get('excerpt') or '').strip():
+            return dict(ok=False,unavailable=True,message='No readable app text is visible. I can still summarize the completed steps.')
+        return dict(ok=True,message=share(result['message'],pane=pane))
+
     def apply(self,con,tool,op,args,host):
         inverse=None
+        if tool=='read_active_app' and self.bridge:
+            expect(args,set())
+            return self.live_context(host),None
         if tool=='developer':
             from developer75 import execute
             return dict(ok=True,message=execute(self.changes,args)),None
@@ -260,10 +274,10 @@ class Controller:
                 expect(args,{'operation','kind','value'},{'text'})
                 params['items']=params.pop('text','').splitlines()
             if op=='show_folder': parts(args['value'])
-            result=host(dict(op='workspace_action',arguments=params))
-            if op!='live' or not result.get('ok'): return result,None
-            snapshot=json.loads(result['message'])
-            message=share(result['message'],pane=snapshot.get('active',''))
+            if op=='live':
+                expect(args,{'operation'})
+                return self.live_context(host),None
+            return host(dict(op='workspace_action',arguments=params)),None
         else:
             return host(dict(op=tool,arguments=args)),None
         return dict(ok=True,message=message),inverse

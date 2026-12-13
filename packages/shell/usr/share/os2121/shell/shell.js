@@ -349,6 +349,9 @@
   async function openSecurity(){
     systemSection='Privacy';dismissPanel();await app('settings');paint();
   }
+  window.magnesiumOfferBrowser=()=>{
+    if(state.workspace==='chatgpt'&&['','chat','voice'].includes(popup))panel('browser');
+  };
   window.magnesiumEmergency=()=>{
     MagComputer.reset();
     MagVoice.reset();desk?.forget();
@@ -902,6 +905,7 @@
   actions['open word']=()=>app('word');
   async function run(raw,voiceAccount){
     const command=raw.trim().toLowerCase().replace(/[.!?।]+$/,'').replace(/^(please )?open (the )?/,'open ');if(!command)return;
+    if(command==='open chromium')return run('open browser',voiceAccount);
     if(!Object.hasOwn(actions,command)){await MagChat.submit(context(),raw,false,false,voiceAccount);return}
     await call('security.shortcut',{command});
     closePanel(false);await actions[command]();if(command!=='help')notify('Magnesium shortcut · '+command);
@@ -953,9 +957,16 @@
       if(ids.operation==='computer')return MagComputer.perform(context(),ids);
       if(ids.operation==='live'){
         if(!awareness)return false;
-        const c=context(),layout=c.getLayout();
-        return JSON.stringify({active:layout.activeApp,visible:layout.layout,section:c.chatSection(),
-          excerpt:MagChat.excerpt(layout)});
+        const c=context(),initial=c.getLayout().activeApp;
+        // An app may be painting its first frame or loading its local data.
+        for(let i=0;i<5;i++){
+          const layout=c.getLayout();
+          if(!awareness||state.workspace!==provider||layout.activeApp!==initial)return false;
+          const excerpt=MagChat.excerpt(layout);
+          if(excerpt||!initial||i===4)
+            return JSON.stringify({active:initial,visible:layout.layout,section:c.chatSection(),excerpt});
+          await new Promise(done=>setTimeout(done,75));
+        }
       }
       const saved=()=>ids.app==='word'?MagWord.saved():MagWork.saved(ids.app);
       if(ids.operation==='clean_status')return open.includes(ids.app)&&saved()?'saved':'review';
