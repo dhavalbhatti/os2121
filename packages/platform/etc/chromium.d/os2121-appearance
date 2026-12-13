@@ -1,0 +1,10 @@
+# Debian sources this in Chromium's process, including for app windows.
+# Chromium recognizes XFCE as a GTK desktop. Keep OS2121 first and leave
+# explicit profile themes, new-tab choices and the rest of the session alone.
+if [ "${XDG_SESSION_DESKTOP:-}" = magnesium ]; then
+    export XDG_CURRENT_DESKTOP=OS2121:XFCE
+    case " ${CHROMIUM_FLAGS:-} $* " in
+        *" --gtk-version="*) ;;
+        *) export CHROMIUM_FLAGS="${CHROMIUM_FLAGS:-} --gtk-version=3" ;;
+    esac
+fi

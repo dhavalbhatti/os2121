@@ -13,6 +13,7 @@ import display_modes
 from rendering import graphics_details
 
 OPENBOX = Path('/usr/share/os2121/platform/openbox.xml')
+THEMES = Path('/usr/share/themes')
 VM = None
 
 def virtual():
@@ -109,6 +110,28 @@ def atomic(path, data):
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
 
+def publish_appearance(theme, startup):
+    # GTK X11 clients listen to XSettings. Libadwaita and portal clients
+    # additionally consume the user's light/dark preference through GSettings.
+    from gi.repository import Gio, GLib
+    try:
+        scheme = (THEMES / theme / 'color-scheme').read_text().strip()
+        source = Gio.SettingsSchemaSource.get_default()
+        schema = source.lookup('org.gnome.desktop.interface', True) if source else None
+        if not schema or scheme not in ('light', 'dark'):
+            return
+        settings = Gio.Settings.new_full(schema, None, None)
+        settings.delay()
+        for key, value in [('gtk-theme', theme), ('color-scheme', 'prefer-' + scheme)]:
+            if schema.has_key(key) and settings.is_writable(key) and settings.get_string(key) != value:
+                settings.set_string(key, value)
+        settings.apply()
+        if startup:
+            Gio.Settings.sync()  # mg-display exits as soon as preparation finishes.
+    except (OSError, GLib.Error, ValueError) as error:
+        print(f'Could not publish desktop appearance: {error}', file=sys.stderr)
+
+
 def configure(scale=None, refresh=True):
     info=display_info(scale, include_integration=False)
     scalar=info['resolvedScale']
@@ -120,11 +143,6 @@ def configure(scale=None, refresh=True):
     for key,lower,fraction,upper in [('top',44,.058,60),('bottom',55,.075,77)]:
         pixels=max(lower*scalar,min((info['pixelHeight'] or info['height'])*fraction,upper*scalar))
         root.find('o:margins/o:'+key,ns).text=str(round(pixels))
-    ob=ET.tostring(root,encoding='unicode')
-    config=RUNTIME/'rc.xml'
-    changed=not config.exists() or config.read_text()!=ob
-    if changed: atomic(config,ob)
-    xs=RUNTIME/'xsettings.conf'
     con=database()
     try:
         row=con.execute("SELECT value FROM settings WHERE key='finish'").fetchone()
@@ -132,21 +150,35 @@ def configure(scale=None, refresh=True):
     finally:
         con.close()
     if finish not in FINISHES: finish='magnesium'
+    theme='Magnesium-'+finish
+    root.find('o:theme/o:name',ns).text=theme
+    ob=ET.tostring(root,encoding='unicode')
+    config=RUNTIME/'rc.xml'
+    changed=not config.exists() or config.read_text()!=ob
+    if changed: atomic(config,ob)
+    xs=RUNTIME/'xsettings.conf'
     # GTK exposes integral widget scale; compatible X11 clients also consume residual text DPI.
     widget_scale=max(1, int(scalar))
-    xdata=f'Gdk/WindowScalingFactor {widget_scale}\nGdk/UnscaledDPI {round(96*scalar/widget_scale*1024)}\nXft/DPI {dpi*1024}\nXft/Antialias 1\nXft/Hinting 1\nXft/HintStyle "hintslight"\nGtk/FontName "Sans 10"\nNet/ThemeName "Magnesium-{finish}"\n'
-    dpi_changed=not xs.exists() or xs.read_text()!=xdata
-    if dpi_changed: atomic(xs,xdata)
-    if dpi_changed or not refresh:
-        # Xft clients outside GTK (including XTerm) read the X server resource
-        # database. Merge only the desktop font settings; preserve other resources.
+    xdata=f'Gdk/WindowScalingFactor {widget_scale}\nGdk/UnscaledDPI {round(96*scalar/widget_scale*1024)}\nXft/DPI {dpi*1024}\nXft/Antialias 1\nXft/Hinting 1\nXft/HintStyle "hintslight"\nGtk/FontName "Sans 10"\nNet/ThemeName "{theme}"\n'
+    previous=xs.read_text() if xs.exists() else ''
+    settings_changed=previous!=xdata
+    if settings_changed: atomic(xs,xdata)
+    theme_changed=f'Net/ThemeName "{theme}"' not in previous.splitlines()
+    if not refresh or theme_changed:
+        publish_appearance(theme, startup=not refresh)
+    if not refresh or theme_changed or f'Xft/DPI {dpi*1024}' not in previous.splitlines():
+        # Merge per-app X colors and font settings without replacing unrelated resources.
         resources=f'Xft.dpi: {dpi}\nXft.antialias: 1\nXft.hinting: 1\nXft.hintstyle: hintslight\n'
+        try:
+            resources+=(THEMES/theme/'Xresources').read_text()
+        except OSError:
+            pass
         try:
             subprocess.run(['xrdb','-nocpp','-merge'], input=resources, text=True, timeout=3, check=True)
         except (OSError, subprocess.SubprocessError) as error:
-            print(f'Could not update legacy X11 font DPI: {error}', file=sys.stderr)
+            print(f'Could not update X11 appearance: {error}', file=sys.stderr)
     if refresh and changed: output(['openbox','--reconfigure'])
-    if refresh and dpi_changed:
+    if refresh and settings_changed:
         try:
             pid=int((RUNTIME/'xsettings.pid').read_text())
             if Path(f'/proc/{pid}/comm').read_text().strip()=='xsettingsd': os.kill(pid,signal.SIGHUP)

@@ -1,0 +1,45 @@
+!! Magnesium window decorations, menus and window switcher
+border.width: 1
+padding.width: 4
+window.handle.width: 0
+window.client.padding.width: 1
+window.client.padding.height: 1
+window.*.border.color: $line
+window.*.client.color: $surface
+window.*.title.separator.color: $line
+window.*.title.bg: flat solid
+window.active.title.bg.color: $panel
+window.inactive.title.bg.color: $surface
+window.*.label.bg: parentrelative
+window.label.text.justify: center
+window.active.label.text.color: $text
+window.inactive.label.text.color: $muted
+window.*.button.*.bg: parentrelative
+window.active.button.*.image.color: $text
+window.inactive.button.*.image.color: $muted
+window.*.button.*.hover.bg: flat solid
+window.*.button.*.hover.bg.color: $selected
+window.*.button.*.pressed.bg: flat solid
+window.*.button.*.pressed.bg.color: $accent
+window.*.button.*.pressed.image.color: $ink
+menu.border.color: $line
+menu.title.bg: flat solid
+menu.title.bg.color: $panel
+menu.title.text.color: $text
+menu.items.bg: flat solid
+menu.items.bg.color: $surface
+menu.items.text.color: $text
+menu.items.disabled.text.color: $muted
+menu.items.active.bg: flat solid
+menu.items.active.bg.color: $accent
+menu.items.active.text.color: $ink
+menu.separator.color: $line
+osd.bg: flat solid
+osd.bg.color: $surface
+osd.border.color: $line
+osd.label.bg: parentrelative
+osd.label.text.color: $text
+osd.hilight.bg: flat solid
+osd.hilight.bg.color: $accent
+osd.unhilight.bg: flat solid
+osd.unhilight.bg.color: $selected

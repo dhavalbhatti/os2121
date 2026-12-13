@@ -1,0 +1,95 @@
+/* Keep the toolkit's metrics, focus rings, semantic alerts and symbolic icons. */
+window.background, dialog.background, box.background, .background:backdrop {
+    background: @theme_bg_color;
+    color: @theme_fg_color;
+}
+headerbar, headerbar:backdrop, .titlebar, menubar, toolbar, statusbar,
+notebook > header, .sidebar, placessidebar list, actionbar > revealer > box {
+    background: @mg_panel;
+    color: @theme_fg_color;
+    border-color: @borders;
+    text-shadow: none;
+}
+headerbar:backdrop label.title, .dim-label, label:disabled, entry:disabled {
+    color: @mg_muted;
+}
+menu, menubar > menuitem, popover.background, popover > contents,
+popover.background > contents, tooltip.background {
+    background: @mg_panel;
+    color: @theme_fg_color;
+    border-color: @borders;
+    text-shadow: none;
+}
+tooltip label, menuitem label, modelbutton label { color: inherit; }
+menuitem:hover, menubar > menuitem:hover, modelbutton:hover, row:hover,
+notebook > header tab:hover, notebook > header tab:checked {
+    background: @mg_selected;
+    color: @theme_fg_color;
+}
+notebook > header tab:checked { box-shadow: inset 0 -2px @theme_selected_bg_color; }
+entry, entry:backdrop, textview text, textview.view, .view, .view:backdrop,
+treeview.view, iconview, list, listview, gridview, spinbutton, searchentry {
+    background: @theme_base_color;
+    color: @theme_text_color;
+    border-color: @borders;
+}
+frame > border, box.frame, separator { border-color: @borders; }
+button:not(.destructive-action):not(.suggested-action) {
+    background: @mg_control;
+    color: @theme_fg_color;
+    border-color: @borders;
+    border-radius: 3px;
+    text-shadow: none;
+    box-shadow: none;
+}
+button.flat:not(.destructive-action):not(.suggested-action) {
+    background: transparent;
+    border-color: transparent;
+}
+button:hover:not(.destructive-action):not(.suggested-action),
+button:checked:not(.destructive-action):not(.suggested-action) {
+    background: @mg_selected;
+    border-color: @borders;
+}
+button:disabled:not(.destructive-action):not(.suggested-action) {
+    color: @mg_muted;
+    background: alpha(@mg_control, .5);
+}
+entry:focus, button:focus, entry:focus-within {
+    border-color: @theme_selected_bg_color;
+}
+button.suggested-action, button.suggested-action:hover, selection, entry selection,
+textview.view text selection, treeview.view:selected, .view:selected, row:selected,
+row:selected:hover, flowboxchild:selected, progressbar progress, scale highlight,
+switch:checked {
+    background: @theme_selected_bg_color;
+    color: @theme_selected_fg_color;
+    border-color: @theme_selected_bg_color;
+    text-shadow: none;
+}
+button.suggested-action:hover { background: mix(@theme_selected_bg_color, @theme_selected_fg_color, .10); }
+button.suggested-action:disabled { background: @mg_control; color: @mg_muted; }
+switch:checked slider { background: @theme_selected_fg_color; }
+scrollbar trough, progressbar trough, scale trough { background: @mg_panel; }
+scrollbar slider { background: @borders; }
+scrollbar slider:hover { background: @mg_muted; }
+
+/* Chromium samples synthetic GTK nodes for the toolbar, frame, address bar
+   and default new-tab page. Make each surface opaque, including on blur. */
+window.background.chromium, window.background.chromium:backdrop {
+    background: @mg_panel;
+    color: @theme_fg_color;
+}
+headerbar.chromium.titlebar, headerbar.chromium.titlebar:backdrop,
+menubar.chromium, menubar.chromium:backdrop {
+    background: @theme_bg_color;
+    color: @theme_fg_color;
+}
+textview.chromium.view, textview.chromium.view text, entry.chromium {
+    background: @theme_base_color;
+    color: @theme_text_color;
+}
+treeview.chromium.view.cell:selected, textview.chromium.view text selection {
+    background: @theme_selected_bg_color;
+    color: @theme_selected_fg_color;
+}

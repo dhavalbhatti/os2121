@@ -10,7 +10,7 @@ import sys
 # The entrypoint runs isolated from the caller's Python modules and environment.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import database, launch
+from common import FINISHES, database, launch
 from rendering import graphics_details
 software_view = graphics_details()['graphicsAcceleration'] != 'hardware'
 if software_view:
@@ -80,7 +80,6 @@ def contents(path, page):
 
 
 def page_html(finish, body):
-    from common import FINISHES
     if finish not in FINISHES:
         finish = 'magnesium'
     material = Path('/usr/share/os2121/shell/materials.css')
@@ -142,9 +141,28 @@ class Preview:
         if software_view:
             settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
         box.pack_start(self.view, True, True, 0)
+        toolkit = self.window.get_settings()
+        toolkit.connect('notify::gtk-theme-name', self.update_appearance)
+        self.update_appearance(toolkit)
         self.window.connect('destroy', self.close)
         self.window.show_all()
         self.load(1)
+
+    def update_appearance(self, toolkit, *_):
+        if self.closed:
+            return
+        theme = toolkit.get_property('gtk-theme-name')
+        manager = self.view.get_user_content_manager()
+        manager.remove_all_style_sheets()
+        if theme not in ('Magnesium-' + name for name in FINISHES):
+            return
+        try:
+            css = (Path('/usr/share/themes') / theme / 'preview.css').read_text()
+        except OSError:
+            return  # The embedded desktop palette still works.
+        manager.add_style_sheet(WebKit2.UserStyleSheet.new(
+            css, WebKit2.UserContentInjectedFrames.TOP_FRAME,
+            WebKit2.UserStyleLevel.USER, None, None))
 
     def find(self, *_):
         query = self.find_entry.get_text().strip()

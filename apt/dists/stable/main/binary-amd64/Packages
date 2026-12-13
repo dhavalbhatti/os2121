@@ -445,6 +445,21 @@ Description: OS2121 Magnesium desktop distribution
  Installs the complete release and carries new components into future upgrades.
 
 Package: os2121-desktop
+Version: 0.4.10-1
+Architecture: all
+Maintainer: OS2121 Project <noreply@github.com>
+Depends: os2121-platform (>= 0.4.10-1), os2121-shell (>= 0.4.9-1), os2121-agents (>= 0.4.6-1), os2121-updates (>= 0.4.8-1), os2121-feedback (>= 0.2.0-1)
+Filename: pool/main/os2121-desktop_0.4.10-1_all.deb
+Size: 9104
+MD5sum: e41cfce4617d59124ee39759f5bd24ed
+SHA1: 838cdbdf10d496b6c406685d6cd1e5822b894b41
+SHA256: 561b5dc18b0b469ad235487697aa169aa70ba795cf3c46fdae9d035b15786cc0
+Section: metapackages
+Priority: optional
+Description: OS2121 Magnesium desktop distribution
+ Installs the complete release and carries new components into future upgrades.
+
+Package: os2121-desktop
 Version: 0.4.5-1
 Architecture: all
 Maintainer: OS2121 Project <noreply@github.com>
@@ -813,6 +828,22 @@ Size: 441324
 MD5sum: c0db89db8ad2d99b862f3f36af406757
 SHA1: c1ad0853397d932c074230042200677d3c0ab9ca
 SHA256: 5eabd28194680d07d3b03bf7ba429e88547519be677d2d01ffdb8c7764919f89
+Section: x11
+Priority: optional
+Description: Magnesium desktop session, display and native user controls
+ An X11 session with VMware guest integration, automatic display sizing,
+ native file handling and a narrowly scoped desktop bridge.
+
+Package: os2121-platform
+Version: 0.4.10-1
+Architecture: all
+Maintainer: OS2121 Project <maintainers@os2121.com>
+Depends: accountsservice, librsvg2-common, desktop-file-utils, pkexec, poppler-utils, mpv, plymouth, plymouth-themes, python3, python3-gi, python3-xlib, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, libgl1-mesa-dri, mesa-utils, openbox, xserver-xorg, x11-xserver-utils, x11-utils, procps, xterm, wmctrl, xdotool, numlockx, lightdm, lightdm-gtk-greeter, dbus-user-session, dbus-daemon, open-vm-tools, open-vm-tools-desktop, fuse3, chromium, network-manager, network-manager-gnome, pipewire-audio, wireplumber, pavucontrol, lxpolkit, xsettingsd, xdg-desktop-portal-gtk, gsettings-desktop-schemas, dconf-gsettings-backend, light-locker, gnome-keyring, libpam-gnome-keyring, thunar, blueman, bluez, xfce4-screenshooter, gnome-sound-recorder, brightnessctl, zenity
+Filename: pool/main/os2121-platform_0.4.10-1_all.deb
+Size: 458460
+MD5sum: 88af97011ef2745c8fc1b86cf6f197cf
+SHA1: bd8b612d9933b07003f0d802f97a559c54fe6ca1
+SHA256: 69d35577bee31159a7c58128fcbb2a8a90e7ddbeb1bd70860d39e01978907f6d
 Section: x11
 Priority: optional
 Description: Magnesium desktop session, display and native user controls

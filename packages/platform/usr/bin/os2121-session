@@ -29,13 +29,28 @@ printf 'Starting Magnesium: %s\n' "$(date -Is)"
 OS2121_OPENGL=$(/usr/bin/python3 -I /usr/lib/os2121/rendering.py)
 export OS2121_OPENGL
 printf 'Guest OpenGL: %s\n' "$OS2121_OPENGL"
-dbus-update-activation-environment --systemd DISPLAY XAUTHORITY GDK_BACKEND XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE || true
+# Use Qt's GTK platform integration when installed. Preserve a user's own choice.
+if [ -z "${QT_QPA_PLATFORMTHEME:-}" ]; then
+    for plugin in /usr/lib/*/qt[56]/plugins/platformthemes/libqgtk3.so; do
+        if [ -f "$plugin" ]; then
+            export QT_QPA_PLATFORMTHEME=gtk3
+            break
+        fi
+    done
+fi
+dbus-update-activation-environment --systemd ${QT_QPA_PLATFORMTHEME:+QT_QPA_PLATFORMTHEME} DISPLAY XAUTHORITY GDK_BACKEND XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE || true
 if /usr/lib/os2121/mg-display prepare; then
     rc="$runtime/rc.xml"
 else
     printf 'Could not prepare display preferences; using the installed window manager configuration.\n'
     rc=/usr/share/os2121/platform/openbox.xml
 fi
+# Make the saved theme available to prompts and tray apps from their first window.
+if [ -f "$runtime/xsettings.conf" ]; then
+    xsettingsd -c "$runtime/xsettings.conf" &
+    echo "$!" > "$runtime/xsettings.pid"
+fi
+
 openbox --config-file "$rc" &
 wm=$!
 vm=$(/usr/lib/os2121/guest-tools detect)
@@ -61,11 +76,6 @@ nice -n 10 /usr/bin/os2121-chat-archive --inbox &
 # Model access is per user. Never block login or the package manager on a model server.
 nice -n 10 /usr/bin/python3 -I /usr/lib/os2121/whisper_local.py prepare &
 if [ -x /usr/bin/nm-applet ]; then nm-applet --indicator >/dev/null 2>&1 & fi
-if [ -f "$runtime/xsettings.conf" ]; then
-    xsettingsd -c "$runtime/xsettings.conf" &
-    echo "$!" > "$runtime/xsettings.pid"
-fi
-
 # Let hardware-capable guests use WebKit's normal renderer. Unconfirmed and
 # software-only Fusion drivers keep the software startup path.
 while :; do

@@ -2,6 +2,12 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.4.10-1 · Chromium and desktop appearance
+
+Choose a finish in Settings → Appearance. Chromium uses the desktop palette for its tab strip, navigation controls, address bar and standard new-tab background. GTK windows, file pickers, window menus, the app switcher and local document previews follow the same finish. Apps that only support light and dark receive the matching preference.
+
+Install from Hub → System → Updates. Save your work and sign out and back in once. Reopen existing terminals to use the new colors. If you previously selected a different Chromium theme, choose GTK in Chromium → Settings → Appearance. Custom new-tab images and website designs stay as you set them.
+
 ## Magnesium 0.4.9-1 · Desktop menu overlays
 
 Open Hub, Stack, Quick Settings or the voice and chat panels over your current app. Native windows stay visible and keep updating behind the menu, including in split view. Click the same control again, press Escape or click back into the app to dismiss the panel. Choose Show desktop in Stack when you want to clear the workspace.

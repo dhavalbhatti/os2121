@@ -1,3 +1,10 @@
+OS2121 Magnesium 0.4.10-1
+Chromium and desktop appearance
+
+Choose a finish in Settings → Appearance. Chromium uses the desktop palette for its tab strip, navigation controls, address bar and standard new-tab background. GTK windows, file pickers, window menus, the app switcher and local document previews follow the same finish. Apps that only support light and dark receive the matching preference.
+
+Install from Hub → System → Updates. Save your work and sign out and back in once. Reopen existing terminals to use the new colors. If you previously selected a different Chromium theme, choose GTK in Chromium → Settings → Appearance. Custom new-tab images and website designs stay as you set them.
+
 OS2121 Magnesium 0.4.9-1
 Desktop menu overlays
 

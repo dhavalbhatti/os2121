@@ -1,3 +1,4 @@
+/etc/chromium.d/os2121-appearance
 /etc/default/grub.d/80-os2121.cfg
 /etc/lightdm/lightdm-gtk-greeter.conf.d/90-os2121.conf
 /etc/lightdm/lightdm.conf.d/80-os2121.conf
