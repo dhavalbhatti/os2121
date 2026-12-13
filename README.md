@@ -2,6 +2,14 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.4.8-1 · System updates
+
+Open Hub → System → Updates. The window checks the signed OS2121 and Debian catalogs as soon as it opens. Check again refreshes the list without asking for a password in the active local desktop session. Installing updates manually and changing automatic updates still require administrator authorization.
+
+Review the available packages and version changes on the left. The percentage and bar on the right track the current operation. Installation starts its own progress count after you choose Install updates. When installation finishes, follow the message to reopen apps, sign out or restart.
+
+The previous updater may still ask for a password to get this release. Close and reopen System updates after installation to use the new window.
+
 ## Magnesium 0.4.7-1 · Display fit and keyboard input
 
 Install through Hub → System → Updates and restart once. Num Lock starts enabled at the LightDM sign-in screen and when Magnesium opens. You can switch it off after signing in.
@@ -171,7 +179,7 @@ The eye opens the screenshot controls from the first session. Choose a window or
 
 ## Updates
 
-Open **Hub → System → Updates**, check the repositories, review the packages and install. Use the administrator password created during installation. Reopen the affected app, sign out for session changes, or restart for kernel/firmware changes as indicated. Debian supplies its own packages. OS2121 packages come from signed APT feeds served by Cloudflare Pages from a private R2 bucket. The installer contains the OS2121 public signing key. The update-signing private key is outside this repository.
+Open **Hub → System → Updates** to check the repositories and review packages. The active local session can refresh catalogs through a dedicated helper with no arguments. Manual installation and automatic update preferences use the separate administrator action. Reopen the affected app, sign out for session changes, or restart for kernel/firmware changes as indicated. Debian supplies its own packages. OS2121 packages come from signed APT feeds served by Cloudflare Pages from a private R2 bucket. The installer contains the OS2121 public signing key. The update-signing private key is outside this repository.
 
 When automatic updates are enabled, a timer checks shortly after boot and then hourly. A successful full check normally starts a six-hour interval before the next one. You can pause automatic updates or check manually at any time. System details lists the installed versions. Manual review also covers available Debian updates.
 

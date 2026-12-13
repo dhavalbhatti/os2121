@@ -2,13 +2,13 @@ Origin: OS2121
 Label: OS2121 Magnesium
 Suite: stable
 Codename: stable
-Date: Sun, 13 Dec 2026 07:30:12 GMT
+Date: Sun, 13 Dec 2026 07:54:20 GMT
 Architectures: amd64 arm64
 Components: main
 Acquire-By-Hash: yes
 Description: Signed updates for OS2121 Magnesium
 SHA256:
- fc94c9935b60fc55ee139c6ae5871bfd4fb80cf794bda4dc32bad74583639645            65692 main/binary-amd64/Packages
- 498fb625f1fa4a80521e0e17cb46f3033ed02d44997f970743b568245044fd41            10567 main/binary-amd64/Packages.gz
- fc94c9935b60fc55ee139c6ae5871bfd4fb80cf794bda4dc32bad74583639645            65692 main/binary-arm64/Packages
- 498fb625f1fa4a80521e0e17cb46f3033ed02d44997f970743b568245044fd41            10567 main/binary-arm64/Packages.gz
+ 53753332ed0b7945331684a3868a54442795d613d2e6a275bdb82e81ad70de7b            67011 main/binary-amd64/Packages
+ 7ccfb98ee6641fa0966b41ee586929c3edc5b865e6d260a03b85aadc773bd343            10861 main/binary-amd64/Packages.gz
+ 53753332ed0b7945331684a3868a54442795d613d2e6a275bdb82e81ad70de7b            67011 main/binary-arm64/Packages
+ 7ccfb98ee6641fa0966b41ee586929c3edc5b865e6d260a03b85aadc773bd343            10861 main/binary-arm64/Packages.gz

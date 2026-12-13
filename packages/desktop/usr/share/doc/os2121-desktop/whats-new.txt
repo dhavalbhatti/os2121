@@ -1,3 +1,12 @@
+OS2121 Magnesium 0.4.8-1
+System updates
+
+Open Hub → System → Updates. The window checks the signed OS2121 and Debian catalogs as soon as it opens. Check again refreshes the list without asking for a password in the active local desktop session. Installing updates manually and changing automatic updates still require administrator authorization.
+
+Review the available packages and version changes on the left. The percentage and bar on the right track the current operation. Installation starts its own progress count after you choose Install updates. When installation finishes, follow the message to reopen apps, sign out or restart.
+
+The previous updater may still ask for a password to get this release. Close and reopen System updates after installation to use the new window.
+
 OS2121 Magnesium 0.4.7-1
 Display fit and keyboard input
 

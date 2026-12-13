@@ -93,70 +93,225 @@ def system_details():
     return "\n".join(lines)
 
 
+SOURCES = "Magnesium desktop and apps\n\nAI agents\n\nDebian and security updates"
+PACKAGE_LABELS = {
+    "os2121-desktop": "Magnesium Desktop",
+    "os2121-updates": "System Updates",
+    "os2121-shell": "Desktop and voice bar",
+    "os2121-platform": "System integration",
+    "os2121-agents": "AI agents",
+    "os2121-feedback": "Feedback",
+}
+
+
+def command(mode, token):
+    if mode == "check":
+        return ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/lib/os2121/check-updates"]
+    args = ["/usr/bin/pkexec", "/usr/lib/os2121/apt-update", mode]
+    if mode == "apply" and token:
+        return [*args, token]
+    if mode in ("auto-on", "auto-off"):
+        return args
+    raise ValueError("Unknown action or missing update plan.")
+
+
+def package_rows(items):
+    for item in sorted(items, key=lambda x: (not x["name"].startswith("os2121-"), x["name"])):
+        name = item["name"]
+        label = PACKAGE_LABELS.get(name.split(":")[0], name)
+        yield label, f"{item['installed'] or 'New'}  →  {item['candidate']}"
+
+
+def window_geometry(width, height, dpi):
+    # GDK already accounts for integral scale. Fit the remaining text scale to
+    # the work area in logical pixels, including compact VMware guest displays.
+    scale = max(1, min(1.75, dpi / 96, width / 1100, height / 750))
+    return (min(round(1000 * scale), max(1, width - 44)),
+            min(round(660 * scale), max(1, height - 48)), scale)
+
+
+def stylesheet(scale, compact):
+    def px(number):
+        return str(round(number * scale)) + "px"
+
+    return f"""
+    .magnesium {{ background: @theme_bg_color; color: @theme_fg_color;
+        font-family: Inter, "Liberation Sans", sans-serif; font-size: {px(15 if compact else 17)}; }}
+    .magnesium .eyebrow {{ font-family: monospace; font-size: {px(12 if compact else 13)};
+        letter-spacing: 1.5px; font-weight: bold; color: alpha(@theme_fg_color, .79); }}
+    .magnesium .headline {{ font-size: {px(34 if compact else 52)};
+        font-weight: 700; letter-spacing: {px(-1 if compact else -2)}; }}
+    .magnesium .status {{ font-size: {px(16 if compact else 20)}; }}
+    .magnesium .version {{ font-size: {px(13 if compact else 15)}; color: alpha(@theme_fg_color, .82); }}
+    .magnesium .meter {{ font-weight: 700; letter-spacing: {px(-3 if compact else -6)};
+        font-size: {px(68 if compact else 124)}; color: @theme_selected_bg_color; }}
+    .magnesium .body {{ border-top: 1px solid alpha(@theme_fg_color, .21);
+        border-bottom: 1px solid alpha(@theme_fg_color, .21); padding: {px(6 if compact else 20)} 0; }}
+    .magnesium .reading {{ border-left: 1px solid alpha(@theme_fg_color, .21);
+        padding-left: {px(16 if compact else 30)}; }}
+    .magnesium textview, .magnesium textview text {{ background-color: transparent;
+        color: @theme_fg_color; font-size: {px(15 if compact else 17)}; }}
+    .magnesium progressbar trough, .magnesium progressbar progress {{
+        border: none; border-radius: 2px; min-height: {px(9 if compact else 12)};
+        background-image: none; transition: none; }}
+    .magnesium progressbar trough {{ background-color: alpha(@theme_fg_color, .16); }}
+    .magnesium progressbar progress {{ background-color: @theme_selected_bg_color; }}
+    .magnesium button {{ font-size: {px(14 if compact else 16)}; font-weight: 600;
+        border-radius: 3px; min-height: {px(20 if compact else 24)}; padding: {px(5 if compact else 11)} {px(9 if compact else 16)};
+        text-shadow: none; box-shadow: none; }}
+    .magnesium checkbutton check:checked {{ background: @theme_selected_bg_color;
+        border-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }}
+    .magnesium button.flat {{ font-weight: normal; }}
+    .magnesium button.suggested-action:disabled {{ background: alpha(@theme_fg_color, .09);
+        color: alpha(@theme_fg_color, .5); border-color: transparent; }}
+    .magnesium checkbutton {{ font-size: {px(14 if compact else 16)}; }}
+    """.encode()
+
+
 class Updates(Gtk.Window):
     def __init__(self):
+        from gi.repository import Pango
         super().__init__(title="System updates")
         self.set_wmclass("os2121-updates", "OS2121-Updates")
-        self.set_default_size(620, 430)
+        display = self.get_display()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        area = monitor.get_workarea()
+        width, height, self.scale = window_geometry(area.width, area.height, self.get_screen().get_resolution())
+        self.set_default_size(width, height)
         self.set_position(Gtk.WindowPosition.CENTER)
-        self.set_border_width(24)
+        self.get_style_context().add_class("magnesium")
+        self.css = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(
+            self.get_screen(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.compact = None
         self.busy = False
-        self.external_mode = None
-        self.token = None
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        self.add(box)
-        heading = Gtk.Label()
-        heading.set_markup('<span size="x-large" weight="bold">System updates</span>')
-        heading.set_xalign(0)
-        box.pack_start(heading, False, False, 0)
+        self.operation = None
+        self.external_mode = self.token = self.last_sample = self.percent = None
+        self.poll_id = None
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(self.box)
+
+        def label(parent, kind, text="", **kwargs):
+            widget = Gtk.Label(label=text, xalign=0, **kwargs)
+            widget.get_style_context().add_class(kind)
+            if widget.get_line_wrap():
+                widget.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                widget.set_max_width_chars(45 if kind == "version" else 80)
+            parent.pack_start(widget, False, True, 0)
+            return widget
+
+        top = Gtk.Box(spacing=10)
+        self.box.pack_start(top, False, False, 0)
+        label(top, "eyebrow", "OS2121  /  MAGNESIUM")
+        self.release = label(top, "version", wrap=True, hexpand=True)
+        self.release.set_xalign(1)
+        self.release.set_justify(Gtk.Justification.RIGHT)
         self.installed = installed_release()
-        self.release = Gtk.Label(xalign=0, wrap=True, selectable=True)
-        self.show_release("Check for updates to verify")
-        box.pack_start(self.release, False, False, 0)
+        self.release.set_text(f"Installed  {self.installed or 'Unknown'}")
+        self.heading = label(self.box, "headline", "System updates")
+        self.status = label(self.box, "status", "Check for updates to see what’s available.", wrap=True)
+
+        self.body = Gtk.Box()
+        self.body.get_style_context().add_class("body")
+        self.box.pack_start(self.body, True, True, 0)
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.body.pack_start(left, True, True, 0)
+        self.list_title = label(left, "eyebrow", "UPDATE SOURCES")
+        self.detail = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        self.detail.get_accessible().set_name("Packages and signed update sources")
+        buf = self.detail.get_buffer()
+        buf.create_tag("package", weight=600, pixels_below_lines=3)
+        buf.create_tag("version", scale=.93, pixels_below_lines=14)
+        buf.create_tag("source", pixels_below_lines=8)
+        self.scroller = Gtk.ScrolledWindow()
+        self.scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        self.scroller.add(self.detail)
+        left.pack_start(self.scroller, True, True, 0)
+        self.reading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.reading.get_style_context().add_class("reading")
+        self.body.pack_end(self.reading, False, False, 0)
+        self.stage = label(self.reading, "eyebrow", "PROGRESS")
+        self.number = label(self.reading, "meter")
+        self.number.set_xalign(1)
+        self.progress = Gtk.ProgressBar()
+        self.progress.get_accessible().set_name("Update progress")
+        self.reading.pack_start(self.progress, False, False, 0)
+        self.show_percent(0)
+
+        options = Gtk.Box(spacing=4)
+        self.box.pack_start(options, False, False, 0)
         self.auto_button = Gtk.CheckButton(label="Install Magnesium updates automatically")
         self.auto_handler = self.auto_button.connect(
             "toggled", lambda b: self.start("auto-on" if b.get_active() else "auto-off"))
-        box.pack_start(self.auto_button, False, False, 0)
+        options.pack_start(self.auto_button, False, False, 0)
         self.refresh_automatic()
-        self.status = Gtk.Label(label="Debian  ·  AI agents  ·  Apps & desktop")
-        self.status.set_xalign(0)
-        self.status.set_line_wrap(True)
-        box.pack_start(self.status, False, False, 0)
-        self.progress = Gtk.ProgressBar()
-        self.progress.set_no_show_all(True)
-        self.progress.get_accessible().set_name("Update progress")
-        box.pack_start(self.progress, False, False, 0)
-        self.detail = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
-        self.detail.set_left_margin(9)
-        self.detail.set_right_margin(9)
-        self.detail.set_top_margin(8)
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scroller.add(self.detail)
-        box.pack_start(scroller, True, True, 0)
-        actions = Gtk.Box(spacing=12)
-        self.check = Gtk.Button(label="Check for updates")
         self.details = Gtk.Button(label="System details")
         changes = Gtk.Button(label="What’s new")
         changes.set_sensitive(RELEASE_NOTES.is_file())
         changes.connect("clicked", self.show_changes)
+        for button in (changes, self.details):
+            button.get_style_context().add_class("flat")
+            options.pack_end(button, False, False, 0)
+
+        actions = Gtk.Box(spacing=12)
+        self.box.pack_end(actions, False, False, 0)
+        self.check = Gtk.Button(label="Check for updates")
         self.apply = Gtk.Button(label="Install updates")
         self.apply.get_style_context().add_class("suggested-action")
         self.apply.set_sensitive(False)
         actions.pack_start(self.check, False, False, 0)
-        actions.pack_start(self.details, False, False, 0)
-        actions.pack_start(changes, False, False, 0)
         actions.pack_end(self.apply, False, False, 0)
-        box.pack_end(actions, False, False, 0)
         self.check.connect("clicked", lambda *_: self.start("check"))
         self.details.connect("clicked", self.show_details)
         self.apply.connect("clicked", lambda *_: self.start("apply"))
-        self.connect("delete-event", lambda *_: self.busy)
-        self.poll_id = GLib.timeout_add(350, self.poll_progress)
+        self.connect("delete-event", lambda *_: self.busy and self.operation != "check")
+        self.fit(width, height)
+        self.connect("size-allocate", lambda _, rect: self.fit(rect.width, rect.height))
         self.connect("destroy", self.stop_polling)
         self.poll_progress()
         if not self.external_mode:
             self.check.grab_focus()
+            self.start("check")
+
+    def fit(self, width, height):
+        compact = width < 900 * self.scale or height < 640 * self.scale
+        scale = min(self.scale, max(1, int(width / 195) / 4), max(1, int(height / 128) / 4))
+        if self.compact == (compact, scale):
+            return
+        self.compact = compact, scale
+        self.css.load_from_data(stylesheet(scale, compact))
+        self.set_border_width(round((10 if compact else 32) * scale))
+        self.box.set_spacing(round((4 if compact else 14) * scale))
+        self.body.set_spacing(round((14 if compact else 28) * scale))
+        self.reading.set_spacing(4 if compact else 8)
+        self.reading.set_size_request(round((225 if compact else 370) * scale), -1)
+        self.auto_button.set_label("Automatic updates" if compact else "Install Magnesium updates automatically")
+        self.auto_button.set_tooltip_text("Install Magnesium updates automatically")
+
+    def show_percent(self, value):
+        if self.percent == value:
+            return
+        previous = self.percent
+        self.percent = value
+        self.progress.set_fraction((value or 0) / 100)
+        if value is None:
+            self.number.set_text("—")
+            return
+        if previous is not None and int(previous) == int(value):
+            return
+        self.number.set_markup(f'{int(value)}<span size="55%" letter_spacing="0">%</span>')
+
+    def list_packages(self, items, sources=""):
+        buf = self.detail.get_buffer()
+        buf.set_text("")
+        for name, versions in package_rows(items):
+            buf.insert_with_tags_by_name(buf.get_end_iter(), name + "\n", "package")
+            buf.insert_with_tags_by_name(buf.get_end_iter(), versions + "\n", "version")
+        if sources:
+            if items:
+                buf.insert_with_tags_by_name(buf.get_end_iter(), "Update sources\n", "package")
+            buf.insert_with_tags_by_name(buf.get_end_iter(), sources, "source")
+        self.scroller.get_vadjustment().set_value(0)
 
     def show_release(self, latest, signed=None):
         text = f"Installed Magnesium   {self.installed or 'Unknown'}\nLatest stable release   {latest}"
@@ -188,38 +343,46 @@ class Updates(Gtk.Window):
         return None
 
     def stop_polling(self, *_):
-        GLib.source_remove(self.poll_id)
+        if self.poll_id:
+            GLib.source_remove(self.poll_id)
         Gtk.main_quit()
 
+    def schedule_poll(self):
+        if self.poll_id:
+            GLib.source_remove(self.poll_id)
+        interval = 300 if self.busy or self.external_mode else 2500
+        self.poll_id = GLib.timeout_add(interval, self.poll_progress)
+
     def poll_progress(self):
+        self.poll_id = None
         record = live_progress()
         if record:
-            if not self.busy:
+            if not self.busy and not self.external_mode:
                 self.external_mode = record["mode"]
                 self.token = None
                 self.check.set_sensitive(False)
                 self.apply.set_sensitive(False)
                 self.auto_button.set_sensitive(False)
+                self.heading.set_text("Update in progress")
+                self.list_title.set_text("UPDATE SOURCES")
+                self.detail.get_buffer().set_text(SOURCES)
+                self.stage.set_text("CHECKING" if self.external_mode == "check" else "UPDATING")
             stage = record["stage"]
-            self.status.set_text("Automatic update · " + stage if record["mode"] == "auto-run" else stage)
-            self.progress.show()
             percent = record.get("percent")
-            if type(percent) in (int, float) and 0 <= percent <= 100:
-                self.progress.set_fraction(percent / 100)
-                self.progress.set_text(f"{percent:.0f}%")
-                self.progress.set_show_text(True)
-        elif self.busy:
-            # Hold the last actual value during authentication and between APT stages.
-            pass
-        elif self.external_mode:
-            self.progress.hide()
-            self.external_mode = None
+            sample = (record["pid"], stage, percent)
+            if self.last_sample != sample:
+                self.last_sample = sample
+                self.status.set_text("Automatic update · " + stage if record["mode"] == "auto-run" else stage)
+                if type(percent) in (int, float) and 0 <= percent <= 100:
+                    self.show_percent(min(99, percent))
+        elif not self.busy and self.external_mode:
+            self.external_mode = self.last_sample = None
             self.refresh_automatic()
             self.installed = installed_release()
-            self.show_release("Check for updates to verify")
-            self.check.set_sensitive(True)
-            self.status.set_text("Update activity ended. Check for available updates.")
-        return GLib.SOURCE_CONTINUE
+            self.start("check")
+            return GLib.SOURCE_REMOVE
+        self.schedule_poll()
+        return GLib.SOURCE_REMOVE
 
     def refresh_automatic(self):
         try:
@@ -287,31 +450,36 @@ class Updates(Gtk.Window):
     def start(self, mode):
         if self.busy or self.external_mode or (mode == "apply" and self.token is None):
             return
-        args = ["/usr/bin/pkexec", "/usr/lib/os2121/apt-update", mode]
-        if mode == "apply":
-            args.append(self.token)
-        if mode in ("check", "apply"):
-            self.token = None
-            self.detail.get_buffer().set_text("")
-        if mode == "check":
-            self.show_release("Checking…")
+        args = command(mode, self.token)
+        self.operation = mode
         self.busy = True
         self.check.set_sensitive(False)
         self.apply.set_sensitive(False)
         self.auto_button.set_sensitive(False)
-        self.status.set_text({"check": "Starting the signed repository check…",
-                              "apply": "Preparing the reviewed updates for installation…",
+        if mode in ("check", "apply"):
+            self.token = self.last_sample = None
+            self.show_percent(0)
+            if mode == "check":
+                self.release.set_text(f"Installed  {self.installed or 'Unknown'}")
+                self.heading.set_text("Checking for updates")
+                self.list_title.set_text("UPDATE SOURCES")
+                self.detail.get_buffer().set_text(SOURCES)
+                self.stage.set_text("CHECK PROGRESS")
+            else:
+                self.heading.set_text("Installing updates")
+                self.stage.set_text("INSTALL PROGRESS")
+        self.status.set_text({"check": "Looking for signed updates from OS2121 and Debian…",
+                              "apply": "Authorizing the installation…",
                               "auto-on": "Turning scheduled updates on…",
                               "auto-off": "Turning scheduled updates off…"}[mode])
-        self.progress.set_fraction(0.0)
-        self.progress.set_show_text(True)
-        self.progress.set_text("0%")
-        self.progress.show()
+        self.schedule_poll()
 
         def worker():
             try:
                 p = subprocess.run(args, capture_output=True, text=True, errors="replace")
                 if p.returncode in (126, 127):
+                    if mode == "check":
+                        raise RuntimeError("Open System updates from the active local desktop and try again.")
                     raise RuntimeError("Administrator authorization was cancelled or unavailable.")
                 if p.returncode:
                     raise RuntimeError(p.stderr.strip() or "Could not complete the request.")
@@ -323,96 +491,122 @@ class Updates(Gtk.Window):
 
     def finish(self, mode, result, error):
         self.busy = False
-        if error or mode not in ("check", "apply"):
-            self.progress.hide()
-        else:
-            self.progress.set_show_text(True)
-            self.progress.set_fraction(1.0)
-            self.progress.set_text("100%")
         self.check.set_sensitive(True)
         self.auto_button.set_sensitive(True)
         self.refresh_automatic()
-        detail = None
-        if mode in ("check", "apply"):
-            self.token = None
-        if error:
-            message = "Could not verify available updates." if mode == "check" else "Update request could not finish."
-            if mode in ("check", "apply"):
-                self.installed = installed_release()
-                self.show_release("Check again to verify")
-            detail = error
-            if mode == "check":
-                self.check.grab_focus()
-        elif mode in ("auto-on", "auto-off"):
-            message = "Scheduled updates turned on." if mode == "auto-on" else "Scheduled updates turned off."
-        elif mode == "check":
-            self.installed = result.get("installed_release") or installed_release()
-            catalog = self.show_catalog(result)
-            published = result.get("published")
-            items = result["packages"]
-            count = len(items)
-            desktop = next((item for item in items if item["name"].split(":")[0] == "os2121-desktop"), None)
-            proposed = desktop["candidate"] if desktop else self.installed
-            if not catalog:
-                message = "Could not verify the stable release. Check for updates again."
-            elif not proposed or proposed != published:
-                message = f"APT's package plan does not match the signed catalog for Magnesium {published}. Check for updates again."
-                detail = "System details shows the installed packages and the local index."
-            elif catalog == "mirror-match" and any(p["name"].startswith("os2121-") for p in items):
-                message = "The signed mirror matches your installation, but the plan changes Magnesium packages. Check for updates again."
-            elif catalog == "newer-signed" and not any(
-                    p["name"].startswith("os2121-") and p["installed"] and p["installed"] != p["candidate"]
-                    for p in items):
-                message = "Could not confirm a newer signed Magnesium package. Check for updates again."
-            elif items and result.get("plan"):
-                self.token = result["plan"]
-                message = f"{count} package update{'s' if count != 1 else ''} available."
-                if desktop:
-                    message = f"Magnesium {desktop['candidate']} is ready to install."
-                if catalog == "newer-signed":
-                    message += " You can install these signed updates and check again for later releases."
-                elif catalog == "mirror-match":
-                    message = f"Signed mirror checked. No newer Magnesium packages on this mirror. {count} system package update{'s' if count != 1 else ''} available."
-                detail = "\n".join(f"{p['name']}   {p['installed'] or 'New'} → {p['candidate']}" for p in items)
-            elif not items and catalog == "mirror-match":
-                message = "Signed mirror checked. No newer Magnesium packages on this mirror."
-            elif not items:
-                message = "Your installation matches the stable release. No package upgrades are available."
-            else:
-                message = "The package manager did not return an installation plan. Check for updates again."
-            if result["restart"]:
-                message += " Restart to finish previously installed updates."
+        if mode in ("auto-on", "auto-off"):
+            enabled = "on" if mode == "auto-on" else "off"
+            self.status.set_text(error or f"Scheduled updates turned {enabled}.")
+            self.apply.set_sensitive(self.token is not None)
+            return GLib.SOURCE_REMOVE
+
+        self.token = None
+        self.check.set_label("Check again")
+        self.installed = (result or {}).get("installed_release") or installed_release()
+        if error is not None:
+            self.release.set_text(f"Installed  {self.installed or 'Unknown'}")
+            self.incomplete(mode, error)
         else:
-            self.installed = installed_release()
             catalog = self.show_catalog(result)
-            count = result["installed"]
-            message = f"Installed {count} package update{'s' if count != 1 else ''}."
-            if result["restart"]:
-                message += " Restart to finish."
-            elif result["session"]:
-                message += " Sign out and back in to reload Magnesium."
-            else:
-                message += " Reopen updated applications."
-            if catalog != "latest":
-                message += " Check again for later releases."
-        if result and mode in ("check", "apply") and result.get("verification_detail"):
-            detail = "\n\n".join(filter(None, (detail, result["verification_detail"])))
-        if result and result.get("channels"):
-            version = result.get("published")
-            if result.get("partial"):
-                message = "Some sources were unavailable. " + (message if self.token or mode == "apply" else "See details and check again.")
-                if not any("Apps & desktop · signed" in r for r in result["channels"]):
+            if result.get("channels"):
+                version = result.get("published")
+                if result.get("partial") and not any("Apps & desktop · signed" in r for r in result["channels"]):
                     version = "Unavailable"
-            self.release.set_text(f"Installed Magnesium   {self.installed}     •     Signed apps catalog   {version}")
-            if not result.get("partial") and mode == "check" and not result.get("packages"):
-                message = "No upgrades found in the signed catalogs." + (" Restart to finish." if result["restart"] else "")
-        self.status.set_text(message)
-        if detail is not None:
-            self.detail.get_buffer().set_text(detail)
+                self.release.set_text(f"Installed  {self.installed}     ·     Signed catalog  {version}")
+            if mode == "check":
+                self.review(result, catalog)
+            else:
+                self.installed_updates(result, catalog)
         self.apply.set_sensitive(self.token is not None)
-        if mode == "check" and self.token is not None:
-            self.apply.grab_focus()
+        (self.apply if self.token else self.check).grab_focus()
         return GLib.SOURCE_REMOVE
+
+    def incomplete(self, mode, reason):
+        self.heading.set_text("Check incomplete" if mode == "check" else "Install incomplete")
+        self.stage.set_text("NOT COMPLETED")
+        self.list_title.set_text("DETAILS")
+        self.show_percent(None)
+        self.status.set_text("Check for updates again." if mode == "check" else
+                             "Installation did not finish. Check again before installing.")
+        self.detail.get_buffer().set_text(reason)
+
+    def review(self, result, catalog):
+        items = result["packages"]
+        count = len(items)
+        published = result.get("published")
+        desktop = next((p for p in items if p["name"].split(":")[0] == "os2121-desktop"), None)
+        proposed = desktop["candidate"] if desktop else self.installed
+        sources = result.get("verification_detail", "")
+        problem = None
+        if not catalog:
+            problem = "Could not verify the stable release."
+        elif not proposed or proposed != published:
+            problem = f"The package plan does not match the signed catalog for Magnesium {published}."
+        elif catalog == "mirror-match" and any(p["name"].startswith("os2121-") for p in items):
+            problem = "The signed mirror matches your installation, but the plan changes Magnesium packages."
+        elif catalog == "newer-signed" and not any(
+                p["name"].startswith("os2121-") and p["installed"] and p["installed"] != p["candidate"]
+                for p in items):
+            problem = "Could not confirm a newer signed Magnesium package."
+        elif items and not result.get("plan"):
+            problem = "The package manager did not return an installation plan."
+        if problem:
+            self.incomplete("check", "\n\n".join(filter(None, (problem, sources))))
+            return
+
+        partial = result.get("partial", False)
+        if items:
+            self.token = result["plan"]
+            self.heading.set_text("Updates available")
+            self.list_title.set_text(f"AVAILABLE UPDATES  /  {count}")
+            self.list_packages(items, sources)
+            message = f"{count} package update{'s' if count != 1 else ''} available."
+            if desktop:
+                message = f"Magnesium {published} is ready to install."
+            if not result.get("channels"):
+                if catalog == "newer-signed":
+                    message += " Check again for later releases."
+                elif catalog == "mirror-match":
+                    message = f"Signed mirror checked. {count} system package update{'s' if count != 1 else ''} available."
+            if partial:
+                message += " Some sources were unavailable."
+        else:
+            self.heading.set_text("Partial check" if partial else "Up to date")
+            self.list_title.set_text("UPDATE SOURCES")
+            self.detail.get_buffer().set_text(sources or SOURCES)
+            if partial:
+                message = "Some sources were unavailable. Check again for missing updates."
+            elif result.get("channels"):
+                message = "No updates found in the signed catalogs."
+            elif catalog == "mirror-match":
+                message = "Signed mirror checked. No newer Magnesium packages on this mirror."
+            else:
+                message = "Your installation matches the stable release. No package upgrades are available."
+        if result["restart"]:
+            message += " Restart to finish previous updates."
+        self.stage.set_text("PARTIAL CHECK" if partial else "CHECK COMPLETE")
+        self.show_percent(None if partial else 100)
+        self.status.set_text(message)
+
+    def installed_updates(self, result, catalog):
+        count = result["installed"]
+        self.heading.set_text("Update complete")
+        self.list_title.set_text("INSTALLED UPDATES")
+        self.stage.set_text("INSTALL COMPLETE")
+        self.show_percent(100)
+        if result.get("channels"):
+            message = f"{count} update{'s' if count != 1 else ''} applied successfully."
+        else:
+            message = f"Installed {count} package update{'s' if count != 1 else ''}."
+        if result["restart"]:
+            message += " Restart to finish."
+        elif result["session"]:
+            message += " Sign out and back in to reload Magnesium."
+        else:
+            message += " Reopen updated applications."
+        if result.get("partial") or (not result.get("channels") and catalog != "latest"):
+            message += " Check again for later releases."
+        self.status.set_text(message)
 
 
 if __name__ == "__main__":
