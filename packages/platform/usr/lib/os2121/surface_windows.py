@@ -82,8 +82,11 @@ def launch_window(cmd, target):
 def place(slots):
     if not isinstance(slots, list) or not 1 <= len(slots) <= 2 or any(not isinstance(s, dict) for s in slots):
         raise ValueError('Choose one or two window panes.')
-    screen = check(['xdotool', 'getdisplaygeometry']).split()
-    width, height = map(int, screen)
+    from display import modes,primary_bounds
+    x0,y0,width,height=primary_bounds(*modes(output(['xrandr','--current'])))
+    if not width or not height:
+        x0=y0=0
+        width,height=map(int,check(['xdotool','getdisplaygeometry']).split())
     current = {w['id'] for w in window_list()}
     layouts = {}
     for pane in slots:
@@ -96,7 +99,7 @@ def place(slots):
         x, y, right, bottom = [round(n * s) for n, s in zip(edges, (width, height, width, height))]
         if right <= x or bottom <= y:
             raise ValueError('This window pane has no visible area.')
-        layouts[wid] = (x, y, right - x, bottom - y)
+        layouts[wid] = (x0 + x, y0 + y, right - x, bottom - y)
     if not layouts:
         return False
 

@@ -2,6 +2,14 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.4.7-1 · Display fit and keyboard input
+
+Install through Hub → System → Updates and restart once. Num Lock starts enabled at the LightDM sign-in screen and when Magnesium opens. You can switch it off after signing in.
+
+Magnesium checks the desktop position after login, display changes and VMware resizing. It keeps both bars on the primary display and fits a large zoom preference to smaller screens without erasing it. Automatic scale uses the display density when available or the guest resolution in VMware. When multiple active displays are reported, select a display in Settings → Display and choose Use for desktop to move Magnesium there. Native app placement follows the selected screen.
+
+Click in the bottom bar or ChatGPT to type. You can write your next message during a reply. Wait for the reply or choose Stop before sending. Enter sends, including keypad Enter, and Shift+Enter adds a line in chat. The desktop keeps text being composed separate from the message already sent.
+
 ## Magnesium 0.4.6-1 · Intelligent permissions
 
 Install through Hub → System → Updates and restart once. In the bottom bar, send a request to ChatGPT. Review the list of routine actions and choose Always allow to save those choices for this account. Cancel keeps your current permissions. No existing installation is automatically opted in.

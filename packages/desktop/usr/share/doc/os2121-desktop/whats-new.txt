@@ -1,3 +1,12 @@
+OS2121 Magnesium 0.4.7-1
+Display fit and keyboard input
+
+Install through Hub → System → Updates and restart once. Num Lock starts enabled at the LightDM sign-in screen and when Magnesium opens. You can switch it off after signing in.
+
+Magnesium checks the desktop position after login, display changes and VMware resizing. It keeps both bars on the primary display and fits a large zoom preference to smaller screens without erasing it. Automatic scale uses the display density when available or the guest resolution in VMware. When multiple active displays are reported, select a display in Settings → Display and choose Use for desktop to move Magnesium there. Native app placement follows the selected screen.
+
+Click in the bottom bar or ChatGPT to type. You can write your next message during a reply. Wait for the reply or choose Stop before sending. Enter sends, including keypad Enter, and Shift+Enter adds a line in chat. The desktop keeps text being composed separate from the message already sent.
+
 OS2121 Magnesium 0.4.6-1
 Intelligent permissions
 

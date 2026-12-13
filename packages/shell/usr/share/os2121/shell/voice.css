@@ -26,3 +26,13 @@
 #eye[data-sharing=smart]::after,#eye[data-sharing=session]::after {
   content:'';position:absolute;right:3px;top:2px;width:7px;height:7px;border-radius:50%;background:white
 }
+
+#drawer[data-panel=chat] textarea { max-height: min(26vh,180px); }
+@media (max-height: 610px) {
+  #drawer[data-panel=chat] { gap: 6px; padding: 10px 14px; }
+  #drawer[data-panel=chat] .drawer-title h2 { font-size: 21px; }
+  #drawer[data-panel=chat] .drawer-note { margin: 0; font-size: 12px; }
+  #drawer[data-panel=chat] textarea { padding: 5px 8px; line-height: 1.25; }
+  #drawer[data-panel=chat] .toolbar button { padding: 6px; font-size: 12px; }
+  #drawer[data-panel=chat] .attach-screen { font-size: 12px; }
+}

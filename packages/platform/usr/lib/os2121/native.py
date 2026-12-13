@@ -228,7 +228,7 @@ def dispatch(con,action,args,dialog):
     if action=='system.brightness':
         if not list(Path('/sys/class/backlight').glob('*/brightness')): raise ValueError('This display has no guest-controlled backlight.')
         check(['brightnessctl','--class=backlight','set',str(max(1,bounded(args.get('value'))))+'%']);return True
-    if action in ('display.modes', 'display.tryMode', 'display.keepMode', 'display.undoMode'):
+    if action in ('display.primary', 'display.modes', 'display.tryMode', 'display.keepMode', 'display.undoMode'):
         import display_modes
         return display_modes.dispatch(action.split('.', 1)[1], args)
     if action in ('display.fit','display.reconnect'):

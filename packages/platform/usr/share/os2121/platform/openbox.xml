@@ -18,6 +18,9 @@
     <keybind key="W-Down"><action name="Iconify"/></keybind>
     <keybind key="W-l"><action name="Execute"><command>dm-tool lock</command></action></keybind>
   </keyboard>
-  <mouse><context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind></context></mouse>
+  <mouse>
+    <context name="Desktop"><mousebind button="Left" action="Press"><action name="Focus"/></mousebind></context>
+    <context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind></context>
+  </mouse>
   <applications><application class="*" type="normal"><decor>no</decor><maximized>yes</maximized></application></applications>
 </openbox_config>

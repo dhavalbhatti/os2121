@@ -21,7 +21,7 @@ gi.require_version('Gdk','3.0')
 gi.require_version('Gtk','3.0')
 gi.require_version('WebKit2','4.1')
 from gi.repository import Gdk, GLib, Gtk, WebKit2
-from display import configure
+from display import configure, fit_scale
 from native import dispatch
 from awareness import preference, screenshot
 import conversation
@@ -86,6 +86,9 @@ class Host:
         self.window.set_skip_taskbar_hint(True)
         self.window.set_skip_pager_hint(True)
         self.window.set_decorated(False)
+        self.window.set_accept_focus(True)
+        self.web.set_can_focus(True)
+        self.web.connect('button-press-event',self.input_pressed)
         self.window.add(self.web)
         self.window.connect('destroy',Gtk.main_quit)
         self.crashes=0
@@ -99,8 +102,19 @@ class Host:
         self.screen.connect('size-changed',self.screen_changed)
         self.screen.connect('monitors-changed',self.screen_changed)
         self.web.connect('notify::scale-factor',self.screen_changed)
+        self.target=self.display_state=None
+        self.correct_left=self.pending_fit=0
+        self.gtk_settings.set_property('gtk-xft-dpi',96*1024)
+        self.window.connect('map-event',self.mapped)
+        self.window.connect('configure-event',self.configured)
+        self.window.get_display().connect('monitor-added',self.screen_changed)
+        self.window.get_display().connect('monitor-removed',self.screen_changed)
         self.position(configure())
         self.window.show_all()
+        # Recheck late xsettingsd and VMware changes even if the first
+        # RandR event happened before the desktop started listening.
+        GLib.timeout_add(1400,self.screen_changed)
+        GLib.timeout_add(4200,self.screen_changed)
         self.web.load_uri(self.url)
         from display_modes import start_tracking
         start_tracking()
@@ -147,18 +161,94 @@ class Host:
                 decision.ignore();return True
         return False
 
-    def position(self, info):
-        # GDK allocates in logical pixels. WebKit already paints at the window's
-        # backing scale; apply only the residual so 200% never becomes 400%.
-        Gtk.Settings.get_default().set_property('gtk-xft-dpi',96*1024)
+    def input_pressed(self,web,event):
+        # A desktop-type client does not receive normal application activation.
+        # Restore the keyboard on a real click, without raising the desktop or
+        # taking focus from another application when a reply arrives.
+        if event.button==1 and self.window.get_mapped() and web.is_sensitive():
+            surface=self.window.get_window()
+            if surface and not self.window.is_active():
+                surface.focus(event.time)
+            if not web.has_focus(): web.grab_focus()
+        return False
+
+    def position(self,info):
+        self.display_state=info
+        self.correct_left=4
+        self.fit_window()
+        self.schedule_fit(90)
+
+    def fit_window(self):
+        if not self.display_state: return
+        info=self.display_state
         factor=max(1,self.web.get_scale_factor())
-        self.web.set_zoom_level(float(info['resolvedScale'])/factor)
-        self.window.move(0,0)
-        width,height=self.screen.get_width(),self.screen.get_height()
-        if info['geometryKnown']:
-            width=(info['width']+factor-1)//factor
-            height=(info['height']+factor-1)//factor
-        self.window.resize(max(1,width),max(1,height))
+        # GDK knows the current logical monitor rectangle, even during startup
+        # when RandR may still report the previous guest backing dimensions.
+        display=self.window.get_display()
+        monitor=display.get_primary_monitor()
+        if not monitor and display.get_n_monitors():
+            monitor=display.get_monitor_at_point(info.get('pixelX',0)//factor,info.get('pixelY',0)//factor)
+        rect=monitor.get_geometry() if monitor else None
+        if rect and rect.width>0 and rect.height>0:
+            x,y,w,h=rect.x,rect.y,rect.width,rect.height
+        elif info.get('pixelWidth') and info.get('pixelHeight'):
+            x,y=info['pixelX']//factor,info['pixelY']//factor
+            w,h=max(1,info['pixelWidth']//factor),max(1,info['pixelHeight']//factor)
+        else:
+            x=y=0
+            w,h=max(1,self.screen.get_width()),max(1,self.screen.get_height())
+        # Only the residual scale belongs to WebKit. The monitor geometry
+        # already excludes GTK's integral backing factor. Never subtract
+        # Openbox work-area margins here: the shell itself draws both bars.
+        scalar=fit_scale(info.get('requestedScale',info['resolvedScale']),w*factor,h*factor)
+        zoom=scalar/factor
+        if abs(self.web.get_zoom_level()-zoom)>.0001:
+            self.web.set_zoom_level(zoom)
+        target=(x,y,w,h)
+        previous=self.target
+        self.target=target
+        if not self.window.get_mapped():
+            self.window.move(x,y)
+            self.window.resize(w,h)
+            return
+        surface=self.window.get_window()
+        if not surface: return
+        actual=(*surface.get_origin()[-2:],surface.get_width(),surface.get_height())
+        if actual!=target and self.correct_left>0:
+            self.correct_left-=1
+            self.window.move(x,y)
+            self.window.resize(w,h)
+            surface.move_resize(x,y,w,h)
+            self.schedule_fit(160)
+        elif actual!=target and self.correct_left==0:
+            # Respect a persistent offset if the WM rejects desktop moves.
+            # Keep the footer in the remaining space and stop retrying.
+            dx,dy=actual[0]-x,actual[1]-y
+            if 0<=dx<w and 0<=dy<h and (dx or dy):
+                self.correct_left=-1
+                self.window.resize(w-dx,h-dy)
+                surface.resize(w-dx,h-dy)
+        if previous and previous!=target and self.uri_guard(self.web):
+            self.web.run_javascript('window.magnesiumDisplayChanged?.();',None,None,None)
+
+    def schedule_fit(self,delay):
+        if self.pending_fit: return
+        def run():
+            self.pending_fit=0
+            self.fit_window()
+            return False
+        self.pending_fit=GLib.timeout_add(delay,run)
+
+    def mapped(self,*_):
+        self.correct_left=4
+        self.schedule_fit(1)
+        self.screen_changed()
+        return False
+
+    def configured(self,window,event):
+        if self.target and self.correct_left>0 and (event.x,event.y,event.width,event.height)!=self.target:
+            self.schedule_fit(60)
+        return False
 
     def update_geometry(self):
         # RandR and the window manager may take time to respond to a Retina
@@ -288,8 +378,13 @@ class Host:
                 except Exception as e:reply=dict(ok=False,message=str(e)[:500])
                 def respond():
                     if self.uri_guard(self.web):
-                        if reply['ok'] and (action=='layout.reset' or (action=='settings.set' and req.get('params',{}).get('key') in ('scale','finish'))):
+                        if reply['ok'] and (action in ('layout.reset','display.primary') or (action=='settings.set' and req.get('params',{}).get('key') in ('scale','finish'))):
                             self.screen_changed()
+                        if reply['ok'] and action=='system.status' and self.display_state:
+                            latest=reply['value'].get('display',{})
+                            if latest and any(latest.get(k)!=self.display_state.get(k) for k in
+                                ('output','pixelX','pixelY','pixelWidth','pixelHeight','resolvedScale')):
+                                self.screen_changed()
                         if reply['ok'] and action=='layout.reset' and reply.get('value'):
                             self.motion=True
                             self.update_motion()

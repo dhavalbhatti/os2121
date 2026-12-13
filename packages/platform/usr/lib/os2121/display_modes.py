@@ -272,6 +272,16 @@ def finish(token, keep):
 
 def dispatch(method, args):
     global pending
+    if method == 'primary':
+        # A local Settings choice only. No mode changes or output disabling.
+        with lock:
+            name=args.get('output')
+            if pending or not isinstance(name,str) or name not in query():
+                raise ValueError('Finish the preview and choose a connected display.')
+            check(['xrandr','--output',name,'--primary'])
+            if not query().get(name,{}).get('primary'):
+                raise ValueError('Could not switch the desktop display. Refresh displays.')
+            return True
     if method == 'modes':
         monitors = query(probe=True)
         for name, monitor in monitors.items():

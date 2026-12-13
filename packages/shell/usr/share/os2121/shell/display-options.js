@@ -62,11 +62,22 @@ window.MagDisplay = (() => {
       selectRates(monitors[output.value].rate);
       await tryMode(true);
     });
+    const primary=button('Use for desktop',async()=>{
+      if(busy||preview||!monitors[output.value])return;
+      busy=true;controls();
+      try{
+        await call('display.primary',{output:output.value});
+        edited=false;
+        await status();await readModes(false);
+        explain('Magnesium now follows this display.');
+      }catch(error){failure(error)}
+      finally{busy=false;controls()}
+    });
     const rescan = button('Refresh modes', () => readModes(true));
     const keep = button('Keep', () => answer('display.keepMode'));
     const undo = button('Revert', () => answer('display.undoMode'));
     const toolbar = el('div', null, 'toolbar');
-    toolbar.append(apply, retina, rescan, keep, undo);
+    toolbar.append(apply, retina, primary, rescan, keep, undo);
     form.append(field('Display', '', output), resolution, field('Refresh rate', '', rate), message, toolbar);
 
     const vm = el('section');
@@ -121,6 +132,8 @@ window.MagDisplay = (() => {
       scale.disabled = scaling || busy || !!preview;
       output.disabled = size.disabled = !m || scaling || busy || !!preview;
       rate.disabled = size.disabled || rate.options.length < 2;
+      primary.hidden=!!preview||Object.keys(monitors).length<2;
+      primary.disabled=!m||scaling||busy||output.value===activeOutput;
       apply.hidden = rescan.hidden = !!preview;
       const hasRetina = m && (m.sizes[retinaSize] || m.suggested?.includes(retinaSize));
       const atRetinaSize = m?.size === retinaSize;
@@ -268,6 +281,7 @@ window.MagDisplay = (() => {
       const reasons = {'manual':'Selected manually','physical-size':'From display density','guest-pixels':'From guest pixel dimensions','default':'System default'};
       const density = d.scaleSource === 'physical-size' && d.detectedDpi > 0 ? ' · ' + Math.round(d.detectedDpi) + ' ppi' : '';
       scaleText.textContent = Number(d.resolvedScale) > 0 ? [Math.round(100*d.resolvedScale)+'%', reasons[d.scaleSource]].filter(Boolean).join(' · ')+density : 'Scale unavailable';
+      if(d.requestedScale>d.resolvedScale)scaleText.textContent+=' · Fitted to this screen. Your preferred scale is saved.';
       const width = d.pixelWidth, height = d.pixelHeight;
       figure.hidden = !(width > 0 && height > 0);
       if (!figure.hidden) {

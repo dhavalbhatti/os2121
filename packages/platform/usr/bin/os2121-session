@@ -24,6 +24,8 @@ log="$state/session.log"
 if [ -f "$log" ]; then mv -f "$log" "$state/session.previous.log"; fi
 exec >>"$log" 2>&1
 printf 'Starting Magnesium: %s\n' "$(date -Is)"
+# Apply once after the X session keyboard map, before the first text input.
+/usr/lib/os2121/numlock-on
 OS2121_OPENGL=$(/usr/bin/python3 -I /usr/lib/os2121/rendering.py)
 export OS2121_OPENGL
 printf 'Guest OpenGL: %s\n' "$OS2121_OPENGL"

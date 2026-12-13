@@ -847,6 +847,9 @@
       try{await refreshWindows()}finally{polling=false}
     },2500);
   }
+  window.magnesiumDisplayChanged=()=>{
+    if(!popup&&visible.some(nativeId))requestAnimationFrame(()=>presentNative());
+  };
   window.magnesiumAgentLayout=async(provider,ids)=>{
     if(!provider||state.workspace!==provider)throw new Error('Choose the requesting AI workspace first.');
     if(ids&&!Array.isArray(ids)&&provider==='chatgpt'){
@@ -948,18 +951,33 @@
   });
   q('#mic').onclick=invoke(listen);
   q('#mic').oncontextmenu=e=>{e.preventDefault();togglePanel('voice')};
+  const commandInput=q('#command');
+  let composingCommand=false;
+  commandInput.addEventListener('compositionstart',()=>{composingCommand=true});
+  commandInput.addEventListener('compositionend',()=>{composingCommand=false});
+  commandInput.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&!composingCommand&&!e.isComposing&&e.keyCode!==229){
+      e.preventDefault();
+      if(!e.repeat)q('#commands').requestSubmit();
+    }
+  });
   q('#commands').onsubmit=e=>{
     e.preventDefault();
     const input=q('#command'), text=input.value;
-    if(!text.trim())return;
+    if(composingCommand||!text.trim())return;
+    if(state.workspace&&MagChat.busy(context())){
+      notify('The current reply is still running. Your text is saved in the bar.');return;
+    }
     if(state.workspace||Object.hasOwn(actions,text.trim().toLowerCase()))input.value='';
     invoke(()=>run(text))();
   };
   document.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||e.isComposing||e.keyCode===229||composingCommand)return;
     if(e.key==='Escape'){
       if(popup)dismissPanel();else if(appearance){appearance=false;applyAppearance();paint()}
       return;
     }
+    if(e.target.closest('input,textarea,select,[contenteditable]'))return;
     if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();popup==='hub'?closePanel():panel('hub');return}
     if(e.metaKey&&e.key==='Tab'){e.preventDefault();if(popup==='stack')closePanel();else{panel('stack');}return}
     if(e.code==='Space'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!popup&&!e.target.closest('input,button,textarea,select,[contenteditable]')){

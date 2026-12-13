@@ -25,7 +25,8 @@ def modes(raw):
     match=re.search(r'current (\d+) x (\d+)',raw)
     width,height=(int(match[1]),int(match[2])) if match else (0,0)
     displays=display_modes.outputs(raw)
-    name=next((name for name, item in displays.items() if item['primary']), next(iter(displays), ''))
+    origin=next((k for k,v in displays.items() if v['x']==v['y']==0),next(iter(displays),''))
+    name=next((k for k,v in displays.items() if v['primary']),origin)
     primary={'name':name,**displays[name]} if name else {}
     return width,height,primary
 
@@ -53,6 +54,23 @@ def automatic(display, vm):
     else: scalar=1
     return scalar, 'guest-pixels' if vm!='none' else 'default', None
 
+def fit_scale(requested,width,height):
+    """Preserve zoom when possible and keep a usable layout on a smaller output."""
+    if not width or not height: return requested
+    # Minimum CSS layout for both toolbars and the compact chat composer.
+    return min(requested,max(1,min(width/540,height/360)))
+
+
+def primary_bounds(width,height,target):
+    """One output in physical root coordinates. Never span the full X11 canvas."""
+    x,y=max(0,target.get('x',0)),max(0,target.get('y',0))
+    w,h=target.get('width') or width,target.get('height') or height
+    if width and height:
+        if x>=width or y>=height: return (0,0,width,height)
+        w,h=min(w,width-x),min(h,height-y)
+    return x,y,w,h
+
+
 def display_info(scale=None, *, include_integration=True):
     if not scale:
         con=database()
@@ -67,8 +85,12 @@ def display_info(scale=None, *, include_integration=True):
     if scale!='auto':
         scalar,basis=float(scale),'manual'
     name=target.get('name','')
+    x,y,pw,ph=primary_bounds(w,h,target)
+    requested=scalar
+    scalar=fit_scale(requested,pw,ph)
     info=dict(width=w,height=h,geometryKnown=bool(w and h),scale=scale,resolvedScale=scalar,
-              pixelWidth=target.get('width'),pixelHeight=target.get('height'),scaleSource=basis,detectedDpi=dpi,
+              pixelWidth=pw,pixelHeight=ph,pixelX=x,pixelY=y,requestedScale=requested,
+              scaleSource=basis,detectedDpi=dpi,
               output=name)
     if include_integration:
         info.update(graphics_details())
@@ -96,7 +118,7 @@ def configure(scale=None, refresh=True):
     ns={'o':'http://openbox.org/3.4/rc'}
     ET.register_namespace('',ns['o'])
     for key,lower,fraction,upper in [('top',44,.058,60),('bottom',55,.075,77)]:
-        pixels=max(lower*scalar,min(info['height']*fraction,upper*scalar))
+        pixels=max(lower*scalar,min((info['pixelHeight'] or info['height'])*fraction,upper*scalar))
         root.find('o:margins/o:'+key,ns).text=str(round(pixels))
     ob=ET.tostring(root,encoding='unicode')
     config=RUNTIME/'rc.xml'

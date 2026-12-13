@@ -106,7 +106,11 @@ window.MagChat = (() => {
       box.replaceChildren();c.notify('Recent tasks cleared. Saved conversations remain in Files.');
     }));
   }
-  async function submit(ctx, value, includeScreen=false, suppress=false, expectedAccount=null) {
+  function showChat(ctx,s){
+    if(ctx.panelName()==='chat'&&s.refresh?.())return;
+    ctx.panel('chat');
+  }
+  async function submit(ctx, value, includeScreen=false, suppress=false, expectedAccount=null, fromEditor=false) {
     const provider=user(ctx), text=value.trim();
     if(!text)return;
     if(!provider){ctx.panel('agents');ctx.notify('Choose a workspace, then send your prompt.');return}
@@ -116,18 +120,21 @@ window.MagChat = (() => {
     let visual=Boolean(display||includeScreen);
     let polling;
     s.revision++;
-    s.draft=text;s.screen=includeScreen;s.busy=true;s.message='';
+    s.pending=text;s.busy=true;s.message='';
+    if(fromEditor){s.draft='';s.screen=false}
+    let sent=false,discard=false;
+    if(ctx.panelName()==='chat')s.refresh?.();
     try {
       let grant,info;
       if(provider==='chatgpt'||visual){
         info=(await ctx.call('agents.status'))[provider];
         if(expectedAccount && (!info?.connected || provider!=='chatgpt' || info.account!==expectedAccount)){
-          s.draft='';throw new Error('Account changed. Voice input discarded.');
+          discard=true;throw new Error('Account changed. Voice input discarded.');
         }
         if(user(ctx)!==provider)throw new Error('Workspace changed. Ask again.');
         if(provider==='chatgpt'&&!info?.connected){
           s.message='Continue with ChatGPT to send this draft. Nothing has been shared.';
-          ctx.panel('chat');return;
+          return;
         }
       }
       if(provider==='chatgpt' && info?.connected && info.account){
@@ -161,7 +168,7 @@ window.MagChat = (() => {
             finally{checking=false}
           },450)
         }
-      }else ctx.panel('chat');
+      }else showChat(ctx,s);
       const view=ctx.getLayout();
       const localText=provider==='chatgpt'&&ctx.canShare()?excerpt(view):'';
       const result=await ctx.call('chat.ask',{provider,excerpt:localText,text,account:info?.account,app:view.activeApp,visible:view.layout,section:ctx.chatSection(),screen:includeScreen,display,grant:grant?.grant});
@@ -179,16 +186,19 @@ window.MagChat = (() => {
       }
       s.turns.push({prompt:text,reply:result.answer});
       s.turns=s.turns.slice(-12);
-      s.draft='';s.screen=false;
+      sent=true;
       s.message=result.file?'Saved in Files → Chats.':'Saved locally. The copy in Files could not be written.';
       if(result.pixels)s.message='Shared one fresh view · '+result.pixels+' · '+s.message;
       if(user(ctx)===provider)MagVoice.clearSent(text);
     } catch(error) {
       s.message=error.message || 'The assistant is unavailable.';
     } finally {
-      clearInterval(polling);s.busy=false;s.revision++;
+      clearInterval(polling);
+      if(!sent&&!discard&&!s.draft){s.draft=text;s.screen=includeScreen}
+      s.pending='';s.busy=false;s.revision++;
       if(user(ctx)===provider) {
-        if(ctx.panelName()==='chat'||(visual&&['','voice','awareness'].includes(ctx.panelName())))ctx.panel('chat');
+        if(ctx.panelName()==='chat'||(!sent&&!discard&&!ctx.panelName())||
+           (visual&&['','voice','awareness'].includes(ctx.panelName())))showChat(ctx,s);
         else ctx.notify(s.message);
       }
     }
@@ -196,7 +206,7 @@ window.MagChat = (() => {
   async function mount(root,c,withScreen=false) {
     const id=user(c), {el,button,group}=c;
     if(!id){root.append(button('Choose a workspace',()=>c.panel('agents')));return}
-    const s=session(id), revision=s.revision;
+    const s=session(id);
     root.querySelector('h2').textContent=c.provider();
     const stream=el('div',null,'turns');
     stream.setAttribute('aria-live','polite');
@@ -207,7 +217,7 @@ window.MagChat = (() => {
     const redraw=()=>{
       stream.replaceChildren();
       for(const turn of s.turns){role('You',MagReply.plain(turn.prompt));role(names[id],MagReply.render(turn.reply))}
-      if(s.busy&&!s.accountBusy){role('You',MagReply.plain(s.draft));role(names[id],MagReply.plain('Working…'))}
+      if(s.busy&&!s.accountBusy){role('You',MagReply.plain(s.pending||''));role(names[id],MagReply.plain('Working…'))}
       if(!stream.childElementCount)stream.append(el('p','Ask a question or try “Create a note for my project”.','drawer-note'));
       // Show the beginning of a long answer, or the entire last exchange if it fits.
       const last=stream.lastElementChild;
@@ -218,7 +228,9 @@ window.MagChat = (() => {
     const input=el('textarea');
     input.setAttribute('aria-label','Message '+c.provider());
     input.placeholder='Ask '+c.provider()+'…';input.rows=2;input.maxLength=16000;input.value=s.draft;
-    input.disabled=s.busy;
+    let composing=false,fromEditor=false;
+    input.oncompositionstart=()=>{composing=true};
+    input.oncompositionend=()=>{composing=false;s.draft=input.value;sync()};
     const screen=el('input');screen.type='checkbox';
     const detail=el('span');
     let manual=Boolean(s.screen||withScreen),override=false;
@@ -236,7 +248,14 @@ window.MagChat = (() => {
     const label=el('label',null,'attach-screen');
     label.append(screen,detail);
     sync();
-    const send=()=>submit(c,input.value,manual&&screen.checked,!screen.checked);
+    const send=()=>{
+      if(composing||!input.value.trim())return;
+      if(s.busy){c.notify('Your draft is ready. Send it after this reply or choose Stop.');return}
+      fromEditor=true;
+      const task=submit(c,input.value,manual&&screen.checked,!screen.checked,null,true);
+      input.focus({preventScroll:true});
+      return task;
+    };
     const sendBtn=button('Send',send,'primary');
     const native=id==='chatgpt';
     let info={};
@@ -258,41 +277,65 @@ window.MagChat = (() => {
     if(native){connect.disabled=true;sendBtn.disabled=true;}
     connect.title=native?'Authorize ChatGPT for your OS2121 bar':'Install or sign in to '+names[id]+' once';
     const stop=button('Stop',async()=>{await c.call('chat.stop',{provider:id})});
-    input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();c.invoke(send)()}};
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!composing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)c.invoke(send)()}};
     const fresh=button('New chat',async()=>{
       await c.call('chat.new',{provider:id,account:info.account});sessions.delete(id);c.panel('chat')
     });
     const history=button('Saved chats',async()=>{MagWork.showChats();await c.app('files')});
-    const actions=s.busy?group(stop):group(sendBtn,connect,fresh,history);
+    const actions=group();
     root.append(stream,status,label,input,actions);
-    redraw();
-    if(!s.busy){
-      input.focus();
-      info=(await c.call('agents.status'))[id]||{};
-      const turns=await c.call('chat.load',{provider:id,account:info.connected?info.account:''});
-      if(!root.isConnected||!stream.isConnected||revision!==s.revision)return;
-      const changed=s.turns.length!==turns.length||turns.some((t,i)=>
-        t.prompt!==s.turns[i].prompt||t.reply!==s.turns[i].reply);
-      s.turns=turns;
-      if(changed)redraw();
-      if(native){
-        s.wasConnected=info.connected;
-        connect.disabled=false;
-        if(info.connected){
-          sendBtn.disabled=false;
-          connect.textContent='Account';
-          connect.title=info.label;
-          if(!s.message)status.textContent='ChatGPT · '+info.label+' · Saved in Files → Chats';
-        }else{
-          if(!s.message)status.textContent='Authorize ChatGPT once to use this bar. Your draft stays here.';
-          connect.className='primary';sendBtn.disabled=true;
-          if(info.account)actions.append(button('Add account',()=>account(c,'login')));
-          for(const profile of info.accounts||[]){
-            if(profile.key!==info.account)actions.append(button(profile.name,()=>account(c,profile.connected?'select':'login',profile.key)));
+    // Keep one live textarea, selection and IME session while the request runs.
+    const refresh=async()=>{
+      const revision=s.revision;
+      if(!input.isConnected||input.hidden||user(c)!==id)return;
+      if(input.value!==s.draft&&!composing)input.value=s.draft;
+      input.disabled=Boolean(s.accountBusy);
+      input.placeholder=s.busy&&!s.accountBusy?'Type your next message…':'Ask '+c.provider()+'…';
+      status.textContent=s.message||'Desktop conversation · Saved on this computer';
+      if(s.pending&&fromEditor){manual=override=false;fromEditor=false}
+      sync();
+      actions.replaceChildren(...(s.busy?[stop]:[sendBtn,connect,fresh,history]));
+      redraw();
+      if(s.busy)return;
+      const current=()=>input.isConnected&&!input.hidden&&revision===s.revision&&user(c)===id;
+      try{
+        const next=(await c.call('agents.status'))[id]||{};
+        if(!current())return;
+        info=next;
+        if(native){
+          s.wasConnected=info.connected;
+          connect.disabled=false;
+          sendBtn.disabled=!info.connected;
+          connect.textContent=info.connected?'Account':'Continue with ChatGPT';
+          connect.className=info.connected?'ghost':'primary';
+          if(info.connected){
+            connect.title=info.label;
+            if(!s.message)status.textContent='ChatGPT · '+info.label+' · Saved in Files → Chats';
+          }else{
+            if(!s.message)status.textContent='Authorize ChatGPT once to use this bar. Your draft stays here.';
+            if(info.account)actions.append(button('Add account',()=>account(c,'login')));
+            for(const profile of info.accounts||[]){
+              if(profile.key!==info.account)actions.append(button(profile.name,()=>account(c,profile.connected?'select':'login',profile.key)));
+            }
           }
-        }
-      }else if(!info.installed)status.textContent='Choose Connect to set up '+names[id]+'. Web sign-in is separate. Your prompt stays here.';
-    }
+        }else if(!info.installed)status.textContent='Choose Connect to set up '+names[id]+'. Web sign-in is separate. Your prompt stays here.';
+        const turns=await c.call('chat.load',{provider:id,account:info.connected?info.account:''});
+        if(!current()||!Array.isArray(turns))return;
+        const changed=s.turns.length!==turns.length||turns.some((t,i)=>
+          t.prompt!==s.turns[i].prompt||t.reply!==s.turns[i].reply);
+        if(changed){s.turns=turns;redraw()}
+      }catch(error){
+        if(current())status.textContent=error.message||'Could not load local history. Your draft is still here.';
+      }
+    };
+    s.refresh=()=>{
+      if(!input.isConnected||input.hidden||user(c)!==id)return false;
+      c.invoke(refresh)();
+      return true;
+    };
+    const bar=document.querySelector('#command');
+    if(!s.accountBusy&&!(document.activeElement===bar&&bar?.value))input.focus({preventScroll:true});
+    await refresh();
   }
   async function resume(c,key){
     const provider=user(c);
@@ -319,5 +362,5 @@ window.MagChat = (() => {
     next.draft=text;next.message='Review this excerpt and add a request. Nothing is sent until you choose Send.';
     c.panel('chat')
   }
-  return {excerpt,submit,mount,resume,prepare,connect,lastTask,taskList};
+  return {busy:ctx=>session(user(ctx)).busy,excerpt,submit,mount,resume,prepare,connect,lastTask,taskList};
 })();

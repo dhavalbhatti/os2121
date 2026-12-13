@@ -1,0 +1,6 @@
+#!/bin/sh
+# A missing display or a keyboard without a Num Lock mapping must never prevent login.
+if [ -n "$DISPLAY" ] && [ -x /usr/bin/numlockx ]; then
+    /usr/bin/timeout 2 /usr/bin/numlockx on || :
+fi
+exit 0
