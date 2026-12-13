@@ -302,11 +302,10 @@ class DesktopActions:
             return
         external = self.host.screen.get_active_window()
         shell = self.host.window.get_window()
-        # Show desktop iconifies the foreground window. Remember it while the
-        # voice panel is open so Escape can restore the app that owned focus.
+        # The global voice shortcut uses the same live drawer as the dock.
+        # Remember keyboard focus without changing the window layout.
         if external is not None and external != shell:
             self.voice_return = external
-        output(['wmctrl', '-k', 'on'])
         self.host.web.grab_focus()
         if shell is not None:
             shell.focus(Gdk.CURRENT_TIME)
@@ -322,7 +321,6 @@ class DesktopActions:
         active = self.host.screen.get_active_window()
         if active not in (None, original, self.host.window.get_window()):
             return
-        output(['wmctrl', '-k', 'off'])
         if isinstance(original, GdkX11.X11Window):
             output(['wmctrl', '-ia', hex(original.get_xid())])
         else:

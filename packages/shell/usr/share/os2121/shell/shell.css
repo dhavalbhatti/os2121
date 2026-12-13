@@ -174,7 +174,8 @@ th { background: var(--surface-2); }
 .calc button { padding: 12px 15px; background: var(--surface-2); border: 1px solid var(--line); }
 #toast { position: fixed; bottom: calc(var(--footer-height) + 14px); left: 50%; transform: translateX(-50%); pointer-events: none; background: var(--surface-3); color: var(--text); border: 1px solid var(--line); padding: 10px 16px; z-index: 10; max-width: min(620px,90vw); font-size: 14px; box-shadow: 0 2px 12px var(--shadow); }
 label { display: grid; gap: 4px; }
-@keyframes panel-in { from {opacity: .3; translate: 0 3px} to {opacity: 1;translate: 0 0} }
+/* The panel and its native hit region must share the same origin throughout. */
+@keyframes panel-in { from {opacity: .72} to {opacity: 1} }
 @media (max-width:760px) {
   :root { --edge: 10px; }
   #context,#hardware #network,#hardware #volume,#window-actions .split span { display: none; }

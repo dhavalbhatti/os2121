@@ -1,3 +1,10 @@
+OS2121 Magnesium 0.4.9-1
+Desktop menu overlays
+
+Open Hub, Stack, Quick Settings or the voice and chat panels over your current app. Native windows stay visible and keep updating behind the menu, including in split view. Click the same control again, press Escape or click back into the app to dismiss the panel. Choose Show desktop in Stack when you want to clear the workspace.
+
+Install through Hub → System → Updates. Save your work, then sign out and back in once or restart to load the updated desktop.
+
 OS2121 Magnesium 0.4.8-1
 System updates
 

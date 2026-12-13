@@ -362,10 +362,10 @@
     q('#focus').setAttribute('aria-pressed',String(!!sound));
   }
   function presentNative(){
-    if(popup||!visible.some(nativeId))return;
+    if(!visible.some(nativeId))return;
     invoke(async()=>{
       if(hidingNative)await hidingNative;
-      if(!popup&&visible.some(nativeId))MagProviders.present(q('#panes'));
+      if(visible.some(nativeId))MagProviders.present(q('#panes'));
     })();
   }
   async function endSplit(){
@@ -463,7 +463,6 @@
   }
   async function showForCapture(){
     closePanel(false);
-    if(visible.some(nativeId))await MagProviders.placeCurrent();
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,180))));
   }
   let hidingNative=null;
@@ -526,6 +525,37 @@
     if(changed&&visible.length===1&&!nativeId(active)&&!previous.has(active))MagScroll.enter(root.firstElementChild);
     else MagScroll.cancel();
   }
+  // The desktop view remains below X11 clients. Report only the drawer's
+  // actual bounds so that the host can expose it without showing the desktop.
+  const drawer=q('#drawer');
+  const panelBridge=window.webkit?.messageHandlers?.magnesiumPanel;
+  let panelFrame=0,lastPanelBox='';
+  function syncPanel(){
+    if(!panelBridge||!popup||panelFrame)return;
+    panelFrame=requestAnimationFrame(()=>{
+      panelFrame=0;
+      if(!popup||drawer.hidden||!innerWidth||!innerHeight)return;
+      const rect=drawer.getBoundingClientRect();
+      if(!rect.width||!rect.height)return;
+      const clamp=n=>Math.max(0,Math.min(1,n));
+      const bounds=[rect.left/innerWidth,rect.top/innerHeight,
+                    rect.right/innerWidth,rect.bottom/innerHeight].map(clamp);
+      const data=JSON.stringify({bounds});
+      if(data!==lastPanelBox){panelBridge.postMessage(data);lastPanelBox=data}
+    });
+  }
+  if(panelBridge){
+    const observer=new ResizeObserver(syncPanel);
+    observer.observe(drawer);
+    window.addEventListener('resize',syncPanel);
+  }
+  function clearPanelLayer(resume){
+    if(panelFrame)cancelAnimationFrame(panelFrame);
+    panelFrame=0;lastPanelBox='';
+    const focus=resume&&nativeId(active)?active.slice(7):'';
+    panelBridge?.postMessage(JSON.stringify({bounds:null,focus}));
+  }
+  window.magnesiumDismissPanel=()=>closePanel(false,'outside');
   function dismissPanel(){
     closePanel(true,'dismiss');
   }
@@ -533,9 +563,10 @@
     if(!popup)return;
     if(popup==='voice')MagVoice.finish();
     if(popup==='voice')window.webkit?.messageHandlers?.magnesiumVoiceDismissed?.postMessage(reason);
+    clearPanelLayer(resume);
     const wasProjects=popup==='projects';popup='';
     MagScroll.cancel();q('#drawer').hidden=true;q('#drawer').replaceChildren();chrome();
-    if(wasProjects)invoke(refreshProject)();if(resume)presentNative();
+    if(wasProjects)invoke(refreshProject)();
   }
   function togglePanel(name){
     if(popup===name){dismissPanel();return}
@@ -544,11 +575,10 @@
   function panel(name,tab='Apps'){
     if(popup==='voice'&&name!=='voice')MagVoice.finish();
     if(popup==='voice'&&name!=='voice')window.webkit?.messageHandlers?.magnesiumVoiceDismissed?.postMessage('clear');
-    reveal();
     MagScroll.cancel();
     const d=q('#drawer');popup=name;d.hidden=false;d.dataset.panel=name;
     const locations={permissions:'center-panel',chat:'center-panel',hub:'left-panel',quick:'quick-panel',agents:'center-panel',voice:'center-panel',awareness:'center-panel',tools:'center-panel',stack:'stack-panel',activity:'activity-panel',projects:'left-panel'};
-    d.className=locations[name]||'right-panel';d.replaceChildren();chrome();
+    d.className=locations[name]||'right-panel';d.replaceChildren();chrome();syncPanel();
     const labels={permissions:'Temporary AI access',chat:'Desktop chat',hub:'Hub',agents:'Workspaces',quick:'Quick settings',stack:'Window stack',voice:'Voice input',awareness:'Screen awareness',tools:'Agent tools',split:'Split view',projects:'Projects',handoff:'Second opinion',activity:'Notifications'};
     d.setAttribute('aria-label',labels[name]||'Desktop menu');
     const head=el('div',null,'row drawer-title');const dismiss=iconButton('close','Close '+(labels[name]||'menu'),dismissPanel);dismiss.className='icon-button';
@@ -848,7 +878,8 @@
     },2500);
   }
   window.magnesiumDisplayChanged=()=>{
-    if(!popup&&visible.some(nativeId))requestAnimationFrame(()=>presentNative());
+    syncPanel();
+    if(visible.some(nativeId))requestAnimationFrame(()=>presentNative());
   };
   window.magnesiumAgentLayout=async(provider,ids)=>{
     if(!provider||state.workspace!==provider)throw new Error('Choose the requesting AI workspace first.');
@@ -938,8 +969,8 @@
   q('#finish-done').onclick=invoke(()=>{appearance=false;applyAppearance();return desktop()});
   q('#ai-time').onclick=()=>togglePanel('permissions');
   q('#chat-toggle').onclick=()=>togglePanel(state.workspace?'chat':'agents');
-  q('#hardware').onclick=()=>popup==='quick'?closePanel():panel('quick');
-  q('#hub').onclick=()=>popup==='hub'?closePanel():panel('hub');
+  q('#hardware').onclick=()=>togglePanel('quick');
+  q('#hub').onclick=()=>togglePanel('hub');
   q('#focus').onclick=invoke(()=>focus());q('#agent').onclick=()=>togglePanel('agents');q('#eye').onclick=invoke(()=>grant?stopGrant():popup==='awareness'?closePanel():panel('awareness'));
   q('#stack').onclick=invoke(async()=>{
     if(popup==='stack'){dismissPanel();return}
@@ -986,6 +1017,6 @@
     if(e.altKey&&e.key.toLowerCase()==='m'){e.preventDefault();invoke(listen)()}
   });
   document.addEventListener('keyup',e=>{if(e.code==='Space'&&MagVoice.release())e.preventDefault()});
-  document.addEventListener('pointerdown',e=>{if(popup&&!e.target.closest('#drawer,#topbar,body > footer'))dismissPanel()});
+  document.addEventListener('pointerdown',e=>{if(popup&&!e.target.closest('#drawer,#topbar,body > footer'))closePanel(false,'outside')});
   tick();setInterval(tick,15000);init().catch(e=>{const n=q('#home');n.replaceChildren(el('h1','Desktop unavailable'),el('p',e.message),button('Retry',()=>location.reload(),'ghost'))})
 })();

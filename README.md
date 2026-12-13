@@ -2,6 +2,12 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.4.9-1 · Desktop menu overlays
+
+Open Hub, Stack, Quick Settings or the voice and chat panels over your current app. Native windows stay visible and keep updating behind the menu, including in split view. Click the same control again, press Escape or click back into the app to dismiss the panel. Choose Show desktop in Stack when you want to clear the workspace.
+
+Install through Hub → System → Updates. Save your work, then sign out and back in once or restart to load the updated desktop.
+
 ## Magnesium 0.4.8-1 · System updates
 
 Open Hub → System → Updates. The window checks the signed OS2121 and Debian catalogs as soon as it opens. Check again refreshes the list without asking for a password in the active local desktop session. Installing updates manually and changing automatic updates still require administrator authorization.

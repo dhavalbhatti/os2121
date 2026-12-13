@@ -138,7 +138,6 @@ window.MagProviders = (() => {
   async function placeLatest() {
     while(dirty) {
       dirty = false;
-      if (document.querySelector('#drawer:not([hidden])')) { last=''; return; }
       const slots=[];
       for (const pane of observed) {
         if (!pane.isConnected) continue;

@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import re
 import sys
+import subprocess
+from menu_overlay import panel_rect
 from common import database, states
 from rendering import shell_policy
 
@@ -18,9 +20,10 @@ if SOFTWARE_RENDERING:
                       WEBKIT_DISABLE_COMPOSITING_MODE='1', LIBGL_ALWAYS_SOFTWARE='1')
 import gi
 gi.require_version('Gdk','3.0')
+gi.require_version('GdkX11','3.0')
 gi.require_version('Gtk','3.0')
 gi.require_version('WebKit2','4.1')
-from gi.repository import Gdk, GLib, Gtk, WebKit2
+from gi.repository import Gdk, GdkX11, GLib, Gtk, WebKit2
 from display import configure, fit_scale
 from native import dispatch
 from awareness import preference, screenshot
@@ -53,7 +56,12 @@ class Host:
         if not ENTRY.is_file(): raise RuntimeError('The os2121-shell package is missing its desktop page.')
         self.url=ENTRY.as_uri()
         self.uri_guard=lambda web: web.get_uri() and web.get_uri().split('#',1)[0]==self.url
+        self.panel_process=None
+        self.panel_open=False
         manager=WebKit2.UserContentManager()
+        manager.connect('script-message-received::magnesiumPanel',self.panel_message)
+        if not manager.register_script_message_handler('magnesiumPanel'):
+            raise RuntimeError('Cannot register the desktop panel channel.')
         manager.connect('script-message-received::magnesium',self.on_message)
         if not manager.register_script_message_handler('magnesium'): raise RuntimeError('Cannot register desktop channel.')
         manager.add_script(WebKit2.UserScript.new(BRIDGE,WebKit2.UserContentInjectedFrames.TOP_FRAME,
@@ -90,7 +98,10 @@ class Host:
         self.web.set_can_focus(True)
         self.web.connect('button-press-event',self.input_pressed)
         self.window.add(self.web)
+        self.window.connect('focus-out-event',self.panel_focus_out)
+        self.window.connect('destroy',self.stop_panel)
         self.window.connect('destroy',Gtk.main_quit)
+        self.web.connect('load-changed',lambda w,event: self.stop_panel() if event==WebKit2.LoadEvent.STARTED else None)
         self.crashes=0
         self.failed=False
         self.pending_resize=0
@@ -136,6 +147,7 @@ class Host:
         self.web.get_settings().set_enable_smooth_scrolling(bool(enabled))
 
     def process_terminated(self,web,reason):
+        self.stop_panel()
         self.sharing.reset()
         if hasattr(self,'agent_actions'): self.agent_actions.revoke()
         self.crashes+=1
@@ -159,6 +171,61 @@ class Host:
             uri=decision.get_navigation_action().get_request().get_uri()
             if kind==WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION or uri.split('#',1)[0]!=self.url:
                 decision.ignore();return True
+        return False
+
+    def stop_panel(self,*_):
+        self.panel_open=False
+        if self.panel_process:
+            # EOF tells the X11 helper to restore any outstanding frame regions,
+            # including when the desktop host itself is being replaced.
+            self.panel_process.stdin.close()
+            self.panel_process=None
+
+    def panel_message(self,manager,message):
+        if not self.uri_guard(self.web): return
+        try:
+            raw=message.get_js_value().to_string()
+            if len(raw)>512: return
+            data=json.loads(raw)
+            if not isinstance(data,dict) or 'bounds' not in data: return
+            bounds=data['bounds']
+            if bounds is not None and not panel_rect(bounds,0,0,1,1): return
+            surface=self.window.get_window()
+            if not surface: return
+            self.panel_open=bounds is not None
+            if self.panel_process is None or self.panel_process.poll() is not None:
+                if not self.panel_open: return
+                self.panel_process=subprocess.Popen(
+                    ['/usr/bin/python3','-I',str(Path(__file__).with_name('menu_overlay.py')),
+                     str(surface.get_xid())],stdin=subprocess.PIPE,bufsize=0)
+                os.set_blocking(self.panel_process.stdin.fileno(),False)
+            # One short atomic write per changed rectangle. Never queue a
+            # GTK event behind APT, a browser launch or a database operation.
+            os.write(self.panel_process.stdin.fileno(),(json.dumps(bounds)+'\n').encode())
+            target=data.get('focus')
+            if (not self.panel_open and isinstance(target,str) and re.fullmatch(r'0x[\da-fA-F]{1,8}',target)
+                    and self.screen.get_active_window() in (None,surface)):
+                for window in self.screen.get_window_stack() or []:
+                    if window.get_xid()==int(target,16) and window.is_viewable() and window!=surface:
+                        window.focus(Gdk.CURRENT_TIME)
+                        break
+        except (ValueError,TypeError,AttributeError,OSError) as exc:
+            self.stop_panel()
+            print(f'Magnesium menu unavailable: {exc}',file=sys.stderr,flush=True)
+
+    def panel_focus_out(self,*_):
+        if not self.panel_open: return False
+        def outside():
+            if not self.panel_open or self.window.is_active() or not self.uri_guard(self.web): return False
+            active=self.screen.get_active_window()
+            # A GTK prompt owned by the desktop can temporarily take keyboard
+            # focus (for example, confirming a file). Leave its panel in place.
+            if (active and active!=self.window.get_window() and
+                    not any(w.get_window()==active for w in Gtk.Window.list_toplevels())
+                    and active.get_type_hint()==Gdk.WindowTypeHint.NORMAL):
+                self.web.run_javascript('window.magnesiumDismissPanel?.();',None,None,None)
+            return False
+        GLib.timeout_add(60,outside)
         return False
 
     def input_pressed(self,web,event):
