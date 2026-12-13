@@ -154,6 +154,12 @@ def dispatch(con, method, args, dialog, workspace_path):
             raise ValueError('Use a title of up to 180 characters and up to 250,000 characters of text.')
         if re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]', text):
             raise ValueError('Remove unsupported control characters before saving this draft.')
+        if 'expected' in args:
+            stamp=now()
+            if con.execute('UPDATE word_drafts SET title=?,text=?,updated=? WHERE id=? AND updated=?',
+                           (title,text,stamp,doc_id,args['expected'])).rowcount!=1:
+                raise ValueError('The document changed elsewhere. Copy your edits and reopen the draft.')
+            return dict(updated=stamp)
         con.execute('UPDATE word_drafts SET title=?,text=?,updated=? WHERE id=?', (title, text, now(), doc_id))
         return True
     stem = re.sub(r'[/\\\x00-\x1f]', '_', row['title']).strip()[:55] or 'Document'

@@ -645,8 +645,33 @@
     if(systemSection==='Display')MagDisplay.mount(body,{machine,state,call,notify,status,setting,field,pick,button,el});
     if(systemSection==='Privacy'){
       const sharing=el('section');body.append(el('h3','Screen awareness'),sharing);awarenessControls(sharing);
-      body.append(el('h3','Desktop permissions'),caption('Allow for session applies only to opening and tiling built-in apps. Locking or switching accounts ends access.'),
-        button('Revoke app and tab access',async()=>{await call('access.revoke');notify('App access reset. The next request will ask again.')}),el('h3','Chromium'),
+      const permissions=el('section');body.append(el('h3','AI access'),permissions);
+      if(state.workspace==='chatgpt')invoke(async()=>{
+        const draw=data=>{
+          const controls={windows:'Window management',context:'Screen and app context',documents:'Files, Notes and Word',
+            settings:'Settings and system controls',browser:'Shared Chromium tab',projects:'Projects, Library and Builder',memory:'Save activity, undo copies and task layouts'};
+          permissions.replaceChildren(caption('Applies to the selected ChatGPT account. Sensitive actions still ask. Turning off saved activity clears undo copies and task layouts. Chat history is separate.'));
+          for(const [scope,label] of Object.entries(controls)){
+            const enabled=!data.blocked.includes(scope);
+            const control=pick({on:scope==='memory'?'Save':'Allow requests',off:'Off'},enabled?'on':'off',async value=>{
+              const blocked=data.blocked.filter(x=>x!==scope);
+              if(value==='off')blocked.push(scope);
+              try{draw(await call('access.configure',{account:data.account,blocked}));showGrant(null)}catch(e){draw(data);throw e}
+            });
+            control.setAttribute('aria-label',label);
+            permissions.append(field(label,scope==='windows'&&data.session?'This session':'',control));
+          }
+          if(data.activity.length){
+            const logs=el('details');logs.append(el('summary','Recent AI activity · '+data.activity.length));
+            logs.append(caption('To reverse a supported step, ask ChatGPT to undo its number. Changes are checked before restoring.'));
+            for(const row of data.activity)logs.append(caption('#'+row.id+' · '+row.action+' · '+row.outcome+' · Task '+row.task.slice(0,6)+(row.undo?' · Undo available':'')+' · '+new Date(row.stamp).toLocaleString()));
+            permissions.append(logs,button('Clear activity and resume points',async()=>draw(await call('access.clear',{account:data.account}))));
+          }
+        };
+        try{draw(await call('access.read'))}catch{permissions.replaceChildren(caption('Sign in to ChatGPT to manage access.'))}
+      })();else permissions.append(caption('Select ChatGPT to manage access.'));
+      body.append(caption('Session access covers opening, tiling, restoring and minimizing built-in apps and showing the desktop. Locking or switching accounts ends access.'),
+        button('Revoke app and tab access',async()=>{await call('access.revoke');showGrant(null);paint();notify('App access reset. The next request will ask again.')}),el('h3','Chromium'),
         caption('Click Extensions → OS2121 in Chromium to share one tab for up to 10 minutes. Switch tabs, navigate, or click it again to stop. Review page text and links before sending.'));
     }
     if(systemSection==='Accounts'){body.append(el('p','Sign in inside each provider’s own window. Your browser profile is kept on this device.','drawer-note'));workspaceList(body);if(state.workspace){body.append(list('Desktop assistant',providers[state.workspace],()=>launch(state.workspace+'-assistant')));const text={chatgpt:'Library and Projects are available from the ChatGPT sidebar when enabled for your account.',claude:'Manage Skills inside Claude settings when enabled for your account.',gemini:'Canvas and image generation are available from the Gemini prompt controls when enabled for your account.'};body.append(caption(text[state.workspace]))}}
@@ -714,6 +739,55 @@
   window.magnesiumAgentLayout=async(provider,ids)=>{
     if(!provider||state.workspace!==provider)throw new Error('Choose the requesting AI workspace first.');
     if(ids&&!Array.isArray(ids)&&provider==='chatgpt'){
+      if(ids.operation==='live'){
+        if(!awareness)return false;
+        const c=context(),layout=c.getLayout();
+        return JSON.stringify({active:layout.activeApp,visible:layout.layout,section:c.chatSection(),
+          excerpt:MagChat.excerpt(layout)});
+      }
+      if(ids.operation==='minimize'||ids.operation==='close'){
+        if(!open.includes(ids.app))return false;
+        await MagWord.flush(context());await MagWork.workspaceSelection(context());
+        if(ids.operation==='close')await closeApp(ids.app);else await minimize(ids.app);
+        return true;
+      }
+      if(ids.operation==='calculate'){const result=MagWork.solve(ids.value);await app('calculator');return result}
+      if(ids.operation==='show_word'){
+        if(!await MagWord.selectDraft(ids.value,context()))return false;
+        await app('word');return true;
+      }
+      if(ids.operation==='show_note'||ids.operation==='show_folder'){
+        const c=context(),record=await MagWork.workspaceSelection(c);
+        if(ids.operation==='show_note'){
+          if(!(await call('notes.index')).some(n=>n.id===ids.value))return false;
+          record.noteId=ids.value;
+        }
+        else {
+          const [folder,...parts]=ids.value.split('/'),directory=parts.join('/');
+          await call('files.list',{location:folder,directory});
+          Object.assign(record,{folder,directory,name:''});
+        }
+        await MagWork.restoreSelection(record,c);await app(ids.operation==='show_note'?'notes':'files');return true;
+      }
+      if(ids.operation==='project_save'){
+        const c=context(),sel=await MagWork.workspaceSelection(c);
+        const record=await MagnesiumProjects.save({...c.getLayout(),name:ids.value,filesTab:sel.folder,directory:sel.directory,fileName:sel.name,noteId:sel.noteId||'',newOnly:true});
+        await refreshProject();return record.id;
+      }
+      if(ids.operation==='project_open'){
+        const record=await MagnesiumProjects.open(ids.value);
+        if(record.workspace!=='chatgpt')return false;
+        await openProject(record);return true;
+      }
+      if(ids.operation==='build'){
+        if((state.customApps||[]).length>=100)return false;
+        const recipe=MagWork.sanitizeRecipe({kind:ids.kind,name:ids.value,items:ids.items});
+        await setting('customApps',[...(state.customApps||[]),recipe]);await app(recipe.id);return true;
+      }
+      if(ids.operation==='extension'){
+        await setting('extensions',{...state.extensions,[ids.name]:ids.value==='on'});await app('store');return true;
+      }
+      if(ids.operation==='scale'){await setting('scale',ids.value);await status();return true}
       const [key,value]=Object.entries(ids)[0]||[];
       if(key==='operation'&&value==='show_desktop'){await desktop();return true}
       if(key==='section'){systemSection=value;await app('settings');return true}

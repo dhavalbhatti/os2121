@@ -118,6 +118,16 @@ def project_action(con, method, args):
         name, selected = snapshot(args)
         stamp = now()
         key = unicodedata.normalize('NFC', name).casefold()
+        if args.get('newOnly') is True:
+            from sqlite3 import IntegrityError
+            try:
+                key_id=str(uuid.uuid4())
+                con.execute('INSERT INTO workspace_projects VALUES (?,?,?,?,?)',
+                            (key_id,name,key,json.dumps(selected,ensure_ascii=False),stamp))
+            except IntegrityError:
+                raise ValueError('Choose a new project name.') from None
+            note_event(con,'Saved project layout',name)
+            return dict(id=key_id,name=name,updated=stamp,**selected)
         row = con.execute('INSERT INTO workspace_projects VALUES (?, ?, ?, ?, ?) '
                           'ON CONFLICT(name_key) DO UPDATE SET name=excluded.name, selection=excluded.selection, '
                           'updated=excluded.updated RETURNING id',

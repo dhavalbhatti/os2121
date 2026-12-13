@@ -136,6 +136,8 @@ def dispatch(con, action, params, sharing=None):
             return [dict(id=r['id'],session=r['session'],title=r['title'],created=r['created'],
                          record=json.loads(r['layout'])) for r in con.execute(
                     'SELECT * FROM recent_tasks WHERE scope=? ORDER BY id DESC LIMIT 12',(scope,))]
+        from ai_access import policy
+        if 'memory' in policy(con,account)['blocked']: return False
         from projects import snapshot
         with lock:
             current=sessions.get(scope)
@@ -192,6 +194,9 @@ def dispatch(con, action, params, sharing=None):
     if not isinstance(text, str) or not text.strip() or len(text) > 16000 or '\x00' in text:
         raise ValueError('Enter up to 16,000 characters.')
     enabled = preference({'provider':provider})
+    if account:
+        from ai_access import policy
+        enabled = enabled and 'context' not in policy(con,account)['blocked']
     screen = params.get('screen') is True
     mode = params.get('display')
     if mode and (mode not in ('smart','session') or screen or sharing is None):
@@ -246,7 +251,10 @@ def dispatch(con, action, params, sharing=None):
                            ') is supplied for this turn. Describe what you actually see and flag anything unreadable. '
                            'Do not request another capture for this same view. ' + request['text'])
         sharing.verify(con,provider,params.get('grant'),mode)
+    # Refresh cached editors after committed writes, even if the assistant's reply was interrupted.
+    version=con.execute('PRAGMA data_version').fetchone()[0]
     answer = call_client(provider, request)
+    edited=provider=='chatgpt' and version!=con.execute('PRAGMA data_version').fetchone()[0]
     if account:
         con.execute('INSERT OR REPLACE INTO active_chats VALUES(?,?)', (scope,key))
     created = now()
@@ -257,4 +265,4 @@ def dispatch(con, action, params, sharing=None):
         file = ''
     con.execute('INSERT INTO desktop_chat VALUES (?,?,?,?,?,?)',(provider,key,text,answer,created,file))
     note_event(con,'Desktop conversation', LABELS[provider])
-    return dict(answer=answer, file=file, pixels=pixels, session=key)
+    return dict(answer=answer, file=file, pixels=pixels, session=key, edited=edited)

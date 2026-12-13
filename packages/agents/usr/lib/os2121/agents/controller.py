@@ -1,0 +1,156 @@
+"""One local policy and action path for ChatGPT text and voice turns."""
+from contextlib import closing
+import json
+from pathlib import Path
+import re
+import sqlite3
+import uuid
+
+import ai_access
+from awareness import preference
+from common import database,states
+from device_controls import device
+from intelligence import directory,parts,guard
+from workspace_files import document,expect,manage,reverse,share
+
+WINDOWS={'open_app','tile_apps'}
+DOCUMENTS={'create_note','save_draft','share_selected_text','manage_files','documents'}
+SETTINGS={'change_preference','set_volume','open_updates','system_information','device'}
+WORKSPACE={'live':'context','minimize':'windows','close':'windows','calculate':'windows',
+           'show_folder':'documents','show_word':'documents','show_note':'documents',
+           'project_open':'projects','project_save':'projects','build':'projects','extension':'settings'}
+
+
+def scope_for(tool,op):
+    if tool in WINDOWS: return 'windows'
+    if tool in DOCUMENTS: return 'documents'
+    if tool in SETTINGS: return 'settings'
+    if tool=='workspace': return WORKSPACE[op]
+    if tool=='control_desktop': return 'windows' if op=='show_desktop' else 'settings'
+    return {'read_active_app':'context','activity':'memory','browser_tab':'browser','library':'projects'}[tool]
+
+
+def library(con,args):
+    op=args['operation']
+    expect(args,{'operation'},{'query','path'} if op=='search' else {'query'})
+    if op=='search':
+        from native import library_index
+        root=args.get('path','Projects')
+        with directory(parts(root)) as fd:
+            rows=library_index(Path('/proc/self/fd')/str(fd))['items']
+    elif op=='history':
+        rows=[dict(r) for r in con.execute('SELECT * FROM events ORDER BY rowid DESC LIMIT 60')]
+    elif op=='projects':
+        from projects import project_action
+        rows=[r for r in project_action(con,'list',{}) if r['workspace']=='chatgpt']
+    elif op=='extensions':
+        enabled=states(con)['extensions']
+        rows=[dict(name=k,enabled=bool(enabled.get(k))) for k in ('wordCount','readingTime')]
+    elif op=='apps':
+        rows=[dict(name=a.get('name'),kind=a.get('kind')) for a in states(con)['customApps']]
+    else:
+        raise ValueError('Choose a Library operation.')
+    query=args.get('query','').casefold()
+    return share([r for r in rows if query in str(r).casefold()][:100])
+
+
+class Controller:
+    def __init__(self,account):
+        self.account=account
+        self.task=uuid.uuid4().hex[:12]
+
+    def check(self,con,scope,available):
+        if not available(): raise ValueError('Desktop session changed.')
+        if scope in ai_access.policy(con,self.account)['blocked']:
+            raise ValueError('This action is off in Settings → Privacy → AI access.')
+        if scope=='context' and not preference({'provider':'chatgpt'}):
+            raise ValueError('Screen awareness is off.')
+
+    def run(self,action,host,available):
+        with closing(database()) as con:
+            tool=action['op']
+            args=action['arguments']
+            operation=args.get('operation','')
+            label='Desktop request'
+            token=step=None
+            try:
+                if not isinstance(operation,str) or not isinstance(tool,str):
+                    raise ValueError('Invalid desktop action.')
+                scope=scope_for(tool,operation)
+                # Record only fixed operation names, never arguments or captured content.
+                from intelligence import TOOLS
+                enums={t['name']:t['parameters']['properties'].get('operation',{}).get('enum',()) for t in TOOLS}
+                if tool in enums and enums[tool] and operation not in enums[tool]:
+                    raise ValueError('Unsupported desktop operation.')
+                label=tool.replace('_',' ')+(' · '+operation.replace('_',' ') if operation in enums.get(tool,()) else '')
+                def verify():
+                    self.check(con,scope,available)
+                    if (tool=='library' and operation=='search') or (tool=='activity' and operation=='undo'):
+                        self.check(con,'documents',available)
+                    if tool=='workspace' and operation in ('project_open','project_save'):
+                        self.check(con,'windows',available)
+                        self.check(con,'documents',available)
+                verify()
+                token=guard.set(verify)
+                if tool in ('workspace','documents','library','device','activity','manage_files','browser_tab'):
+                    if not all(isinstance(v,str) and '\0' not in v and len(v)<=32768 for v in args.values()):
+                        raise ValueError('Use bounded text arguments.')
+                if tool!='activity':
+                    with con: step=ai_access.record(con,self.account,self.task,label,'Unconfirmed')
+                result,inverse=self.apply(con,tool,operation,args,host)
+                if not result.get('ok'):
+                    con.rollback()
+                verify()
+                with con:
+                    ai_access.finish(con,self.account,step,'Completed' if result.get('ok') else 'Stopped',inverse)
+                return result
+            except Exception as exc:
+                con.rollback()
+                try:
+                    with con:
+                        if step: ai_access.finish(con,self.account,step,'Stopped')
+                        else: ai_access.record(con,self.account,self.task,label,'Stopped')
+                except (ValueError,sqlite3.Error): pass
+                message='Request stopped. Review the target and any changes in the desktop.'
+                if isinstance(exc,FileExistsError): message='The destination already exists. Nothing was overwritten.'
+                elif isinstance(exc,ValueError) and not isinstance(exc,UnicodeError): message=str(exc)[:300]
+                return dict(ok=False,message=message)
+            finally:
+                if token is not None: guard.reset(token)
+
+    def apply(self,con,tool,op,args,host):
+        inverse=None
+        if tool=='manage_files':
+            message,inverse=manage(args)
+        elif tool=='documents':
+            message,inverse=document(con,args)
+        elif tool=='library':
+            message=library(con,args)
+        elif tool=='activity':
+            if op=='list':
+                expect(args,{'operation'})
+                message=share(ai_access.history(con,self.account)[:40])
+            else:
+                expect(args,{'operation','id'})
+                if not re.fullmatch('[0-9]{1,18}',args['id']): raise ValueError('Choose a step number.')
+                key=(self.account,int(args['id']))
+                row=con.execute('SELECT reversal FROM ai_activity WHERE account=? AND id=?',key).fetchone()
+                if not row or not row[0]: raise ValueError('No undo is available for this step.')
+                reverse(con,json.loads(row[0]))
+                con.execute("UPDATE ai_activity SET reversal=NULL,outcome='Undone' WHERE account=? AND id=?",key)
+                ai_access.record(con,self.account,self.task,'undo','Completed')
+                message='Restored the previous version.'
+        elif tool=='device' and op not in ('resolution','scale'):
+            message=device(con,args)
+        elif tool in ('device','workspace'):
+            params=args.copy()
+            if op=='build':
+                expect(args,{'operation','kind','value'},{'text'})
+                params['items']=params.pop('text','').splitlines()
+            if op=='show_folder': parts(args['value'])
+            result=host(dict(op='workspace_action',arguments=params))
+            if op!='live' or not result.get('ok'): return result,None
+            message=share(result['message'])
+        else:
+            return host(dict(op=tool,arguments=args)),None
+        return dict(ok=True,message=message),inverse

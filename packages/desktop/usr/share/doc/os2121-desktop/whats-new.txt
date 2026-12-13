@@ -1,3 +1,18 @@
+OS2121 Magnesium 0.4.5-1
+Desktop controls and recovery
+
+Open Hub → System → Updates, check for updates, install the offered release and restart once. This combines 0.4.0 through 0.4.5 on the existing X11 desktop. Keep using your connected ChatGPT account in the bottom bar.
+
+On your first request, choose whether to allow routine window arrangements until lock, sign-out or an account change. Cancel keeps individual prompts. Settings → Privacy → AI access lets you disable groups of requests, end session access and clear local activity. Changes to files, documents, devices and system settings need individual approval.
+
+Try “Open Notes and Calculator side by side, then calculate (1250 + 350) / 4.” ChatGPT can request an updated excerpt from the active pane, save a new project layout, find files by name, review Activity, create simple Builder apps and switch the built-in Word count or Reading time extensions. Screen sharing remains separately controlled.
+
+Review edits to Notes, Word drafts and small text, Markdown and CSV files. Word imports and exports are text-only. Use a new name for exported copies. Ask “Show my recent AI actions” and then “Undo step 12” using the number of an eligible edit or move. Undo checks for intervening edits. Recent activity retains up to 100 steps per account, including local recovery copies for eligible changes. Resume a task to reopen one of the last 12 conversation layouts. An unconfirmed action may have taken effect. Verify its result before repeating it.
+
+ChatGPT can request display previews, scaling, supported backlight changes, sound devices, saved network connections, paired Bluetooth devices, diagnostics, locking, restart and shutdown. Updates and new connections use their native windows. Accounts, permission grants, credentials, terminal commands and administrative authorization remain under your control.
+
+In a regular Chromium tab click Extensions → OS2121. You can share selected text or headings, find text, scroll, follow listed same-site links and approve entry into one empty HTTPS search field. Sites may receive input immediately. The assistant does not submit forms. Switching tabs, navigating, clicking the extension again or reaching ten minutes ends sharing.
+
 OS2121 Magnesium 0.3.3-1
 Update delivery
 

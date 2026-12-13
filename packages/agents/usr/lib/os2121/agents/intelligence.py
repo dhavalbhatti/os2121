@@ -1,5 +1,7 @@
 """Reviewed Magnesium tools available only in the signed-in desktop client."""
 import contextlib
+from contextvars import ContextVar
+guard=ContextVar("desktop_guard",default=None)
 import ctypes
 import json
 import os
@@ -15,9 +17,9 @@ FINISHES = ('magnesium','magnesium-matte','storm-matte','snow','space','storm')
 DIRECTORY = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
 
 
-def schema(name, desc, required=(), **properties):
+def schema(tool_name, desc, required=(), **properties):
     params = {k: {'type':'string', **({'enum':list(v)} if v else {})} for k,v in properties.items()}
-    return dict(type='function', name=name, description=desc, strict=False,
+    return dict(type="function", name=tool_name, description=desc, strict=False,
                 parameters=dict(type='object', properties=params, required=list(required), additionalProperties=False))
 
 
@@ -25,16 +27,17 @@ TOOLS = [
     schema('read_active_app','Request a reviewed excerpt of the active Magnesium pane as it appeared when the request was sent.'),
     schema('change_preference','Change desktop appearance or motion, or open a specific settings page. Supply one of finish, motion or section.',
            finish=FINISHES, motion=('on','off'), section=('Display','Appearance','Accounts','Sound & network','Privacy','System')),
-    schema('manage_files','Use relative paths starting with Projects, Downloads, Generated, Shared or Chats. List a folder, make a folder, create a UTF-8 .md/.txt/.csv file, or move/rename a file to a new full destination. No overwrite or deletion.',
-           ('operation','path'), operation=('list','mkdir','create','move','rename'), path=None, destination=None, text=None),
+    schema('manage_files','Use relative paths starting with Projects, Downloads, Generated, Shared or Chats. List a folder, make a folder, create a UTF-8 .md/.txt/.csv file, or move/rename a file to a new full destination. Read text or docx, copy small text, replace or append small text after review. No deletion.',
+           ('operation','path'), operation=('list','mkdir','create','move','rename','read','copy','replace','append'), path=None, destination=None, text=None),
     schema('control_desktop','Request a change to speaker mute state or reveal the desktop without closing applications.',
            ('operation',),operation=('mute','unmute','show_desktop')),
-    schema('browser_tab','Only the explicitly shared Chromium tab. Read its visible text and links, scroll up or down, or follow a listed same-origin link by its exact href. Ask the user to click the OS2121 extension if no tab is shared.',
-           ('operation',), operation=('read','up','down','follow'), href=None)
+    schema('browser_tab','Only the explicitly shared Chromium tab. Read visible text, headings or selection. Scroll up/down, find page text using query, follow a listed same-origin href or fill the only visible empty search field using query without submitting. Sites may transmit typed searches immediately. Ask the user to click the OS2121 extension if no tab is shared.',
+           ('operation',), operation=('read','up','down','follow','find','headings','selection','fill_search'), href=None, query=None)
 ]
 
 
 def verified_login():
+    if guard.get(): guard.get()()
     from screen_service import unlocked
     if not unlocked():
         raise ValueError('Unlock the Magnesium session first.')
@@ -154,9 +157,19 @@ def tab_socket():
 def browser(args):
     op=args.get('operation')
     href=args.get('href','')
-    if (op not in ('read','up','down','follow') or set(args)!=({'operation','href'} if op=='follow' else {'operation'})
-        or not isinstance(href,str) or len(href)>2048 or (op=='follow' and not href.startswith(('https://','http://')))):
-        raise ValueError('Choose read, up, down or an exact link from the shared tab.')
+    query=args.get('query','')
+    expected={'operation'}
+    if op in ('find','fill_search'):
+        expected.add('query')
+        if not isinstance(query,str) or not query.strip() or len(query)>160 or not query.isprintable():
+            raise ValueError('Choose a short search phrase.')
+    elif op=='follow':
+        expected.add('href')
+        if not isinstance(href,str) or len(href)>2048 or not href.startswith(('https://','http://')):
+            raise ValueError('Choose a listed link.')
+    elif op not in ('read','up','down','headings','selection'):
+        raise ValueError('Choose a supported shared tab action.')
+    if set(args)!=expected: raise ValueError('Check the tab arguments.')
     verified_login()
     def send(payload):
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as client:
@@ -175,13 +188,15 @@ def browser(args):
                 raise ValueError('The tab or link changed. Select it in Chromium and share again.')
             return reply
     view=send({'operation':'read'})
-    if op=='read':
-        text=view['content']
+    if op in ('read','headings','selection'):
+        text=(view if op=='read' else send(dict(args,session=view['session'])))['content'][:8000]
         review('Share visible Chromium text and links with ChatGPT?', text)
         return text
     if op=='follow' and href not in view['links']:
         raise ValueError('Read the visible links again before following one.')
-    review('Allow this Chromium action?',view['origin']+'\n\n'+('Open '+href if op=='follow' else 'Scroll '+op))
+    action={'follow':'Open '+href,'find':'Scroll to '+query,
+            'fill_search':'Type into the empty search field. This website may receive the query immediately.\n\n'+query}.get(op,'Scroll '+op)
+    review('Allow this Chromium action?',view['origin']+'\n\n'+action)
     return send(dict(args,session=view['session']))['content']
 
 
@@ -215,3 +230,20 @@ def execute(op,args,excerpt):
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as error:
         return {'ok':False,'message':str(error)[:250] if isinstance(error,ValueError) else
                 'Could not complete the request. Check the selected item, folder, or shared tab.'}
+
+# Extended tools are advertised only in the signed-in desktop transport.
+TOOLS += [
+    schema('workspace','Live reviewed pane, minimize or close a built-in app, calculate an arithmetic expression in Calculator, show a Files folder, show a saved note/Word id, save the current project under a new name or open by id. Put the expression, folder, name or id in value. For build use value as the name and text as checklist lines. For extension use name and on/off value.',
+           ('operation',),operation=('live','minimize','close','calculate','show_folder','show_word','show_note','project_save','project_open','build','extension'),
+           app=('files','notes','settings','calculator','history','builder','word','library','store'),value=None,
+           kind=('checklist','counter','timer','pad'),text=None,name=('wordCount','readingTime')),
+    schema('documents','Notes or local Word drafts. List, read by id, create, replace or append by id. Supply text and optional title for edits. Export a new .docx from a Word draft using a Files path. Use workspace to display an item.',
+           ('operation','app'),app=('notes','word'),operation=('list','read','create','replace','append','export'),id=None,title=None,text=None,path=None),
+    schema('library','Search Library filenames under one Files folder, list saved ChatGPT projects, recent desktop events, Builder recipes or built-in Store extensions. Optional query filters results.',
+           ('operation',),operation=('search','projects','history','apps','extensions'),path=None,query=None),
+    schema('device','List display modes before resolution (output, size, rate as returned or empty rate for suggested). Use value for scale factor, brightness percentage, exact device id from audio, a saved network UUID, paired Bluetooth address or panel name (audio, network, bluetooth, updates, feedback). Power and changes need confirmation. Panels open native controls.',
+           ('operation',),operation=('diagnostics','displays','resolution','scale','brightness','audio','speaker','microphone','networks','connect_network','paired','connect_bluetooth','disconnect_bluetooth','panel','lock','restart','shutdown'),
+           value=None,output=None,size=None,rate=None),
+    schema('activity','Review recent approved or stopped steps for this account, grouped by task. Undo one eligible step by its decimal id. Never auto-repeat an interrupted task.',
+           ('operation',),operation=('list','undo'),id=None),
+]

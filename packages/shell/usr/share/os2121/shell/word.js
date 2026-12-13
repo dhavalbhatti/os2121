@@ -16,10 +16,13 @@ window.MagWord = (() => {
   function flush(c) {
     clearTimeout(timer);
     if (!current || savedRevision === revision) return pending;
+    const source=current;
     const doc = {id: current.id, title: current.title, text: current.text};
     const version = revision;
     pending = pending.catch(() => {}).then(async () => {
-      await c.call('word.save', doc);
+      if(source.updated)doc.expected=source.updated;
+      const saved=await c.call('word.save', doc);
+      if(saved?.updated)source.updated=saved.updated;
       if (current && current.id === doc.id) savedRevision = Math.max(savedRevision, version);
     });
     return pending;
@@ -95,7 +98,7 @@ window.MagWord = (() => {
         await flush(c);
         if (id === current?.id && revision === savedRevision) status.textContent = 'Saved on this device';
       } catch (err) {
-        status.textContent = 'Could not save this draft';
+        status.textContent = 'Save failed. Copy your changes before reopening.';
         throw err;
       }
     };
@@ -122,5 +125,13 @@ window.MagWord = (() => {
                 c.el('p', 'The local editor works with document text. Use Microsoft Word for web to edit formatting, images and layout.', 'drawer-note'));
     count();
   }
-  return Object.freeze({mount, openFile});
+  async function reloadSaved(c){
+    if(!current||revision!==savedRevision)return false;
+    const doc=current,version=revision;
+    const fresh=await c.call('word.get',{id:doc.id});
+    if(current!==doc||version!==revision||!fresh||fresh.id!==doc.id)return false;
+    if(doc.title===fresh.title&&doc.text===fresh.text)return false;
+    select(fresh);return true;
+  }
+  return Object.freeze({reloadSaved,mount, openFile, selectDraft:(id,c)=>choose('get',{id},c), flush});
 })();

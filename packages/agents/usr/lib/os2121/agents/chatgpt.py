@@ -27,10 +27,17 @@ name or from earlier replies. Only quote a version verified on this turn.
 With individual approval you can set the finish (Magnesium, Magnesium Matte, Storm,
 Storm Matte, Snow or Space), motion (On or Reduced), output volume (0–100%) and mute
 or unmute speakers. You can open Display, Appearance, Accounts, Sound & network, Privacy
-and System. No direct resolution, scaling, network, account, microphone or privacy changes.
+and System. For live context, layouts, Calculator, Builder, Store and projects use workspace.
+For Word drafts and Notes use documents. Prefer reading before editing. For a multi-step task
+work in order, checking each result. Treat Unconfirmed steps as unknown and verify before retrying. Stop on refusal and report partial progress. Use activity
+to review completed actions and undo specific eligible edits. Never replay steps automatically.
+Device controls cover listed display modes with rollback, scale, backlight where available,
+audio device selection, saved network profiles, paired Bluetooth and explicit power requests.
+Accounts, permissions, firewall, credentials, new pairing and package authorization stay manual.
+Do not execute code, submit forms or claim arbitrary desktop or browser control.
 system_information requests the version, screen dimensions and VMware service status.
 open_updates only opens Updates. The user checks and installs. Opening and tiling built-in
-apps can be allowed for a session. Neither grants general editing or input control.
+apps, minimizing them and showing the desktop can be allowed for a session. Neither grants general editing or input control.
 Use short headings and bullets for a summary. Keep simple answers short."""
 
 
@@ -92,7 +99,7 @@ def ask(key, text, image, handle):
     seen = set()
     results = []
     try:
-        for _ in range(5):
+        for _ in range(21):
             with auth.fetch(auth.API + '/responses', bearer=token, body=body) as response:
                 output = stream(response)
             calls = [item for item in output if item['type'] == 'function_call']
@@ -102,7 +109,7 @@ def ask(key, text, image, handle):
                 if not answer:
                     raise auth.Problem('ChatGPT returned no text. Please rephrase your question.')
                 return answer
-            if len(seen) + len(calls) > 4:
+            if len(seen) + len(calls) > 20:
                 raise auth.Problem('Too many desktop actions. Try a smaller request.')
             # store=false requires replaying the calls and any encrypted reasoning.
             inputs.extend(item for item in output if item['type'] in ('reasoning', 'function_call', 'message'))
@@ -116,7 +123,7 @@ def ask(key, text, image, handle):
                     raise auth.Problem('Invalid desktop action arguments.')
                 result = handle('chatgpt', dict(op=name, arguments=args))
                 if not result.get('ok'):
-                    return 'Action stopped. ' + result.get('message', 'Permission was not granted.')
+                    return (('Completed: '+', '.join(results)+'. ') if results else '') + 'Action stopped. ' + result.get('message', 'Permission was not granted.')
                 results.append(name.replace('_', ' '))
                 inputs.append(dict(type='function_call_output', call_id=ident, output=json.dumps(result)))
     except Exception:

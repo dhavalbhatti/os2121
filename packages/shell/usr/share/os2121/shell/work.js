@@ -380,7 +380,7 @@ window.MagWork = (() => {
     clearFile();folder=location;directory=sub;fileName=name;
   }
   async function restoreSelection(record,c){
-    await workspaceSelection(c);forgetNote();clearFile();
+    await workspaceSelection(c);forgetNote();notesTrash=false;clearFile();
     folder=folders.includes(record?.folder)?record.folder:'Projects';
     directory=record?.directory||'';
     let rows;
@@ -401,8 +401,8 @@ window.MagWork = (() => {
     clearTimeout(noteTimer);
     noteWrite=noteWrite.catch(()=>{}).then(async()=>{
       if(!notebook||savedRevision>=noteRevision)return;const rev=noteRevision, live=notebook;
-      const saved=await c.call('notes.save',{...(live.id?{id:live.id}:{}),title:live.title||'Untitled',text:live.text});
-      if(live===notebook){live.id=saved.id;selectedNote=saved.id;savedRevision=rev;noteError='';noteStatus();if(c.state.lastNote!==saved.id)await c.setting('lastNote',saved.id)}
+      const saved=await c.call('notes.save',{...(live.id?{id:live.id}:{}),title:live.title||'Untitled',text:live.text,...(live.updated?{expected:live.updated}:{})});
+      if(live===notebook){live.id=saved.id;live.updated=saved.updated;selectedNote=saved.id;savedRevision=rev;noteError='';noteStatus();if(c.state.lastNote!==saved.id)await c.setting('lastNote',saved.id)}
     }).catch(e=>{noteError='Save failed';noteStatus();throw e});
     return noteWrite;
   }
@@ -415,7 +415,7 @@ window.MagWork = (() => {
       return
     }
     const existing=await c.call('notes.list');if(!root.isConnected)return;
-    if(!notebook){const match=existing.find(n=>n.id===(selectedNote||c.state.lastNote))||existing[0];notebook=match?{id:match.id,title:match.title,text:match.text}: {title:'',text:''};selectedNote=notebook.id||null;noteRevision=savedRevision=0}
+    if(!notebook){const match=existing.find(n=>n.id===(selectedNote||c.state.lastNote))||existing[0];notebook=match?{id:match.id,title:match.title,text:match.text,updated:match.updated}: {title:'',text:''};selectedNote=notebook.id||null;noteRevision=savedRevision=0}
     const b=layout(root,c,'Notes',existing.map(n=>[n.id,n.title||'Untitled']),selectedNote,async id=>{await saveNote(c);forgetNote();selectedNote=id;await c.setting('lastNote',id);c.refresh()});c.title(b,'Editor','Notes');
     const status=c.el('span','Saved','muted');status.dataset.noteStatus='';const create=c.button('New note',async()=>{await saveNote(c);forgetNote();notebook={title:'',text:''};c.refresh()}), exp=c.button('Export',async()=>{await saveNote(c);if(notebook?.id)await c.call('notes.export',{id:notebook.id});else c.notify('Write a note before exporting it.')}), save=c.button('Save',async()=>{await saveNote(c);c.refresh()});
     const trash=c.button('Recently deleted',async()=>{await saveNote(c);notesTrash=true;c.refresh()});
@@ -589,5 +589,14 @@ window.MagWork = (() => {
   async function render(id,root,c){try{if(id==='files')await files(root,c);else if(id==='notes')await notes(root,c);else if(id==='history')await history(root,c);else if(id==='library')await library(root,c);else if(id==='store')await store(root,c);else if(id==='calculator')calculator(root,c);else if(id==='builder')await builder(root,c);else await custom(id,root,c)}
     catch(e){if(root.isConnected){const b=unit(root,c,'Could not open this view','Magnesium');b.append(c.el('p',e.message),c.group(c.button('Try again',()=>c.refresh()),c.button('Files',()=>{clearFile();return c.app('files')})))}}}
   function showChats(){folder='Chats';directory='';clearFile()}
-  return {render,currentSelection,currentFolder:()=>folder,showChats,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection,openSelectedFile};
+  function solve(input){const output=calculate(input);Object.assign(calcState,{input,output});return output}
+  async function reloadSaved(c){
+    if(!notebook?.id||noteRevision!==savedRevision)return false;
+    const doc=notebook,version=noteRevision;
+    const fresh=(await c.call('notes.list')).find(n=>n.id===doc.id);
+    if(notebook!==doc||version!==noteRevision||!fresh)return false;
+    if(doc.title===fresh.title&&doc.text===fresh.text)return false;
+    Object.assign(notebook,fresh);return true;
+  }
+  return {reloadSaved,solve,render,currentSelection,currentFolder:()=>folder,showChats,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection,openSelectedFile};
 })();

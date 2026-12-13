@@ -200,3 +200,14 @@ class Connection(unittest.TestCase):
             with patch.object(auth,'fetch',return_value=result),self.assertRaises(auth.Problem):
                 chatgpt.ask(key,'help',None,handle)
         handle.assert_not_called()
+
+    def test_long_turn_stops_at_decline(self):
+        key=self.login()
+        calls=[dict(type='function_call',namespace='magnesium',name='open_app',call_id=str(i),
+                    arguments='{"app":"settings"}') for i in range(8)]
+        handle=Mock(side_effect=[dict(ok=True,message='Opened.')]*6+[dict(ok=False,message='Declined.')])
+        with patch.object(auth,'fetch',return_value=self.event(calls)):
+            answer=chatgpt.ask(key,'Arrange my workspace',None,handle)
+        self.assertEqual(handle.call_count,7)
+        self.assertIn('Declined.',answer)
+        self.assertIn('Completed',answer)

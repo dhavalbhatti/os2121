@@ -28,7 +28,7 @@ def relay(client):
     client.settimeout(3)
     with client.makefile('rb') as f:
         line=f.readline(16384)
-    if not line.endswith(b'\n') or json.loads(line).get('operation') not in ('read','up','down','follow'):
+    if not line.endswith(b'\n') or json.loads(line).get('operation') not in ('read','up','down','follow','find','selection','headings','fill_search'):
         return
     sys.stdout.buffer.write(struct.pack('=I',len(line))+line)
     sys.stdout.buffer.flush()

@@ -142,6 +142,22 @@ Description: Provider workspaces and scoped native agents for OS2121 Magnesium
  Launch provider websites in separate Chromium profiles and official native
  account clients in isolated workspaces, with consented local desktop actions.
 
+Package: os2121-agents
+Version: 0.4.5-1
+Architecture: all
+Maintainer: OS2121 Project <maintainers@os2121.com>
+Depends: os2121-platform (>= 0.4.5-1), python3, python3-jwt (>= 2.10), python3-cryptography, chromium, xterm, bubblewrap, python3-gi, gir1.2-gtk-3.0, python3-xlib, python3-pil, ca-certificates, curl, bash, zenity, wireplumber, tar, gzip, xz-utils, coreutils, libatomic1, jq, procps, util-linux
+Filename: pool/main/os2121-agents_0.4.5-1_all.deb
+Size: 37936
+MD5sum: 31c9004ed2de7bad5b8b617c97f1e816
+SHA1: 98bdd01fde6075a24d4d1f091017ce05a02b27b5
+SHA256: c09c2f351a663dc1546810db0bc19b72fbdcec0666a2e68a3de75b9001f01507
+Section: utils
+Priority: optional
+Description: Provider workspaces and scoped native agents for OS2121 Magnesium
+ Launch provider websites in separate Chromium profiles and official native
+ account clients in isolated workspaces, with consented local desktop actions.
+
 Package: os2121-desktop
 Version: 0.1.0-1
 Architecture: all
@@ -407,6 +423,21 @@ Size: 6992
 MD5sum: 9ab47d95ccbbe088f8a25fe831156375
 SHA1: 1176ccce8454901f225f993765ea96a8b7d7775b
 SHA256: 5a5eefdd9d8dbf2b0c077a872790e6629e4a8a6b237ad1fcaf47a60c8c0f2639
+Section: metapackages
+Priority: optional
+Description: OS2121 Magnesium desktop distribution
+ Installs the complete release and carries new components into future upgrades.
+
+Package: os2121-desktop
+Version: 0.4.5-1
+Architecture: all
+Maintainer: OS2121 Project <noreply@github.com>
+Depends: os2121-platform (>= 0.4.5-1), os2121-shell (>= 0.4.5-1), os2121-agents (>= 0.4.5-1), os2121-updates (>= 0.3.3-1), os2121-feedback (>= 0.2.0-1)
+Filename: pool/main/os2121-desktop_0.4.5-1_all.deb
+Size: 7732
+MD5sum: e02e7d5697f9757630ea58400e62b68f
+SHA1: a51b80a7c903c2595857a95c5cf32dcc512b9bdb
+SHA256: 9b0ed162d08bdf4347801efe1de761542076732d98d6b0730756c25c42d54cd9
 Section: metapackages
 Priority: optional
 Description: OS2121 Magnesium desktop distribution
@@ -712,6 +743,22 @@ Description: Magnesium desktop session, display and native user controls
  An X11 session with VMware guest integration, automatic display sizing,
  native file handling and a narrowly scoped desktop bridge.
 
+Package: os2121-platform
+Version: 0.4.5-1
+Architecture: all
+Maintainer: OS2121 Project <maintainers@os2121.com>
+Depends: accountsservice, librsvg2-common, desktop-file-utils, pkexec, poppler-utils, mpv, plymouth, plymouth-themes, python3, python3-gi, python3-xlib, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, libgl1-mesa-dri, mesa-utils, openbox, xserver-xorg, x11-xserver-utils, x11-utils, procps, xterm, wmctrl, xdotool, lightdm, lightdm-gtk-greeter, dbus-user-session, dbus-daemon, open-vm-tools, open-vm-tools-desktop, fuse3, chromium, network-manager, network-manager-gnome, pipewire-audio, wireplumber, pavucontrol, lxpolkit, xsettingsd, light-locker, gnome-keyring, libpam-gnome-keyring, thunar, blueman, bluez, xfce4-screenshooter, gnome-sound-recorder, brightnessctl, zenity
+Filename: pool/main/os2121-platform_0.4.5-1_all.deb
+Size: 443880
+MD5sum: 0713d1eaf96ba0a4510156493eee8097
+SHA1: 309e30443be953ba1673b9bec79e00d4bb4def83
+SHA256: d42e0f8fb0dbd48ddc2a99983b1fc5955c5dc1fc42fb2c0d1d1a232aacac9825
+Section: x11
+Priority: optional
+Description: Magnesium desktop session, display and native user controls
+ An X11 session with VMware guest integration, automatic display sizing,
+ native file handling and a narrowly scoped desktop bridge.
+
 Package: os2121-shell
 Version: 0.1.0-1
 Architecture: all
@@ -917,6 +964,21 @@ Size: 808380
 MD5sum: 67192697e9419c5be56ed4f5ac15ad48
 SHA1: abfc8ad2a120fc6b9bb9933c2affb74061eb8be7
 SHA256: a3f927a8259097e4d5a0223fa8ef9205f77a36277c950a859f4484e8e18e86d4
+Section: x11
+Priority: optional
+Description: Magnesium desktop, multilingual local Whisper and voice shortcuts for OS2121
+ Local desktop, files, notes, provider workspaces and audio controls.
+
+Package: os2121-shell
+Version: 0.4.5-1
+Architecture: all
+Maintainer: OS2121 Project <packages@os2121.com>
+Depends: os2121-platform (>= 0.4.5-1), fonts-inter-variable, fonts-noto-color-emoji, fonts-noto-core, libjs-marked (>= 4.2), python3, pocketsphinx, pocketsphinx-en-us, pulseaudio-utils, libstdc++6, ca-certificates, coreutils
+Filename: pool/main/os2121-shell_0.4.5-1_all.deb
+Size: 809184
+MD5sum: 2433dadcb143e3877376db1731988537
+SHA1: 677da609809ce2afc3280bf2852b0afe9cc31fef
+SHA256: 3c1711c8c6462964807660bc94dff3978fd641b5e78bd4341b64e6c24c6a91e1
 Section: x11
 Priority: optional
 Description: Magnesium desktop, multilingual local Whisper and voice shortcuts for OS2121

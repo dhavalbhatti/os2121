@@ -112,8 +112,8 @@ window.MagChat = (() => {
     if(!provider){ctx.panel('agents');ctx.notify('Choose a workspace, then send your prompt.');return}
     const s=session(provider);
     if(s.busy){ctx.notify('Wait for the current reply or choose Stop.');return}
-    const display=(includeScreen||suppress)?'':suggested(ctx,text);
-    const visual=Boolean(display||includeScreen);
+    let display=(includeScreen||suppress)?'':suggested(ctx,text);
+    let visual=Boolean(display||includeScreen);
     let polling;
     s.revision++;
     s.draft=text;s.screen=includeScreen;s.busy=true;s.message='';
@@ -129,6 +129,15 @@ window.MagChat = (() => {
           s.message='Continue with ChatGPT to send this draft. Nothing has been shared.';
           ctx.panel('chat');return;
         }
+      }
+      if(provider==='chatgpt' && info?.connected && info.account){
+        const access=await ctx.call('access.setup',{account:info.account});
+        if(access?.context===false){
+          if(includeScreen)throw Error('Enable screen and app context in Settings → Privacy → AI access.');
+          visual=false;display='';
+        }
+        await MagWord.flush(ctx);
+        await MagWork.workspaceSelection(ctx);
       }
       if(visual){
         if(!info?.installed)throw new Error('Choose Connect to sign in to '+names[provider]+'. No screenshot was taken.');
@@ -157,6 +166,10 @@ window.MagChat = (() => {
       const result=await ctx.call('chat.ask',{provider,excerpt:localText,text,account:info?.account,app:view.activeApp,visible:view.layout,section:ctx.chatSection(),screen:includeScreen,display,grant:grant?.grant});
       if(provider==='chatgpt'&&info.account&&result.session&&user(ctx)===provider){
         const layout=ctx.getLayout(),selection=MagWork.currentSelection();
+        if(result.edited){
+          const changed=(await Promise.allSettled([MagWord.reloadSaved(ctx),MagWork.reloadSaved(ctx)])).some(r=>r.value);
+          if(changed&&layout.layout.some(id=>['word','notes'].includes(id)))ctx.refresh();
+        }
         const record={...layout,section:ctx.chatSection()};
         if(layout.layout.includes('files'))Object.assign(record,{filesTab:selection.filesTab,directory:selection.directory,fileName:selection.fileName});
         record.noteId=layout.layout.includes('notes')?(selection.noteId||layout.noteId):'';
@@ -305,5 +318,5 @@ window.MagChat = (() => {
     next.draft=text;next.message='Review this excerpt and add a request. Nothing is sent until you choose Send.';
     c.panel('chat')
   }
-  return {submit,mount,resume,prepare,connect,lastTask,taskList};
+  return {excerpt,submit,mount,resume,prepare,connect,lastTask,taskList};
 })();

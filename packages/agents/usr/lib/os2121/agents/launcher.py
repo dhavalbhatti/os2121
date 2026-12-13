@@ -262,7 +262,7 @@ def handle(provider,request):
         op='show_desktop'
     if provider=='chatgpt' and op in ('read_active_app','manage_files','browser_tab','control_desktop'):
         return intelligence.execute(op,args,request.get('excerpt'))
-    if op in ('open_app', 'tile_apps', 'create_note') or (provider=='chatgpt' and op in ('change_preference','show_desktop')):
+    if op in ('open_app', 'tile_apps', 'create_note') or (provider=='chatgpt' and op in ('change_preference','show_desktop','workspace_action')):
         # Only the broker can reach the host bus. The running shell checks the
         # selected provider, previews and confirms each request, and reports
         # completion after the UI or database actually applies it.
@@ -348,6 +348,8 @@ def serve_prompt(provider):
             if provider != 'chatgpt':
                 prompt = 'First call share_window_context in screenshot mode for the image I approved.\n' + prompt
         if provider == 'chatgpt':
+            from controller import Controller
+            controller=Controller(request.get('account',''))
             def reviewed(who, action):
                 info=chatgpt_auth.status()
                 if not info['connected'] or info['account']!=request.get('account'):
@@ -362,7 +364,8 @@ def serve_prompt(provider):
                         con.close()
                 if not available():
                     return dict(ok=False,message='Unlock the selected desktop first.')
-                result=handle(who,dict(action,excerpt=request.get('excerpt')))
+                result=controller.run(action,lambda cmd:handle(who,dict(cmd,excerpt=request.get('excerpt'))),
+                                      lambda:available() and chatgpt_auth.status().get('account')==request.get('account'))
                 if not available() or chatgpt_auth.status().get('account')!=request.get('account'):
                     return dict(ok=False,message='The session changed. Review any approved changes.')
                 return result

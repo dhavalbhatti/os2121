@@ -1,6 +1,8 @@
 """Handle a small set of provider requests inside the active Magnesium session."""
 import json
 import uuid
+import re
+import unicodedata
 
 import gi
 gi.require_version('Gdk', '3.0')
@@ -36,6 +38,40 @@ XML = '''<node><interface name="com.os2121.Magnesium.Actions">
 def validate(action, args):
     if not isinstance(args, dict):
         raise ValueError('Invalid request.')
+    if action=='workspace_action':
+        op=args.get('operation')
+        value=args.get('value')
+        if op=='live' and len(args)==1:
+            return '',args
+        if op in ('minimize','close') and set(args)=={'operation','app'} and args['app'] in APPS:
+            return op.capitalize()+' '+APPS[args['app']]+'?',args
+        def clean(text,limit):
+            return isinstance(text,str) and 0<len(text)<=limit and not any(unicodedata.category(c).startswith('C') for c in text)
+        if op=='resolution' and set(args)=={'operation','output','size','rate'}:
+            if (re.fullmatch(r'[a-zA-Z0-9_.:-]{1,80}',args['output']) and re.fullmatch('[0-9]{3,5}x[0-9]{3,5}',args['size'])
+                and re.fullmatch(r'(?:[0-9]{1,4}(?:[.][0-9]{1,5})?)?',args['rate'])):
+                return 'Preview '+args['size']+' on '+args['output']+' '+args['rate']+'?',args
+        if not clean(value,1024):
+            raise ValueError('Specify a desktop target.')
+        if op=='extension' and set(args)=={'operation','name','value'} and args['name'] in ('wordCount','readingTime') and value in ('on','off'):
+            return 'Switch the built-in '+args['name']+' extension '+value+'?',args
+        if op=='build' and set(args)=={'operation','kind','value','items'}:
+            if (args['kind'] in ('checklist','counter','timer','pad') and len(value)<=64 and isinstance(args['items'],list)
+                and len(args['items'])<=40 and all(clean(item,150) for item in args['items'])):
+                return 'Create '+args['kind']+' app “'+value+'”?\n'+'\n'.join(args['items']),args
+        if set(args)=={'operation','value'}:
+            from common import SCALES
+            if op=='scale' and value in SCALES:
+                return 'Preview display scale '+value+'?',args
+            if op=='calculate' and re.fullmatch(r'[0-9eE+*/(). -]{1,200}',value):
+                return 'Calculate '+value+'?',args
+            if op=='project_save' and len(value)<=96:
+                return 'Save the current layout and selection as “'+value+'”?',args
+            if op in ('project_open','show_note','show_word') and re.fullmatch('[a-f0-9-]{32,36}',value):
+                return op.replace('_',' ').capitalize()+' '+value+'?',args
+            if op=='show_folder' and value.split('/')[0] in ('Projects','Shared','Chats','Downloads','Generated') and all(x and not x.startswith('.') for x in value.split('/')):
+                return 'Show '+value+' in Files?',args
+        raise ValueError('Unsupported workspace action.')
     if action=='show_desktop' and args=={'operation':'show_desktop'}:
         return 'Show the desktop and minimize visible windows?',args
     if action=='change_preference':
@@ -128,11 +164,11 @@ class DesktopActions:
                     Gio.DBusCallFlags.NONE,1500,None)
         return turn_account(result.unpack()[0])
 
-    def consent(self, provider, question, body, routine=False):
+    def consent(self, provider, question, body, routine=False, timeout=150):
         dialog = Gtk.Dialog(title=PROVIDERS[provider] + ' · Desktop request',
                             transient_for=self.host.window, modal=True)
         dialog.add_button('Cancel', Gtk.ResponseType.CANCEL)
-        dialog.add_button('Create note' if body is not None else 'Allow once', Gtk.ResponseType.OK)
+        dialog.add_button('Allow once', Gtk.ResponseType.OK)
         if routine:
             dialog.add_button('Allow for session',Gtk.ResponseType.YES)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
@@ -143,7 +179,7 @@ class DesktopActions:
         label = Gtk.Label(label=question, xalign=0, wrap=True)
         box.pack_start(label, False, False, 0)
         if routine:
-            box.pack_start(Gtk.Label(label='Session access lets this ChatGPT account open and tile built-in apps until you lock, switch accounts or revoke it under Settings → Privacy.',wrap=True,xalign=0),False,False,0)
+            box.pack_start(Gtk.Label(label='Session access lets this ChatGPT account open, tile and minimize built-in apps and show the desktop until you lock, switch accounts or revoke it under Settings → Privacy.',wrap=True,xalign=0),False,False,0)
         if body is not None:
             dialog.set_default_size(560, 360)
             scroller = Gtk.ScrolledWindow()
@@ -151,7 +187,7 @@ class DesktopActions:
             view.get_buffer().set_text(body)
             scroller.add(view)
             box.pack_start(scroller, True, True, 0)
-        timer = GLib.timeout_add_seconds(150, lambda: (dialog.response(Gtk.ResponseType.CANCEL), True)[1])
+        timer = GLib.timeout_add_seconds(timeout, lambda: (dialog.response(Gtk.ResponseType.CANCEL), True)[1])
         try:
             dialog.show_all()
             dialog.present()
@@ -218,7 +254,7 @@ class DesktopActions:
             check_workspace(provider)
             if not self.host.uri_guard(self.host.web):
                 raise ValueError('Open the Magnesium desktop first.')
-            if action in ('show_desktop','change_preference') and provider!='chatgpt':
+            if action in ('show_desktop','change_preference','workspace_action') and provider!='chatgpt':
                 raise ValueError('Choose ChatGPT first.')
             account=self.sender_account(connection,sender) if provider=='chatgpt' else ''
             if provider=='chatgpt' and not account:
@@ -226,11 +262,16 @@ class DesktopActions:
             if not unlocked():
                 self.revoke()
                 raise ValueError('Unlock the active desktop first.')
-            routine=bool(self.session_available and account and action in ('open_app','tile_apps'))
+            op=args.get('operation') if action=='workspace_action' else None
+            routine=bool(self.session_available and account and
+                         (action in ('open_app','tile_apps','show_desktop') or op=='minimize'))
             with self.guard:
                 generation=self.generation
                 allowed=routine and self.grant==account
-            decision=allowed or self.consent(provider,question,args.get('text'),routine)
+            body=args.get('text')
+            if op=='build' and args['items']:
+                question,body=question.split('\n',1)
+            decision=op=='live' or allowed or self.consent(provider,question,body,routine)
             if not decision: raise ValueError('Desktop request declined.')
             check_workspace(provider)
             if not unlocked() or (account and self.sender_account(connection,sender)!=account):
@@ -239,7 +280,32 @@ class DesktopActions:
             with self.guard:
                 if generation!=self.generation: raise ValueError('Desktop authorization changed.')
                 if routine and decision=='session': self.grant=account
-            if action == 'create_note':
+            if op=='scale':
+                # Only preview WebKit zoom. Persist GTK/X11 scale after Keep.
+                from display import display_info
+                old_zoom=self.host.web.get_zoom_level()
+                info=display_info(args['value'],include_integration=False)
+                try:
+                    self.host.web.set_zoom_level(float(info['resolvedScale'])/max(1,self.host.web.get_scale_factor()))
+                    keep=self.consent(provider,'Keep this desktop scale? This preview expires after 15 seconds.',None,timeout=15)
+                finally:
+                    self.host.web.set_zoom_level(old_zoom)
+                if not keep or not unlocked() or generation!=self.generation or self.sender_account(connection,sender)!=account:
+                    raise ValueError('Display scale was not confirmed.')
+                check_workspace(provider)
+            if op=='resolution':
+                import display_modes
+                trial=display_modes.dispatch('tryMode',args)
+                kept=True
+                if trial:
+                    try:
+                        kept=bool(self.consent(provider,'Keep this display mode? It will revert automatically in '+str(trial['seconds'])+' seconds.',None,timeout=trial['seconds']))
+                        kept=kept and unlocked() and generation==self.generation and self.sender_account(connection,sender)==account
+                        kept=kept and display_modes.finish(trial['token'],True)
+                    finally:
+                        display_modes.finish(trial['token'],False)
+                invocation.return_value(GLib.Variant('(bs)',(kept,'Display mode kept.' if kept else 'Display mode was not confirmed.')))
+            elif action == 'create_note':
                 con = database()
                 try:
                     with con:
@@ -250,18 +316,21 @@ class DesktopActions:
             else:
                 token = uuid.uuid4().hex
                 script = '''(async (provider, ids, token) => {
-                    let ok = false;
-                    try { ok = (await window.magnesiumAgentLayout(provider, ids)) === true; } catch (_) {}
-                    window.webkit.messageHandlers.magnesiumActionDone.postMessage(JSON.stringify({token, ok}));
+                    let ok=false, result='';
+                    try { const value=await window.magnesiumAgentLayout(provider,ids);
+                      ok=value===true || typeof value==='string'; if(typeof value==='string')result=value; } catch (_) {}
+                    window.webkit.messageHandlers.magnesiumActionDone.postMessage(JSON.stringify({token, ok, result}));
                 })''' + '(' + ','.join(json.dumps(v) for v in (provider, ids, token)) + ');'
                 timer = GLib.timeout_add_seconds(15, self.expired)
-                if action=='show_desktop':
+                if op:
+                    message='Completed '+op.replace('_',' ')+'.'
+                elif action=='show_desktop':
                     message='Showed the desktop.'
                 elif action=='change_preference':
                     message='Applied the approved Settings request.'
                 else:
                     message = 'Opened ' + APPS[ids[0]] + '.' if len(ids) == 1 else 'Tiled ' + ' and '.join(APPS[i] for i in ids) + '.'
-                self.pending = (token, invocation, timer, message)
+                self.pending = (token, invocation, timer, message, generation)
                 self.host.web.run_javascript(script, None, None, None)
                 return
         except Exception as err:
@@ -280,11 +349,16 @@ class DesktopActions:
                 return
         except (ValueError, AttributeError):
             return
-        _, invocation, timer, description = self.pending
+        _, invocation, timer, description, generation = self.pending
         self.pending = None
         self.busy = False
         GLib.source_remove(timer)
-        ok = ack.get('ok') is True
+        ok = ack.get('ok') is True and generation==self.generation and unlocked()
+        value=ack.get('result')
+        if isinstance(value,str) and value and len(value)<=48000:
+            description=value
+        elif value:
+            ok=False
         invocation.return_value(GLib.Variant('(bs)', (ok, description if ok else 'The desktop could not apply that layout.')))
 
     def expired(self):

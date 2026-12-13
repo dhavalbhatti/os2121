@@ -101,6 +101,12 @@ def notes(con, method, args):
             raise ValueError('Invalid note identifier.')
         existed=con.execute('SELECT 1 FROM notes WHERE id=?',(note_id,)).fetchone()
         note=dict(id=note_id,title=name,text=body,updated=now())
+        if 'expected' in args:
+            cursor=con.execute('UPDATE notes SET title=?,text=?,updated=? WHERE id=? AND updated=?',
+                               (name,body,note['updated'],note_id,args['expected']))
+            if cursor.rowcount!=1:
+                raise ValueError('The note changed elsewhere. Copy your edits and reopen the note.')
+            return note
         con.execute('INSERT OR REPLACE INTO notes VALUES(:id,:title,:text,:updated)',note)
         if not existed: note_event(con,'Created note',name)
         return note

@@ -1,9 +1,9 @@
 Package: os2121-shell
-Version: 0.3.2-3
+Version: 0.4.5-1
 Architecture: all
 Section: x11
 Priority: optional
 Maintainer: OS2121 Project <packages@os2121.com>
-Depends: fonts-inter-variable, fonts-noto-color-emoji, fonts-noto-core, libjs-marked (>= 4.2), python3, pocketsphinx, pocketsphinx-en-us, pulseaudio-utils, libstdc++6, ca-certificates, coreutils
+Depends: os2121-platform (>= 0.4.5-1), fonts-inter-variable, fonts-noto-color-emoji, fonts-noto-core, libjs-marked (>= 4.2), python3, pocketsphinx, pocketsphinx-en-us, pulseaudio-utils, libstdc++6, ca-certificates, coreutils
 Description: Magnesium desktop, multilingual local Whisper and voice shortcuts for OS2121
  Local desktop, files, notes, provider workspaces and audio controls.
