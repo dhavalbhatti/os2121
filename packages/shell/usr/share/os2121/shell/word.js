@@ -133,5 +133,5 @@ window.MagWord = (() => {
     if(doc.title===fresh.title&&doc.text===fresh.text)return false;
     select(fresh);return true;
   }
-  return Object.freeze({reloadSaved,mount, openFile, selectDraft:(id,c)=>choose('get',{id},c), flush});
+  return Object.freeze({saved:()=>revision===savedRevision,reloadSaved,mount, openFile, selectDraft:(id,c)=>choose('get',{id},c), flush});
 })();

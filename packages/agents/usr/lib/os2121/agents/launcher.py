@@ -1,6 +1,7 @@
 """OS2121 provider launchers. All host operations in this module run as the desktop user."""
 import argparse
 import contextlib
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -161,6 +162,9 @@ def valid_auth(provider,url):
         return False
 
 def consent(label,summary):
+    if intelligence.review_hook.get():
+        intelligence.review('ChatGPT · Desktop request',summary)
+        return True
     return subprocess.run(['/usr/bin/zenity','--question','--no-markup','--title=OS2121 · '+label,
         '--text='+summary,'--ok-label=Allow once','--cancel-label=Cancel','--default-cancel'],
         timeout=160,check=False).returncode==0
@@ -172,12 +176,18 @@ def save_draft(provider,args):
         raise ValueError('Provide a short title and up to 32,000 characters of Markdown.')
     filename=re.sub(r'[^\w .-]+','-',title,flags=re.UNICODE).strip(' .-')[:80] or 'Draft'
     draft = text if text.endswith('\n') else text+'\n'
-    with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8') as f:
-        f.write(draft);f.flush()
-        label=f'{provider} · Save “{filename}” to Generated?'
-        ok=subprocess.run(['/usr/bin/zenity','--text-info','--title='+label,'--filename='+f.name,
-                 '--width=720','--height=510','--ok-label=Save draft','--cancel-label=Cancel'],
-                 timeout=160,check=False).returncode==0
+    if intelligence.review_hook.get():
+        intelligence.review('Save “'+filename+'” to Generated?',draft)
+        from intelligence import directory
+        with directory(['Generated'],True): pass
+        ok=True
+    else:
+        with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8') as f:
+            f.write(draft);f.flush()
+            label=f'{provider} · Save “{filename}” to Generated?'
+            ok=subprocess.run(['/usr/bin/zenity','--text-info','--title='+label,'--filename='+f.name,
+                     '--width=720','--height=510','--ok-label=Save draft','--cancel-label=Cancel'],
+                     timeout=160,check=False).returncode==0
     if not ok:
         return {'ok':False,'message':'User declined to save the draft.'}
     dest=Path.home()/'OS2121/Generated'
@@ -226,12 +236,22 @@ def share_selected_text(label):
     if '\x00' in content: raise ValueError('Choose a UTF-8 text file.')
     # Preview the same in-memory bytes that will be returned even if the source
     # changes on disk while the user is considering the request.
+    if intelligence.review_hook.get():
+        intelligence.review('Share '+file.name+' with ChatGPT?',content,chosen=str(file))
+        return {'ok':True,'message':file.name+'\n\n'+content}
     with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8') as f:
         f.write(content);f.flush()
         approved=subprocess.run(['/usr/bin/zenity','--text-info','--title=Share '+file.name+' with '+label+'?',
             '--filename='+f.name,'--width=720','--height=510','--ok-label=Share with '+label,
             '--cancel-label=Cancel'],timeout=160,check=False).returncode==0
     return {'ok':True,'message':file.name+'\n\n'+content} if approved else {'ok':False,'message':'File sharing was declined.'}
+
+@lru_cache(maxsize=1)
+def session_bus():
+    # Keep a single D-Bus sender identity for the full ordered task.
+    from gi.repository import Gio
+    return Gio.bus_get_sync(Gio.BusType.SESSION)
+
 
 def handle(provider,request):
     if not isinstance(request,dict) or not isinstance(request.get('arguments'),dict):
@@ -262,13 +282,13 @@ def handle(provider,request):
         op='show_desktop'
     if provider=='chatgpt' and op in ('read_active_app','manage_files','browser_tab','control_desktop'):
         return intelligence.execute(op,args,request.get('excerpt'))
-    if op in ('open_app', 'tile_apps', 'create_note') or (provider=='chatgpt' and op in ('change_preference','show_desktop','workspace_action')):
+    if op in ('open_app', 'tile_apps', 'create_note') or (provider=='chatgpt' and op in ('change_preference','show_desktop','workspace_action','permission_review','permission_plan','permission_done')):
         # Only the broker can reach the host bus. The running shell checks the
         # selected provider, previews and confirms each request, and reports
         # completion after the UI or database actually applies it.
         from gi.repository import Gio, GLib
         try:
-            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+            bus = session_bus()
             result = bus.call_sync('com.os2121.Magnesium', '/com/os2121/Magnesium',
                                    'com.os2121.Magnesium.Actions', 'Request',
                                    GLib.Variant('(sss)', (provider, op, json.dumps(args, ensure_ascii=False))),
@@ -349,7 +369,7 @@ def serve_prompt(provider):
                 prompt = 'First call share_window_context in screenshot mode for the image I approved.\n' + prompt
         if provider == 'chatgpt':
             from controller import Controller
-            controller=Controller(request.get('account',''))
+            controller=Controller(request.get('account',''),bridge=True)
             def reviewed(who, action):
                 info=chatgpt_auth.status()
                 if not info['connected'] or info['account']!=request.get('account'):

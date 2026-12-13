@@ -10,12 +10,12 @@ import ai_access
 from awareness import preference
 from common import database,states
 from device_controls import device
-from intelligence import directory,parts,guard
+from intelligence import directory,parts,guard,review_hook
 from workspace_files import document,expect,manage,reverse,share
 
 WINDOWS={'open_app','tile_apps'}
 DOCUMENTS={'create_note','save_draft','share_selected_text','manage_files','documents'}
-SETTINGS={'change_preference','set_volume','open_updates','system_information','device'}
+SETTINGS={'change_preference','set_volume','open_updates','system_information','device','check_updates'}
 WORKSPACE={'live':'context','minimize':'windows','close':'windows','calculate':'windows',
            'show_folder':'documents','show_word':'documents','show_note':'documents',
            'project_open':'projects','project_save':'projects','build':'projects','extension':'settings'}
@@ -55,7 +55,8 @@ def library(con,args):
 
 
 class Controller:
-    def __init__(self,account):
+    def __init__(self,account,*,bridge=False):
+        self.bridge=bridge
         self.account=account
         self.task=uuid.uuid4().hex[:12]
 
@@ -66,13 +67,48 @@ class Controller:
         if scope=='context' and not preference({'provider':'chatgpt'}):
             raise ValueError('Screen awareness is off.')
 
-    def run(self,action,host,available):
+    def run_plan(self,steps,host,available):
+        import task_plan
+        try:
+            task_plan.validate(steps)
+            with closing(database()) as con:
+                for s in steps:
+                    self.check(con,scope_for(s['tool'],s['arguments'].get('operation')),available)
+            response=host(dict(op='permission_plan',arguments={'steps':steps}))
+            if not response.get('ok'): return response
+            mode=response['message']
+            if mode not in ('review','task','granted','ten'): raise ValueError('Choose a task permission.')
+        except (ValueError,TypeError,KeyError) as exc:
+            return dict(ok=False,message=str(exc)[:200])
+        done=[]
+        last_word=''
+        try:
+            for n,step in enumerate(steps):
+                args=step['arguments'].copy()
+                ref=args.get('id')==task_plan.LAST
+                if ref:
+                    if not last_word: raise ValueError('No new Word draft.')
+                    args['id']=last_word
+                res=self.run(dict(op=step['tool'],arguments=args),host,available,
+                             original=step['arguments'],force_review=mode=='review')
+                if not res.get('ok'):
+                    return dict(ok=False,message=f'{n} of {len(steps)} steps completed. Step {n+1} stopped. '+res.get('message',''))
+                if step['tool']=='documents' and args.get('app')=='word' and args.get('operation')=='create':
+                    last_word=res['message'].split()[-1]
+                done.append(res['message'])
+            return dict(ok=True,message='\n'.join(done))
+        finally:
+            host(dict(op='permission_done',arguments={}))
+
+    def run(self,action,host,available,*,original=None,force_review=False):
+        if action.get('op')=='run_task':
+            return self.run_plan(action['arguments'].get('steps'),host,available)
         with closing(database()) as con:
             tool=action['op']
             args=action['arguments']
             operation=args.get('operation','')
             label='Desktop request'
-            token=step=None
+            hook=token=step=None
             try:
                 if not isinstance(operation,str) or not isinstance(tool,str):
                     raise ValueError('Invalid desktop action.')
@@ -92,6 +128,15 @@ class Controller:
                         self.check(con,'documents',available)
                 verify()
                 token=guard.set(verify)
+                if self.bridge:
+                    def authorize(title,content,details):
+                        verify()
+                        request=dict(tool=tool,args=original if original is not None else args,
+                                     title=title,content=content,detail=details,individual=force_review)
+                        reply=host(dict(op='permission_review',arguments=request))
+                        if not reply.get('ok'): raise ValueError(reply.get('message','Access denied.'))
+                        verify()
+                    hook=review_hook.set((authorize,self.account,con))
                 if tool in ('workspace','documents','library','device','activity','manage_files','browser_tab'):
                     if not all(isinstance(v,str) and '\0' not in v and len(v)<=32768 for v in args.values()):
                         raise ValueError('Use bounded text arguments.')
@@ -116,6 +161,7 @@ class Controller:
                 elif isinstance(exc,ValueError) and not isinstance(exc,UnicodeError): message=str(exc)[:300]
                 return dict(ok=False,message=message)
             finally:
+                if hook is not None: review_hook.reset(hook)
                 if token is not None: guard.reset(token)
 
     def apply(self,con,tool,op,args,host):
@@ -140,17 +186,29 @@ class Controller:
                 con.execute("UPDATE ai_activity SET reversal=NULL,outcome='Undone' WHERE account=? AND id=?",key)
                 ai_access.record(con,self.account,self.task,'undo','Completed')
                 message='Restored the previous version.'
+        elif tool=='check_updates':
+            from intelligence import review
+            from update_check import check
+            expect(args,set())
+            review('Check for Magnesium updates?', 'Verify the signed desktop catalog. No packages will be installed.')
+            message=check()
         elif tool=='device' and op not in ('resolution','scale'):
             message=device(con,args)
         elif tool in ('device','workspace'):
             params=args.copy()
+            if op=='close':
+                expect(args,{'operation','app'})
+                if self.bridge and args['app'] in ('notes','files','word'):
+                    status=host(dict(op='workspace_action',arguments=dict(operation='clean_status',app=args['app'])))
+                    if status.get('ok') and status.get('message')=='saved': params['clean']=True
             if op=='build':
                 expect(args,{'operation','kind','value'},{'text'})
                 params['items']=params.pop('text','').splitlines()
             if op=='show_folder': parts(args['value'])
             result=host(dict(op='workspace_action',arguments=params))
             if op!='live' or not result.get('ok'): return result,None
-            message=share(result['message'])
+            snapshot=json.loads(result['message'])
+            message=share(result['message'],pane=snapshot.get('active',''))
         else:
             return host(dict(op=tool,arguments=args)),None
         return dict(ok=True,message=message),inverse

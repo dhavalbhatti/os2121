@@ -1,6 +1,7 @@
 """Reviewed Magnesium tools available only in the signed-in desktop client."""
 import contextlib
 from contextvars import ContextVar
+review_hook=ContextVar('review_hook',default=None)
 guard=ContextVar("desktop_guard",default=None)
 import ctypes
 import json
@@ -43,8 +44,12 @@ def verified_login():
         raise ValueError('Unlock the Magnesium session first.')
 
 
-def review(title, content):
+def review(title, content, **details):
     verified_login()
+    if review_hook.get():
+        review_hook.get()[0](title,content,details)
+        verified_login()
+        return
     with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as f:
         f.write(content)
         f.flush()
@@ -190,13 +195,14 @@ def browser(args):
     view=send({'operation':'read'})
     if op in ('read','headings','selection'):
         text=(view if op=='read' else send(dict(args,session=view['session'])))['content'][:8000]
-        review('Share visible Chromium text and links with ChatGPT?', text)
+        review('Share visible Chromium text and links with ChatGPT?', text,session=view['session'],origin=view['origin'])
+        if send({'operation':'read'})['session']!=view['session']: raise ValueError('Shared tab changed.')
         return text
     if op=='follow' and href not in view['links']:
         raise ValueError('Read the visible links again before following one.')
     action={'follow':'Open '+href,'find':'Scroll to '+query,
             'fill_search':'Type into the empty search field. This website may receive the query immediately.\n\n'+query}.get(op,'Scroll '+op)
-    review('Allow this Chromium action?',view['origin']+'\n\n'+action)
+    review('Allow this Chromium action?',view['origin']+'\n\n'+action,session=view['session'],origin=view['origin'])
     return send(dict(args,session=view['session']))['content']
 
 
@@ -207,7 +213,7 @@ def execute(op,args,excerpt):
             if not preference({'provider':'chatgpt'}):
                 raise ValueError('Screen awareness is off.')
             text=excerpt[:6000]
-            review('Share this Magnesium excerpt with ChatGPT?',text)
+            review('Share this Magnesium excerpt with ChatGPT?',text,pane=text.splitlines()[0])
             if not preference({'provider':'chatgpt'}):
                 raise ValueError('Screen awareness is off.')
         elif op=='control_desktop' and set(args)=={'operation'}:
@@ -247,3 +253,11 @@ TOOLS += [
     schema('activity','Review recent approved or stopped steps for this account, grouped by task. Undo one eligible step by its decimal id. Never auto-repeat an interrupted task.',
            ('operation',),operation=('list','undo'),id=None),
 ]
+
+TOOLS.append(schema('check_updates','Check the signed OS2121 desktop update feed. Cannot install packages.'))
+TOOLS.append(dict(type='function',name='run_task',strict=False,
+    description='One ordered plan for new items and layouts. Every step uses the normal tool name and arguments. Allowed operations: manage_files mkdir/create in Projects, Generated or Downloads, documents create, Word export with id "$lastWord" referencing the preceding new Word draft, create_note, workspace build/calculate, open_app, tile_apps. Supply full text inside create. No sensitive steps.',
+    parameters=dict(type='object',required=['steps'],additionalProperties=False,properties=dict(
+        steps=dict(type='array',minItems=2,maxItems=20,items=dict(type='object',required=['tool','arguments'],
+        additionalProperties=False,properties=dict(tool=dict(type='string',enum=['manage_files','documents','create_note','workspace','open_app','tile_apps']),
+        arguments=dict(type='object',additionalProperties=dict(type='string')))))))))

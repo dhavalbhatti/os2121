@@ -194,10 +194,12 @@ class Host:
         def show():
             dialog=None
             try:
-                if kind=='confirm':
+                if kind in ('confirm','always'):
                     dialog=Gtk.MessageDialog(transient_for=self.window,modal=True,message_type=Gtk.MessageType.QUESTION,
                         buttons=Gtk.ButtonsType.OK_CANCEL,text=title)
                     dialog.set_keep_above(True)
+                    if kind=='always':
+                        dialog.get_widget_for_response(Gtk.ResponseType.OK).set_label('Always allow')
                     dialog.format_secondary_text(extra or '')
                     dialog.set_default_response(Gtk.ResponseType.CANCEL)
                     result.set_result(dialog.run()==Gtk.ResponseType.OK)
@@ -236,46 +238,15 @@ class Host:
         try:
             with con:
                 desktop=getattr(self,'agent_actions',None)
-                if action in ('access.read','access.configure','access.clear','access.setup'):
-                    from ai_access import policy, configure as save_policy, history, clear
+                if action.startswith('access.'):
+                    from access_settings import manage
                     from screen_service import unlocked
                     def selected():
                         info=dispatch(con,'agents.status',{},self.ask)['chatgpt']
-                        if not unlocked() or not info['connected'] or states(con)['workspace']!='chatgpt':
+                        if not desktop or not unlocked() or not info['connected'] or states(con)['workspace']!='chatgpt':
                             raise ValueError('Select ChatGPT and sign in to manage access.')
                         return info['account']
-                    account=selected()
-                    current=policy(con,account)
-                    if action!='access.read' and params.get('account')!=account:
-                        raise ValueError('The selected account changed.')
-                    if action=='access.setup' and not current['configured']:
-                        generation=desktop.generation if desktop else None
-                        allow=bool(desktop and desktop.session_available and self.ask('confirm',
-                            'Allow ChatGPT to arrange built-in windows this session?',
-                            'Open, tile, minimize, restore and show the desktop until lock or sign-out. Cancel to ask each time. Sensitive changes still need review. Manage access and local activity in Settings → Privacy.'))
-                        if selected()!=account: raise ValueError('Account changed.')
-                        if allow:
-                            with desktop.guard:
-                                if desktop.generation!=generation: raise ValueError('Session changed.')
-                                desktop.grant=account
-                        save_policy(con,account,[])
-                    elif action in ('access.configure','access.clear'):
-                        if desktop: desktop.revoke()
-                        conversation.cancel('chatgpt')
-                        self.sharing.reset()
-                        if action=='access.clear':
-                            if self.ask('confirm','Clear AI activity and resume points?', 'Undo copies will also be removed. Chats and documents are kept.') and selected()==account:
-                                clear(con,account)
-                        else:
-                            save_policy(con,account,params.get('blocked'))
-                    if action=='access.setup': return dict(context='context' not in current['blocked'])
-                    return dict(account=account,**policy(con,account),activity=history(con,account),
-                                session=bool(desktop and desktop.grant==account))
-                if action=='access.revoke':
-                    conversation.cancel('chatgpt')
-                    self.sharing.reset()
-                    if desktop: desktop.revoke()
-                    return True
+                    return manage(con,desktop,action.split('.',1)[1],params,selected,self.ask)
                 if desktop and (action in ('chat.account','layout.reset') or
                     (action=='workspaces.select' and params.get('id')!=states(con)['workspace'])):
                     desktop.revoke()
@@ -284,6 +255,9 @@ class Host:
                     return self.sharing.control(con,action.split('.')[1],params,self.ask)
                 if action in ('workspaces.select','layout.reset') or (action=='settings.awareness' and params.get('enabled') is False):
                     self.sharing.reset()
+                if action=='chat.clearTasks' and not self.ask('confirm','Clear recent tasks?',
+                        'Remove saved resume points for this account. Conversations and documents will be kept.'):
+                    return False
                 if action.startswith("chat."):
                     return conversation.dispatch(con,action.split(".",1)[1],params,self.sharing)
                 if action == 'layout.reset':

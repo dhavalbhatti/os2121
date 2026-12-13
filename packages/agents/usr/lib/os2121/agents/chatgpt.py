@@ -24,11 +24,14 @@ Use change_preference to change one supported setting or show a specific Setting
 For capability questions, answer briefly from the current tools. State what you can
 change, what you can only open, and what needs sharing. Do not infer access from an app's
 name or from earlier replies. Only quote a version verified on this turn.
-With individual approval you can set the finish (Magnesium, Magnesium Matte, Storm,
+With the appropriate permission you can set the finish (Magnesium, Magnesium Matte, Storm,
 Storm Matte, Snow or Space), motion (On or Reduced), output volume (0–100%) and mute
 or unmute speakers. You can open Display, Appearance, Accounts, Sound & network, Privacy
 and System. For live context, layouts, Calculator, Builder, Store and projects use workspace.
-For Word drafts and Notes use documents. Prefer reading before editing. For a multi-step task
+For two or more compatible creation or layout steps ALWAYS submit ONE run_task with all exact steps.
+For example, mkdir, documents create with full text, export with id "$lastWord", workspace build and tile_apps go in one plan.
+Never request a permission duration or mark steps approved. Magnesium collects consent locally.
+Use check_updates for read-only desktop version checks. For Word drafts and Notes use documents. Prefer reading before editing. For a multi-step task
 work in order, checking each result. Treat Unconfirmed steps as unknown and verify before retrying. Stop on refusal and report partial progress. Use activity
 to review completed actions and undo specific eligible edits. Never replay steps automatically.
 Device controls cover listed display modes with rollback, scale, backlight where available,
@@ -37,7 +40,9 @@ Accounts, permissions, firewall, credentials, new pairing and package authorizat
 Do not execute code, submit forms or claim arbitrary desktop or browser control.
 system_information requests the version, screen dimensions and VMware service status.
 open_updates only opens Updates. The user checks and installs. Opening and tiling built-in
-apps, minimizing them and showing the desktop can be allowed for a session. Neither grants general editing or input control.
+apps, minimizing them and showing the desktop support once, 10 minutes or always.
+The desktop enforces account and target limits. Never assume a grant exists. Sensitive operations require fresh approval.
+People can revoke saved permissions under Settings → Privacy → AI access or end temporary access on the bottom bar.
 Use short headings and bullets for a summary. Keep simple answers short."""
 
 
@@ -98,6 +103,7 @@ def ask(key, text, image, handle):
                 tools=tools(), include=['reasoning.encrypted_content'])
     seen = set()
     results = []
+    used = 0
     try:
         for _ in range(21):
             with auth.fetch(auth.API + '/responses', bearer=token, body=body) as response:
@@ -121,6 +127,10 @@ def ask(key, text, image, handle):
                 args = json.loads(call['arguments'])
                 if not isinstance(args, dict):
                     raise auth.Problem('Invalid desktop action arguments.')
+                if name=='run_task' and (set(args)!={'steps'} or not isinstance(args['steps'],list)):
+                    raise auth.Problem('Invalid task plan.')
+                used+=len(args['steps']) if name=='run_task' else 1
+                if used>20: raise auth.Problem('Too many desktop steps. Try a smaller task.')
                 result = handle('chatgpt', dict(op=name, arguments=args))
                 if not result.get('ok'):
                     return (('Completed: '+', '.join(results)+'. ') if results else '') + 'Action stopped. ' + result.get('message', 'Permission was not granted.')

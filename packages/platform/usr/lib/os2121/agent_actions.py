@@ -43,6 +43,10 @@ def validate(action, args):
         value=args.get('value')
         if op=='live' and len(args)==1:
             return '',args
+        if op=='clean_status' and set(args)=={'operation','app'} and args['app'] in ('notes','files','word'):
+            return '',args
+        if op=='close' and set(args)=={'operation','app','clean'} and args['clean'] is True and args['app'] in ('notes','files','word'):
+            return 'Close saved '+APPS[args['app']]+'?',args
         if op in ('minimize','close') and set(args)=={'operation','app'} and args['app'] in APPS:
             return op.capitalize()+' '+APPS[args['app']]+'?',args
         def clean(text,limit):
@@ -124,6 +128,8 @@ class DesktopActions:
         self.voice_return = None
         self.guard = RLock()
         self.grant = ''
+        from permissions import PermissionBook
+        self.book=PermissionBook()
         self.generation = 0
         self.session_available = False
         try:
@@ -154,6 +160,12 @@ class DesktopActions:
         with self.guard:
             self.grant=''
             self.generation+=1
+            if hasattr(self,'book'):
+                self.book.reset()
+                self.publish_permissions('')
+                self.host.sharing.reset()
+                from conversation import cancel
+                cancel('chatgpt')
             from common import RUNTIME
             try: (RUNTIME/'shared-tab.sock').unlink(missing_ok=True)
             except OSError: pass
@@ -197,6 +209,92 @@ class DesktopActions:
         finally:
             GLib.source_remove(timer)
             dialog.destroy()
+
+    def publish_permissions(self,account):
+        rows=self.book.snapshot(account) if account else []
+        def send():
+            if self.host.uri_guard(self.host.web):
+                self.host.web.run_javascript('window.magnesiumPermissions?.('+json.dumps(rows)+','+json.dumps(not account)+');',None,None,None)
+            return False
+        GLib.idle_add(send)
+
+    def ask_permission(self,steps,choices):
+        batch='task' in choices
+        title='Allow this entire task?' if batch else steps[0][2][0]
+        win=Gtk.Dialog(title='ChatGPT · AI access',transient_for=self.host.window,modal=True)
+        win.set_keep_above(True)
+        win.set_default_size(570,410 if batch or any(r[2][1] for r in steps) else 230)
+        win.add_button("Don't allow",Gtk.ResponseType.CANCEL)
+        win.set_default_response(Gtk.ResponseType.CANCEL)
+        box=win.get_content_area()
+        box.set_spacing(10)
+        box.set_border_width(16)
+        heading=Gtk.Label(label=title,xalign=0,wrap=True)
+        heading.set_max_width_chars(62)
+        box.pack_start(heading,False,False,0)
+        labels={'once':'Allow once','ten':'Allow for 10 minutes','always':'Always allow',
+                'task':'Allow this entire task','review':'Review each action'}
+        info=[]
+        if batch:
+            info.extend(f'{n}. {pair[0]}' for n,(_,_,pair) in enumerate(steps,1))
+            info.append('\nTask approval covers only the listed steps. Execution stops on failure.')
+        if 'ten' in choices or 'always' in choices:
+            info.append('\nReusable access for this ChatGPT account covers')
+            info.extend('• '+s for s in dict.fromkeys(r.description for _,r,_ in steps))
+            info.append('Manage or revoke in Settings → Privacy → AI access.')
+        for n,(_,_,pair) in enumerate(steps,1):
+            if pair[1]:
+                if batch: info.append('\nStep '+str(n)+' · '+pair[0])
+                info.append(pair[1])
+        if info:
+            pane=Gtk.ScrolledWindow()
+            view=Gtk.TextView(editable=False,cursor_visible=False,wrap_mode=Gtk.WrapMode.WORD_CHAR)
+            view.get_buffer().set_text('\n'.join(info))
+            pane.add(view)
+            box.pack_start(pane,True,True,0)
+        # Stack choices so that all four remain visible at high scale.
+        for n,choice in enumerate(choices,1):
+            button=Gtk.Button(label=labels[choice])
+            button.connect('clicked',lambda _,response=n:win.response(response))
+            box.pack_start(button,False,False,0)
+        timer=GLib.timeout_add_seconds(150,lambda:(win.response(Gtk.ResponseType.CANCEL),True)[1])
+        try:
+            win.show_all()
+            win.present()
+            answer=win.run()
+            return choices[answer-1] if 0<answer<=len(choices) else 'deny'
+        finally:
+            GLib.source_remove(timer)
+            win.destroy()
+
+    def permit(self,account,sender,valid,action,args,question='',body=''):
+        from permissions import classify,canonical
+        import task_plan
+        force=action=='permission_review' and args.get('individual') is True
+        if action=='permission_done':
+            self.book.end_plan(sender)
+            return 'ended'
+        if action=='permission_plan':
+            steps=task_plan.validate(args['steps'])
+            batch=True
+        else:
+            batch=False
+            detail={}
+            if action=='permission_review':
+                question,body=args['title'],args['content']
+                detail=args.get('detail',{})
+                action,args=args['tool'],args['args']
+                if args.get('id')==task_plan.LAST and not detail.get('owned'):
+                    raise ValueError('The new draft changed. Review it before exporting.')
+            if action=='workspace_action' and args.get('operation')=='close':
+                # Only close panes with no unsaved editors. The shell also checks again before closing.
+                detail={'clean':args.get('clean') is True or args.get('app') in ('calculator','history','library','store','settings')}
+            rule=classify(action,args,detail)
+            steps=[(canonical(action,args),rule,(question,body or ''))]
+        result=self.book.approve(account,sender,steps,self.ask_permission,valid,
+                                 can_time=self.session_available,batch=batch,force=force)
+        self.publish_permissions(account)
+        return result
 
     def show_voice(self, invocation):
         if self.busy or not self.host.uri_guard(self.host.web):
@@ -250,7 +348,10 @@ class DesktopActions:
             if method != 'Request' or provider not in PROVIDERS or len(raw) > 240000:
                 raise ValueError('Invalid desktop request.')
             args = json.loads(raw)
-            question, ids = validate(action, args)
+            permission=action in ('permission_review','permission_plan','permission_done')
+            if permission and (provider!='chatgpt' or not isinstance(args,dict)):
+                raise ValueError('Start a signed-in desktop request first.')
+            if not permission: question, ids = validate(action, args)
             check_workspace(provider)
             if not self.host.uri_guard(self.host.web):
                 raise ValueError('Open the Magnesium desktop first.')
@@ -262,6 +363,16 @@ class DesktopActions:
             if not unlocked():
                 self.revoke()
                 raise ValueError('Unlock the active desktop first.')
+            generation=self.generation
+            def valid():
+                check_workspace(provider)
+                return (generation==self.generation and unlocked() and self.host.uri_guard(self.host.web)
+                        and self.sender_account(connection,sender)==account)
+            if permission:
+                decision=self.permit(account,sender,valid,action,args)
+                invocation.return_value(GLib.Variant('(bs)',(True,decision)))
+                self.busy=False
+                return
             op=args.get('operation') if action=='workspace_action' else None
             routine=bool(self.session_available and account and
                          (action in ('open_app','tile_apps','show_desktop') or op=='minimize'))
@@ -271,7 +382,10 @@ class DesktopActions:
             body=args.get('text')
             if op=='build' and args['items']:
                 question,body=question.split('\n',1)
-            decision=op=='live' or allowed or self.consent(provider,question,body,routine)
+            if account and hasattr(self,'book') and op not in ('live','clean_status'):
+                decision=self.permit(account,sender,valid,action,args,question,body)
+            else:
+                decision=op in ('live','clean_status') or allowed or self.consent(provider,question,body,routine)
             if not decision: raise ValueError('Desktop request declined.')
             check_workspace(provider)
             if not unlocked() or (account and self.sender_account(connection,sender)!=account):

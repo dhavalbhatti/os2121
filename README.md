@@ -2,6 +2,16 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.4.6-1 · Intelligent permissions
+
+Install through Hub → System → Updates and restart once. In the bottom bar, send a request to ChatGPT. Review the list of routine actions and choose Always allow to save those choices for this account. Cancel keeps your current permissions. No existing installation is automatically opted in.
+
+For eligible individual actions, choose Allow once, Allow for 10 minutes or Always allow. Decline stops the request. Temporary permissions expire independently, even if reused. Select the timer in the bottom bar to review or end access. Locking, signing out and switching accounts end temporary permissions. Settings → Privacy → AI access shows saved permissions, authorized folders and permission history. Revoke one or all at any time.
+
+For example, ask “Create a Business Research folder in Projects, write a new Word draft with five research questions, export a new DOCX there, make a checklist app and tile Files with Notes.” When ChatGPT submits one plan, review its ordered steps together or choose Review each action. A plan can contain 2 to 20 supported new items, calculations and window actions. It stops at the first failure. Completed steps remain in place.
+
+New files, new Word exports and filename lists have separate folder permissions. Saved append access is limited to unchanged assistant-created items. Reading contents, moving files and interacting with a shared Chromium tab can receive temporary access. Screen sharing still uses the eye control. Replacing text, connecting devices or networks, display previews, power commands and typing into a website require fresh confirmation. Update checks read a signed catalog. Installation stays in System Updates.
+
 ## Magnesium 0.4.5-1 · Desktop controls and recovery
 
 Open Hub → System → Updates, check for updates, install the offered release and restart once. This combines 0.4.0 through 0.4.5 on the existing X11 desktop. Keep using your connected ChatGPT account in the bottom bar.

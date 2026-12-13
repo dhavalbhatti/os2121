@@ -245,3 +245,13 @@ label { display: grid; gap: 4px; }
 .light-rendering #drawer { box-shadow: none; }
 /* No full-surface gradient behind scrolling lists, including on GPUs. */
 .pane-content > .appgrid, .pane-content > .single { background: var(--surface); }
+
+#ai-time[hidden] { display: none; }
+#ai-time { color: var(--ink); background: var(--selected); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#ai-time::before { content: ""; width: 7px; height: 7px; background: #38b684; border-radius: 50%; }
+#ai-time output { font: inherit; font-variant-numeric: tabular-nums; }
+[data-panel=permissions] .config-row, .settings-grid details .config-row, .ai-active .config-row { overflow-wrap: anywhere; }
+.settings-grid details > summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
+.settings-grid details > input, .settings-grid details > select { display: block; margin: 8px 0; width: 100%; }
+@media (max-width: 980px) { #ai-time span { display: none; } }
+@media (max-width: 660px) { #ai-time { gap: 3px; padding-inline: 3px; } }

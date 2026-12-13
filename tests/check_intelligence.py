@@ -47,7 +47,10 @@ with sync_playwright() as pw:
           case 'system.status':return {display:{},online:true};
           case 'agents.status':return {chatgpt:{connected:true,account:'a'.repeat(32),installed:true,accounts:[]}};
           case 'settings.awareness':return true;
-          case 'access.read':case 'access.configure':return {account:'a'.repeat(32),blocked:x.blocked||[],activity:[]};
+          case 'access.read':case 'access.configure':case 'access.remove':case 'access.end':
+            return {account:'a'.repeat(32),blocked:x.blocked||[],activity:[],temporary:[],
+              permanent:[{id:'1'.repeat(64),label:'Create new files · Projects',target:'Projects'}],
+              reviews:[{stamp:'2026-12-13',decision:'ten',kind:'List filenames'}]};
           case 'chat.ask':return {session:'test',answer:'Ready'};
           case 'chat.checkpoint':tasks.push({...x,title:'My task',created:'2026-12-12'});return true;
           case 'chat.tasks':return tasks;
@@ -65,6 +68,20 @@ with sync_playwright() as pw:
     page.wait_for_function("()=>calls.some(([a,x])=>a==='access.configure'&&x.blocked.includes('windows'))")
     live=json.loads(page.evaluate("magnesiumAgentLayout('chatgpt',{operation:'live'})"))
     assert live['active']=='settings' and live['section']=='Privacy' and 'Privacy' in live['excerpt']
+    page.get_by_text('Authorized folders · 1',exact=True).click()
+    assert page.get_by_text('Create new files · Projects',exact=True).is_visible()
+    page.locator('details[open]').get_by_text('Revoke',exact=True).click()
+    page.wait_for_function("()=>calls.some(([a,x])=>a==='access.remove'&&x.id==='1'.repeat(64))")
+    page.evaluate("magnesiumPermissions([{id:'2'.repeat(64),label:'List filenames',remaining:599}])")
+    assert page.locator('#ai-time').is_visible()
+    assert page.locator('#ai-time output').text_content().startswith('9:')
+    page.click('#ai-time')
+    assert page.locator('#drawer').get_by_text('List filenames',exact=True).is_visible()
+    page.click('#ai-time')
+    assert not page.locator('#drawer').is_visible()
+    page.click('#ai-time')
+    page.locator('#drawer').get_by_text('End access',exact=True).click()
+    page.wait_for_function("()=>calls.some(([a])=>a==='access.end')&&document.querySelector('#ai-time').hidden")
     page.get_by_text('Revoke app and tab access' ,exact=True).click()
     page.wait_for_function("()=>calls.some(([a])=>a==='access.revoke')")
     page.fill('#command','Summarize the privacy controls')

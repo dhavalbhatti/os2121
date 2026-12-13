@@ -76,9 +76,9 @@ class ScreenTests(unittest.TestCase):
         self.client.assert_not_called()
 
     def test_expiry(self):
-        with patch.object(screen.time,'monotonic',return_value=10):
+        with patch.object(screen.time,'clock_gettime',return_value=10):
             params=self.arm('session')
-        with patch.object(screen.time,'monotonic',return_value=611),self.assertRaises(ValueError):
+        with patch.object(screen.time,'clock_gettime',return_value=611),self.assertRaises(ValueError):
             self.turn(params)
         self.client.assert_not_called()
 

@@ -15,13 +15,13 @@ TOOLS = [
      "inputSchema":schema({"app": APP})},
     {"name":"tile_apps","description":"Place two different built-in Magnesium apps side by side after user approval.",
      "inputSchema":schema({"left": APP, "right": APP})},
-    {"name":"create_note","description":"Propose a new local note. The desktop shows the title and full text before saving it in Magnesium Notes.",
+    {"name":"create_note","description":"Propose a new local note. Requires the account’s Notes creation permission.",
      "inputSchema":schema({"title":{"type":"string","minLength":1,"maxLength":96},"text":{"type":"string","minLength":1,"maxLength":32000}})},
     {"name":"share_window_context",
      "description":"Ask the user for a one-time share of an application window or display screenshot. The user chooses a window and reviews its title and app or a still JPEG before sending it. The desktop awareness switch must be on.",
      "inputSchema":{"type":"object","properties":{"mode":{"type":"string","enum":["details","screenshot"],"default":"details"}},"additionalProperties":False}},
     {"name":"share_selected_text","description":"Ask the user to choose a local CSV, text or Markdown file and review its contents for sharing with this agent.","inputSchema":schema({})},
-    {"name":"save_draft","description":"Ask the user to save a new Markdown draft in Files → Generated. The user reviews the exact text before saving. Existing files are never replaced.","inputSchema":schema({"title":{"type":"string","minLength":1,"maxLength":96},"text":{"type":"string","minLength":1,"maxLength":32000}})},
+    {"name":"save_draft","description":"Ask the user to save a new Markdown draft in Files → Generated. Requires the account’s permission for new files there. Existing files are never replaced.","inputSchema":schema({"title":{"type":"string","minLength":1,"maxLength":96},"text":{"type":"string","minLength":1,"maxLength":32000}})},
     {"name":"set_volume","description":"Ask the user to set the output volume on the Magnesium desktop to a percentage.","inputSchema":schema({"percent":{"type":"integer","minimum":0,"maximum":100}})},
 ]
 

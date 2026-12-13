@@ -9,7 +9,8 @@ import tempfile
 import uuid
 import word_document
 from common import notes, now
-from intelligence import parts, directory, review, files, move_new
+from intelligence import parts, directory, review, files, move_new, review_hook
+import permissions
 
 LIMIT = 32768
 
@@ -23,11 +24,21 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def share(value):
+def provenance(item,rev,save=False):
+    hook=review_hook.get()
+    if not hook: return False
+    _,account,con=hook
+    if save:
+        permissions.remember_item(con,account,item,rev)
+        return True
+    return permissions.created_here(con,account,item,rev)
+
+
+def share(value,**details):
     text=value if isinstance(value,str) else json.dumps(value,ensure_ascii=False,indent=1)
     if len(text)>24000:
         text=text[:24000]+'\n… excerpt only'
-    review('Share this content with ChatGPT?',text)
+    review('Share this content with ChatGPT?',text,**details)
     return text
 
 
@@ -50,12 +61,14 @@ def document(con,args):
         expect(args,base)
         return share([dict(r) for r in con.execute('SELECT id,title,updated FROM '+table+' ORDER BY updated DESC LIMIT 80')]),None
     old=None
+    owned=False
     if op!='create':
         base.add('id')
         row=con.execute('SELECT * FROM '+table+' WHERE id=?',(args.get('id'),)).fetchone()
         if not row:
             raise ValueError('Select a saved item from the current list.')
         old=dict(row)
+        owned=provenance([kind,old['id']],permissions.digest(old))
     if op=='read':
         expect(args,base)
         return share(old),None
@@ -64,7 +77,9 @@ def document(con,args):
         path=parts(args['path'])
         if len(path)<2 or not path[-1].lower().endswith('.docx'):
             raise ValueError('Provide a new .docx destination.')
-        review('Export Word text as a new document?',args['path']+'\n\n'+old['title']+'\n\n'+old['text'])
+        review('Export Word text as a new document?',args['path']+'\n\n'+old['title']+'\n\n'+old['text'],owned=owned)
+        if dict(con.execute('SELECT * FROM word_drafts WHERE id=?',(old['id'],)).fetchone() or {})!=old:
+            raise ValueError('The draft changed during approval.')
         with directory(path[:-1],True) as parent:
             word_document.write_copy(Path('/proc/self/fd')/str(parent)/path[-1],old['text'])
         return 'Exported a new Word copy.',None
@@ -80,13 +95,15 @@ def document(con,args):
         if op=='append':
             text=bounded(old['text']+text)
     preview=('Original\n'+old['title']+'\n'+old['text']+'\n\n' if old else '')+'Proposed\n'+title+'\n'+text
-    review(op.capitalize()+' in '+kind.title()+'?',preview)
+    review(op.capitalize()+' in '+kind.title()+'?',preview,owned=owned)
     if old:
         stamp=now()
         cursor=con.execute('UPDATE '+table+' SET title=?,text=?,updated=? WHERE id=? AND text=? AND title=? AND updated=?',
                            (title,text,stamp,old['id'],old['text'],old['title'],old['updated']))
         if cursor.rowcount!=1:
             raise ValueError('The item changed. Read it again.')
+        if owned:
+            provenance([kind,old['id']],permissions.digest(dict(id=old['id'],title=title,text=text,updated=stamp)),True)
         reversal=dict(kind=kind,old=old,expected=digest(json.dumps([title,text,stamp]).encode()))
         return 'Saved '+old['id'],reversal
     if kind=='notes':
@@ -94,6 +111,8 @@ def document(con,args):
     else:
         item=word_document.dispatch(con,'new',{},None,None)
         word_document.dispatch(con,'save',dict(id=item['id'],title=title,text=text),None,None)
+    row=con.execute('SELECT * FROM '+table+' WHERE id=?',(item['id'],)).fetchone()
+    provenance([kind,item['id']],permissions.digest(dict(row)),True)
     return 'Created '+item['id'],None
 
 
@@ -147,7 +166,13 @@ def manage(args):
         message=files(args)
         return message,dict(kind='move',path=args['destination'],destination=path,identity=identity(meta))
     if op in ('list','create','mkdir'):
-        return files(args),None
+        message=files(args)
+        if op=='create':
+            with directory(fields[:-1]) as src:
+                data,meta=snapshot(src,fields[-1])
+                if data==args['text'].encode():
+                    provenance(['file',path],permissions.digest([identity(meta),digest(data)]),True)
+        return message,None
     if op not in ('read','replace','append','copy') or len(fields)<2:
         raise ValueError('Choose an item in Files.')
     expect(args,{'operation','path'}|({'destination'} if op=='copy' else set() if op=='read' else {'text'}))
@@ -157,6 +182,8 @@ def manage(args):
         raise ValueError('Choose a text, Markdown, CSV or Word file.')
     with directory(fields[:-1]) as src:
         data,meta=snapshot(src,name)
+        owned=provenance(['file',path],permissions.digest([identity(meta),digest(data)]))
+        item='created' if owned else permissions.digest(identity(meta)[:2])
         if suffix=='.docx' and op=='read':
             if meta.st_size>16*1024*1024:
                 raise ValueError('Choose a Word file under 16 MiB.')
@@ -166,19 +193,22 @@ def manage(args):
                     if identity(os.fstat(f.fileno()))!=identity(meta): raise ValueError('File changed.')
                     staged.write_bytes(f.read(meta.st_size))
                 text=word_document.document_text(staged)
-            return share(text),None
+            return share(text,file=item),None
         if len(data)>LIMIT or suffix=='.docx':
             raise ValueError('Choose a plain text file up to 32 KiB, or export Word as a new copy.')
         old=bounded(data.decode('utf-8'))
         if op=='read':
-            return share(path+'\n\n'+old),None
+            return share(path+'\n\n'+old,file=item),None
         if op=='copy':
             return files(dict(operation='create',path=args['destination'],text=old)),None
         if fields[0]=='Chats':
             raise ValueError('Chat transcripts are read-only.')
         new=bounded((old if op=='append' else '')+args['text'])
-        review('Save changes to '+path+'?', 'Original\n'+old+'\n\nProposed\n'+new)
+        review('Save changes to '+path+'?', 'Original\n'+old+'\n\nProposed\n'+new,file=item,owned=owned)
         write_checked(src,name,digest(data),new.encode())
+        if owned:
+            saved,meta=snapshot(src,name)
+            if saved==new.encode(): provenance(['file',path],permissions.digest([identity(meta),digest(saved)]),True)
         return 'Saved '+path,dict(kind='file',path=path,old=old,expected=digest(new.encode()))
 
 
@@ -186,14 +216,14 @@ def reverse(con,data):
     kind=data['kind']
     if kind=='move':
         a,b=parts(data['path']),parts(data['destination'])
-        review('Move back without overwriting?',data['path']+'\nTo\n'+data['destination'])
+        review('Move back without overwriting?',data['path']+'\nTo\n'+data['destination'],undo=data['path'])
         with directory(a[:-1]) as src,directory(b[:-1]) as dst:
             _,meta=snapshot(src,a[-1])
             if identity(meta)!=data['identity']: raise ValueError('File changed since the move.')
             move_new(src,a[-1],dst,b[-1])
     elif kind=='file':
         a=parts(data['path'])
-        review('Restore the earlier file?',data['path']+'\n\n'+data['old'])
+        review('Restore the earlier file?',data['path']+'\n\n'+data['old'],undo=data['path'])
         with directory(a[:-1]) as fd:
             write_checked(fd,a[-1],data['expected'],data['old'].encode())
     elif kind in ('word','notes'):
@@ -202,7 +232,7 @@ def reverse(con,data):
         row=con.execute('SELECT title,text,updated FROM '+table+' WHERE id=?',(old['id'],)).fetchone()
         if not row or digest(json.dumps(list(row)).encode())!=data['expected']:
             raise ValueError('This document has changed since the edit.')
-        review('Restore the earlier '+kind.title()+' version?',old['title']+'\n'+old['text'])
+        review('Restore the earlier '+kind.title()+' version?',old['title']+'\n'+old['text'],undo=kind+'/'+old['id'])
         if con.execute('UPDATE '+table+' SET title=?, text=?,updated=? WHERE id=? AND title=? AND text=? AND updated=?',
                        (old['title'],old['text'],now(),old['id'],*row)).rowcount!=1:
             raise ValueError('Document changed during review.')

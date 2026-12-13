@@ -148,6 +148,10 @@ class Connection(unittest.TestCase):
             params=dict(provider='chatgpt', account=key, text='what section?', app='settings',
                         visible=['settings','notes','unexpected'],section='Display')
             conversation.dispatch(con,'ask',params)
+            self.assertNotIn('Current section: Display',client.call_args.args[1]['text'])
+            import permissions
+            permissions.persist(con,key,permissions.Rule('app_names'))
+            conversation.dispatch(con,'ask',params)
             self.assertIn('Current section: Display',client.call_args.args[1]['text'])
             self.assertNotIn('unexpected',client.call_args.args[1]['text'])
         con.close()

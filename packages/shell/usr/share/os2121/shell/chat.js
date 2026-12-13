@@ -102,7 +102,7 @@ window.MagChat = (() => {
     box.append(c.el('h3','Resume a task'),c.el('p','Last 12 ChatGPT tasks on this account. Reopens the conversation and its saved layout.','drawer-note'));
     for(const t of tasks)box.append(c.list(t.title,new Date(t.created).toLocaleString(),()=>restoreTask(c,t)));
     box.append(c.button('Clear recent tasks',async()=>{
-      await c.call('chat.clearTasks',{provider:'chatgpt',account:tasks[0].account});
+      if(!await c.call('chat.clearTasks',{provider:'chatgpt',account:tasks[0].account}))return;
       box.replaceChildren();c.notify('Recent tasks cleared. Saved conversations remain in Files.');
     }));
   }
@@ -132,6 +132,7 @@ window.MagChat = (() => {
       }
       if(provider==='chatgpt' && info?.connected && info.account){
         const access=await ctx.call('access.setup',{account:info.account});
+        if(access?.temporary)window.magnesiumPermissions(access.temporary);
         if(access?.context===false){
           if(includeScreen)throw Error('Enable screen and app context in Settings → Privacy → AI access.');
           visual=false;display='';

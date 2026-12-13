@@ -60,11 +60,11 @@ class ScreenService:
 
     def status(self, provider):
         with self.lock:
-            if self.until and time.monotonic() >= self.until:
+            if self.until and time.clock_gettime(time.CLOCK_BOOTTIME) >= self.until:
                 self.reset()
             if self.provider != provider:
                 return dict(mode='',remaining=0,frames=0)
-            return dict(mode=self.mode,remaining=max(0,math.ceil(self.until-time.monotonic())),
+            return dict(mode=self.mode,remaining=max(0,math.ceil(self.until-time.clock_gettime(time.CLOCK_BOOTTIME))),
                         frames=self.frames,grant=self.generation)
 
     def check(self, con, provider):
@@ -114,7 +114,7 @@ class ScreenService:
                 raise ValueError('The sharing session changed. Ask again.')
             self.reset()
             self.mode, self.provider = mode, provider
-            self.until = time.monotonic()+DURATION
+            self.until = time.clock_gettime(time.CLOCK_BOOTTIME)+DURATION
             return self.status(provider)
 
     def verify(self, con, provider, grant, mode):

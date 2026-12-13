@@ -598,5 +598,9 @@ window.MagWork = (() => {
     if(doc.title===fresh.title&&doc.text===fresh.text)return false;
     Object.assign(notebook,fresh);return true;
   }
-  return {reloadSaved,solve,render,currentSelection,currentFolder:()=>folder,showChats,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection,openSelectedFile};
+  function saved(app){
+    return app==='notes'? !noteError&&savedRevision===noteRevision :
+      app==='files'&&![...liveDrafts.values()].some(draft=>draft.dirty);
+  }
+  return {saved,reloadSaved,solve,render,currentSelection,currentFolder:()=>folder,showChats,parseCsv,calculate,sanitizeRecipe,workspaceSelection,restoreSelection,openSelectedFile};
 })();
