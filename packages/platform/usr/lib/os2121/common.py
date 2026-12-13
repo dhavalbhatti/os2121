@@ -16,7 +16,7 @@ RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 
 FINISHES = ('magnesium', 'magnesium-matte', 'storm-matte', 'snow', 'space', 'storm')
 SCALES = ('auto', '1', '1.25', '1.33', '1.5', '1.75', '2', '2.66', '4')
 PROVIDERS = ('chatgpt', 'claude', 'gemini')
-DEFAULTS = dict(workspace='', finish='magnesium', scale='auto', onboarded=False, lastApp='', lastNote='', layout=[], pins=[], classic=False, contrast=False, largeText=False, motion=True, voiceLanguage='auto', voiceReview=False, extensions={}, customApps=[], appData={})
+DEFAULTS = dict(workspace='', accessPreset='', finish='magnesium', scale='auto', onboarded=False, lastApp='', lastNote='', layout=[], pins=[], classic=False, contrast=False, largeText=False, motion=True, voiceLanguage='auto', voiceReview=False, extensions={}, customApps=[], appData={})
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds')
@@ -70,6 +70,7 @@ def states(con):
 
 def set_setting(con, key, value, *, snapshot=True):
     valid = (key == 'finish' and value in FINISHES or
+             key == 'accessPreset' and value in ('essential','balanced','advanced') or
              key == 'scale' and value in SCALES or
              key in ('onboarded', 'motion', 'voiceReview', 'classic', 'contrast', 'largeText') and isinstance(value, bool) or
              key == 'voiceLanguage' and value in ('auto','en','hi','gu') or

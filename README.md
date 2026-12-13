@@ -2,6 +2,19 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.6.0-1 · Security & Privacy, Chromium and Eclipse
+
+Save your work, install from Hub → System → Updates and restart once. The shield opens Settings → Security & Privacy. Use Ctrl + Alt + Esc to stop AI work and temporary access.
+
+- Review AI permissions, block individual Magnesium apps or Chromium, control microphone and screen access and choose how long to keep security events. Existing restrictions still apply. First sign-in offers Essential, Balanced and Advanced choices.
+- Use Pause, Disable or Lock down AI to prevent new requests. A detected remote Linux login for the same user suspends AI until the session ends and you verify locally. Review familiar networks and security history in Settings. Local account verification protects persistent permissions and sensitive changes.
+- Close any old blocked setup tab. Choose Browser Access, check the selected sites and actions, and confirm in Chromium. The extension now opens its own options page. If it does not appear, click the OS2121 extension icon or open its Options within ten minutes. Private windows stay excluded.
+- Eclipse restores the reference wordmark, spacing, wallpaper grid and command bar proportions. The rails adapt to your display. Classic recovery remains available.
+
+Stopping cannot undo completed actions, recall submitted data or close independent remote sessions. Network recognition is a local hint. It cannot identify a person, detect every remote desktop tool or secure a compromised host. This release uses the local Linux account for verification. It does not enroll phones or passkeys.
+
+The OS2121 security and browser packages can be updated independently. The platform and agent packages provide identical copies for updaters that only stage the old package names. Keep Chromium security updates enabled. The existing Chromium extension ID and optional HTTPS permissions are unchanged. The packaged extension uses Debian Chromium’s unpacked extension mechanism until a matching extension signing key is available.
+
 ## Magnesium 0.5.5-1 · Intelligent Browser Access
 
 Save your work, install from Hub → System → Updates and restart once. Sign in to the ChatGPT desktop bar. Open Settings → Privacy → Browser Access if you skipped the invitation.

@@ -257,6 +257,10 @@ def handle(provider,request):
     if not isinstance(request,dict) or not isinstance(request.get('arguments'),dict):
         raise ValueError('Invalid action')
     op=request.get('op');args=request['arguments'];label=PROVIDERS[provider][0]
+    if provider!='chatgpt':
+        import security60
+        with contextlib.closing(security60.database()) as con:
+            security60.authorize(con,security60.identity(provider),op,args,verify=True)
     if op=='auth_browser' and set(args)=={'url'} and valid_auth(provider,args['url']):
         domain=urlsplit(args['url']).hostname
         if not consent(label,f'Open {domain} in your {label} browser profile for account authorization?'):
@@ -340,6 +344,10 @@ def serve_prompt(provider):
     if not has_client(provider):
         raise ValueError("Connect the desktop assistant once before sending a prompt.")
     request = json.load(sys.stdin)
+    import security60
+    with contextlib.closing(security60.database()) as con:
+        subject=security60.identity(provider,request.get('account',''))
+        security60.check(con,subject,{'screen','context'} if request.get('frame') or request.get('screen') else set())
     prompt = request['text']
     if not isinstance(prompt, str) or not prompt or len(prompt) > 60000 or '\x00' in prompt:
         raise ValueError('Check the length of your message.')
@@ -370,6 +378,7 @@ def serve_prompt(provider):
         if provider == 'chatgpt':
             from controller import Controller
             controller=Controller(request.get('account',''),bridge=True)
+            controller.disclosure=bool(image or request.get('reviewedContext'))
             def reviewed(who, action):
                 info=chatgpt_auth.status()
                 if not info['connected'] or info['account']!=request.get('account'):
@@ -469,6 +478,10 @@ def main():
             p.add_argument('feature',nargs='?',default='chat')
     actions.add_parser('status')
     args=parser.parse_args()
+    if args.action in ('client','assistant'):
+        import security60
+        with contextlib.closing(security60.database()) as con:
+            security60.check(con,args.provider if args.provider!='chatgpt' else '')
     if getattr(args, 'provider', None) == 'chatgpt' and args.action != 'open':
         try:
             if args.action == 'prompt':

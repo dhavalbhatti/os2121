@@ -15,7 +15,7 @@ const tabs=[currentTab,{id:8,url:'https://test.invalid/hidden',incognito:true},{
 window.chrome={extension:{},storage:{local:{get:async()=>({})}},
   runtime:{onStartup:event,onInstalled:event,onMessage:event},alarms:{onAlarm:event},
   permissions:{contains:async()=>permitted,onRemoved:event},
-  windows:{getAll:async()=>[{id:1}],get:async()=>({id:1,type:'normal'}),update:async()=>{}},
+  windows:{onCreated:event,getAll:async()=>[{id:1}],get:async()=>({id:1,type:'normal'}),update:async()=>{}},
   tabs:{onRemoved:event,get:async id=>tabs.find(t=>t.id===id),query:async()=>tabs,create:async arg=>{calls.push(arg);return {id:10}},
         remove:async id=>calls.push({id}),update:async(id,arg)=>calls.push(arg)},
   scripting:{executeScript:async({target,func,args})=>[{result:await func(...args),documentId:doc}]}};
@@ -48,6 +48,12 @@ with sync_playwright() as pw:
         assert result['ok'],result
         assert not apply(req,pre['ticket'])['ok']
         return result['content']
+    p.evaluate('''()=>{chrome.runtime.sendNativeMessage=async()=>({ok:true,nonce:'a'.repeat(32)});
+          chrome.runtime.openOptionsPage=async()=>window.optionsCount=(window.optionsCount||0)+1}''')
+    assert p.evaluate("magAccess.offer()") and p.evaluate("magAccess.offer()")
+    assert p.evaluate("optionsCount===1")
+    p.evaluate("()=>{chrome.runtime.sendNativeMessage=async()=>({ok:true})}")
+    assert not p.evaluate('magAccess.offer(true)')
     content=run('read')
     assert 'Search results' in content and 'private draft' not in content and 'OTP' not in content
     ids=dict(re.findall(r'^(link|field|button) ([a-f0-9]{32}) ',content,re.M))

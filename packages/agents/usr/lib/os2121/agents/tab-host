@@ -10,6 +10,22 @@ import sys
 import time
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from intelligence import tab_socket
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from contextlib import closing
+import chatgpt_auth
+from common import database,states
+from screen_service import unlocked
+import security60
+
+
+def permission():
+    info=chatgpt_auth.status()
+    if not info['connected'] or not unlocked():raise ValueError('Session ended')
+    subject=security60.identity('chatgpt',info['account'])
+    with closing(database()) as con:
+        if states(con)['workspace']!='chatgpt':raise ValueError('Workspace changed')
+        return subject,security60.check(con,subject,('browser','chromium'))
+
 
 def read_exact(n):
     data=b''
@@ -22,7 +38,7 @@ def read_exact(n):
         data+=block
     return data
 
-def relay(client):
+def relay(client,granted):
     if struct.unpack('3i',client.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[1]!=os.getuid():
         return
     client.settimeout(3)
@@ -30,12 +46,14 @@ def relay(client):
         line=f.readline(16384)
     if not line.endswith(b'\n') or json.loads(line).get('operation') not in ('read','up','down','follow','find','selection','headings','fill_search'):
         return
+    if permission()!=granted:return
     sys.stdout.buffer.write(struct.pack('=I',len(line))+line)
     sys.stdout.buffer.flush()
     size=struct.unpack('=I',read_exact(4))[0]
     if not 0<size<=120000:
         raise ValueError()
     answer=json.loads(read_exact(size))
+    if permission()!=granted:return
     client.sendall(json.dumps(answer).encode()+b'\n')
 
 def main():
@@ -43,6 +61,7 @@ def main():
         if len(sys.argv)<2 or sys.argv[1] not in json.load(f)['allowed_origins']:
             return
     os.umask(0o077)
+    granted=permission()
     path=tab_socket()
     path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
@@ -57,10 +76,10 @@ def main():
                 if 0 in ready: break
                 if server in ready:
                     client,_=server.accept()
-                    with client: relay(client)
+                    with client: relay(client,granted)
         finally:
             if path.exists() and path.stat().st_ino==inode: path.unlink()
 
 if __name__=='__main__':
     try: main()
-    except (KeyError,ValueError,OSError,EOFError): pass
+    except (KeyError,ValueError,OSError,EOFError,chatgpt_auth.Problem): pass

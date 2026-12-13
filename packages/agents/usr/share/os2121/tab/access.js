@@ -217,8 +217,29 @@ const magAccess=(()=>{
       p.postMessage({type:'hello',profile});
     }catch{port=null;chrome.alarms.create(alarm,{delayInMinutes:1})}finally{starting=false}
   }
-  chrome.runtime.onStartup.addListener(connect);
-  chrome.runtime.onInstalled.addListener(connect);
+  // A regular window is the wake-up signal. Only a pending, unexpired
+  // request from the unlocked local account can open our own options.
+  let opening=null,offered='';
+  function offer(manual=false){
+    if(chrome.extension.inIncognitoContext)return Promise.resolve(false);
+    if(opening)return opening;
+    opening=(async()=>{
+      try{
+        const cfg=await chrome.runtime.sendNativeMessage(host,{type:'pending'});
+        if(!cfg?.ok||!/^[a-f0-9]{32}$/.test(cfg.nonce||''))return false;
+        if(manual||offered!==cfg.nonce){
+          await chrome.runtime.openOptionsPage();
+          offered=cfg.nonce;
+          try{await chrome.runtime.sendMessage({type:'refreshSetup',nonce:cfg.nonce})}catch{}
+        }
+        return true;
+      }catch{return false}
+    })().finally(()=>{opening=null});
+    return opening;
+  }
+  chrome.windows.onCreated.addListener(w=>{if(!w.incognito&&w.type==='normal')offer()});
+  chrome.runtime.onStartup.addListener(()=>{offer();connect()});
+  chrome.runtime.onInstalled.addListener(()=>{offer();connect()});
   chrome.alarms.onAlarm.addListener(a=>{if(a.name===alarm)connect()});
   chrome.tabs.onRemoved.addListener(tabId=>{
     for(const [token,t] of tabs)if(t.id===tabId)tabs.delete(token);
@@ -226,11 +247,11 @@ const magAccess=(()=>{
   });
   chrome.permissions.onRemoved.addListener(()=>{reset();if(port&&checks)report(port)});
   chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
-    if(sender.id!==chrome.runtime.id||sender.url?.split('#')[0]!==chrome.runtime.getURL('setup.html'))return;
+    if(!['paired','removed'].includes(msg?.type)||sender.id!==chrome.runtime.id||sender.url?.split('#')[0]!==chrome.runtime.getURL('setup.html'))return;
     reset();port?.disconnect();port=null;checks=null;
     if(msg.type==='paired')connect();
     reply(true);
   });
   connect();
-  return {handle,reset,probe};
+  return {handle,reset,probe,offer};
 })();

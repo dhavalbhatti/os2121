@@ -5,7 +5,7 @@ window.MagBrowser=(()=>{
   const modes={once:'Ask every time',ten:'Offer 10 minutes',always:'Allow until revoked'};
   const checks={extension:'Extension',native:'Desktop connection',tabs:'Tab creation',navigation:'Navigation',interaction:'Test page controls',permissions:'Website permissions',appearance:'Theme configuration'};
   async function offer(c){
-    if(c.state.workspace!=='chatgpt'||!c.state.onboarded)return;
+    if(c.state.workspace!=='chatgpt'||!c.state.onboarded||c.state.accessPreset==='essential')return;
     try{
       const cfg=await c.call('access.browser',{operation:'status'});
       if(cfg?.state==='new'&&!cfg.blocked&&(!c.panelName()||c.panelName()==='chat'))c.panel('browser','Welcome');
@@ -21,7 +21,7 @@ window.MagBrowser=(()=>{
       box.append(note('Sign in to ChatGPT to set up this browser.'),button('Open chat',()=>panel('chat')));return;
     }
     if(!box.isConnected||!cfg?.account)return;
-    if(cfg.blocked){box.append(note('Enable Chromium requests under Privacy → AI access first.'));return}
+    if(cfg.blocked){box.append(note('Check the Chromium and workspace blocks in Security & Privacy → Applications and input, then allow Chromium requests under AI access.'));return}
     const account=cfg.account;
     const end=async action=>{
       await call('access.browser',{account,operation:action});
@@ -67,7 +67,7 @@ window.MagBrowser=(()=>{
       box.append(group(button('Change access',options),button('Refresh',()=>panel('browser')),button('Revoke access',()=>end('disable'))),
         note('Revoking stops this account immediately. To remove the extension’s site permissions for every account, use its options in Chromium.'));
     }else if(cfg.state==='pending'){
-      box.append(el('h3','Finish in Chromium'),note('Approve your selection in the setup tab within ten minutes. If the tab is unavailable, restart Chromium and try again.'),
+      box.append(el('h3','Finish in Chromium'),note('Look for Browser Access in the new Chromium window. If it did not appear, click the OS2121 extension icon or open its Options within ten minutes. You can close the old blocked tab.'),
         group(button('Check connection',()=>panel('browser')),button('Start again',options),button('Cancel',()=>end('disable'))));
     }else options();
     if(c.canShare())d.append(button('Share a screen view instead',()=>panel('chat','screen')));
@@ -78,6 +78,7 @@ window.MagBrowser=(()=>{
     window.magnesiumBrowserActivity=active=>{
       clearTimeout(timer);
       b.hidden=!active;
+      document.documentElement.classList.toggle('browser-running',Boolean(active));
       if(active)timer=setTimeout(()=>window.magnesiumBrowserActivity(false),185000);
     };
     b.onclick=c.invoke(async()=>{

@@ -143,7 +143,7 @@ window.MagChat = (() => {
         const access=await ctx.call('access.setup',{account:info.account});
         if(access?.temporary)window.magnesiumPermissions(access.temporary);
         if(access?.context===false){
-          if(includeScreen||reviewed)throw Error('Enable screen and app context in Settings → Privacy → AI access.');
+          if(includeScreen||reviewed)throw Error('Enable screen and app context in Settings → Security & Privacy → AI access.');
           visual=false;display='';
         }
         await MagWord.flush(ctx);

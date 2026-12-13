@@ -8,6 +8,7 @@ from contextlib import closing
 from urllib.parse import quote_plus,urlsplit
 
 import ai_access
+import security60
 from common import RUNTIME,database,launch,note_event,states
 
 IDENTITY='aiggicneimafidjcmhfekfmfaaiahfcf'
@@ -17,7 +18,7 @@ ACTIONS={'open':('launch','open'),'search':('search',),'read':('read','headings'
          'tabs':('tabs','switch','close'),'forms':('fill',)}
 ENGINES={'google':'https://www.google.com/search?q=', 'yahoo':'https://search.yahoo.com/search?p=',
          'youtube':'https://www.youtube.com/results?search_query='}
-ERROR='Open Settings → Privacy → Browser Access to connect Chromium.'
+ERROR='Open Settings → Security & Privacy → Browser Access to connect Chromium.'
 TOKEN=re.compile('[a-f0-9]{32}')
 HOST=re.compile(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
 
@@ -66,7 +67,9 @@ def connected(path):
 
 
 def manage(con,account,action,params,desktop):
-    blocked='browser' in ai_access.policy(con,account)['blocked']
+    subject=security60.identity('chatgpt',account)
+    blocked=bool({'browser','chromium','provider'}.intersection(security60.disabled(con,subject)))
+    if action=='connect':security60.check(con,subject,('browser','chromium'))
     if action in ('disable','later'):
         if action=='disable':desktop.revoke()
         clear(con,account)
@@ -83,7 +86,8 @@ def manage(con,account,action,params,desktop):
         store(con,account,dict(state='pending',mode=mode,sites=sites,caps=sorted(set(caps)),
                                nonce=nonce,until=time.time()+600))
         con.commit()
-        launch(['chromium','--no-first-run','--new-tab',SETUP+'#'+nonce])
+        # The extension opens its own private options page. No setup token in browser history.
+        launch(['chromium','--no-first-run','--new-window'])
     elif action!='status':raise ValueError('Unknown browser setting.')
     cfg=load(con,account)
     result={k:cfg[k] for k in ('state','caps','mode','sites') if k in cfg}
@@ -96,12 +100,22 @@ def manage(con,account,action,params,desktop):
     return dict(result,account=account,blocked=blocked)
 
 
+def pending(con,account):
+    security60.check(con,security60.identity('chatgpt',account),('browser','chromium'))
+    cfg=load(con,account)
+    if (cfg['state']!='pending' or cfg.get('until',0)<=time.time() or states(con)['workspace']!='chatgpt'
+            or 'browser' in ai_access.policy(con,account)['blocked']):
+        return {}
+    return {'nonce':cfg['nonce']}
+
+
 def pair(con,account,request):
+    security60.check(con,security60.identity('chatgpt',account),('browser','chromium'))
     cfg=load(con,account)
     if (states(con)['workspace']!='chatgpt' or 'browser' in ai_access.policy(con,account)['blocked']
             or cfg.get('state')!='pending' or cfg['until']<time.time()
             or request.get('nonce')!=cfg['nonce']):
-        raise ValueError('Setup expired or the account changed. Start again in Settings → Privacy.')
+        raise ValueError('Setup expired or the account changed. Start again in Settings → Security & Privacy.')
     if request['type']=='pair':
         profile=request['profile']
         if not TOKEN.fullmatch(profile) or request.get('sites')!=cfg['sites']:
@@ -148,18 +162,22 @@ def exchange(path,payload,timeout=15):
 
 
 def execute(account,args,valid,approve):
+    args=args.copy()
+    review=args.pop('_review',None)=='required'
     cap,cmd=parse(args)
     op=cmd['operation']
     with closing(database()) as con:
+        subject=security60.identity('chatgpt',account)
+        revision=security60.authorize(con,subject,'browser',args)
         cfg=load(con,account)
         if cfg['state']!='paired':raise ValueError(ERROR)
-        if cap not in cfg['caps']:raise ValueError('This browser action is disabled in Settings → Privacy → Browser Access.')
+        if cap not in cfg['caps']:raise ValueError('This browser action is disabled in Settings → Security & Privacy → Browser Access.')
         if 'tab' in cmd and 'tabs' not in cfg['caps']:
             raise ValueError('Enable tab management first.')
         if op in ('fill','click','follow') and 'read' not in cfg['caps']:
             raise ValueError('Enable reading before choosing page controls.')
         def check():
-            if (not valid() or states(con)['workspace']!='chatgpt' or cfg!=load(con,account)
+            if (not valid() or security60.authorize(con,subject,'browser',args)!=revision or states(con)['workspace']!='chatgpt' or cfg!=load(con,account)
                     or 'browser' in ai_access.policy(con,account)['blocked']):
                 raise ValueError('Browser Access ended. No further actions allowed.')
         check()
@@ -184,11 +202,12 @@ def execute(account,args,valid,approve):
         if destination:public_url(destination)
         level=cfg['mode']
         if op=='fill' and level=='always':level='ten'
-        if (op in ('click','close','back','forward','reload') or preview.get('confirm')
+        if (review or op in ('click','close','back','forward','reload') or preview.get('confirm')
                 or (destination and cfg['sites']!=['*'] and public_url(destination) not in cfg['sites'])):
             level='once'
         if level!='always':
             detail=preview.get('detail',op)[:1200]
+            if review:detail='This task has accessed other content. Review what will go to the website.\n'+detail
             if destination:detail+='\n'+destination
             if len(detail)>3400:raise ValueError('Review this destination manually.')
             if op=='fill':detail+='\nText to enter (the site may receive it immediately)\n'+cmd['value']

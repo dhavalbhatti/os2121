@@ -7,6 +7,7 @@ import sqlite3
 import uuid
 
 import ai_access
+import security60
 from awareness import preference
 from common import database,states
 from device_controls import device
@@ -56,6 +57,7 @@ def library(con,args):
 
 class Controller:
     def __init__(self,account,*,bridge=False):
+        self.disclosure=False
         self.bridge=bridge
         self.account=account
         self.task=uuid.uuid4().hex[:12]
@@ -63,7 +65,7 @@ class Controller:
     def check(self,con,scope,available):
         if not available(): raise ValueError('Desktop session changed.')
         if scope in ai_access.policy(con,self.account)['blocked']:
-            raise ValueError('This action is off in Settings → Privacy → AI access.')
+            raise ValueError('This action is off in Settings → Security & Privacy → AI access.')
         if scope=='context' and not preference({'provider':'chatgpt'}):
             raise ValueError('Screen awareness is off.')
 
@@ -74,6 +76,7 @@ class Controller:
             with closing(database()) as con:
                 for s in steps:
                     self.check(con,scope_for(s['tool'],s['arguments'].get('operation')),available)
+                    security60.authorize(con,security60.identity('chatgpt',self.account),s['tool'],s['arguments'])
             response=host(dict(op='permission_plan',arguments={'steps':steps}))
             if not response.get('ok'): return response
             mode=response['message']
@@ -119,8 +122,13 @@ class Controller:
                 if tool in enums and enums[tool] and operation not in enums[tool]:
                     raise ValueError('Unsupported desktop operation.')
                 label=tool.replace('_',' ')+(' · '+operation.replace('_',' ') if operation in enums.get(tool,()) else '')
+                subject=security60.identity('chatgpt',self.account)
+                self.check(con,scope,available)
+                revision=security60.authorize(con,subject,tool,args,verify=self.bridge)
                 def verify():
                     self.check(con,scope,available)
+                    if revision!=security60.authorize(con,subject,tool,args):
+                        raise ValueError('Access changed during the task. Ask again.')
                     if (tool=='library' and operation=='search') or (tool=='activity' and operation=='undo'):
                         self.check(con,'documents',available)
                     if tool=='workspace' and operation in ('project_open','project_save'):
@@ -142,17 +150,22 @@ class Controller:
                         raise ValueError('Use bounded text arguments.')
                 if tool!='activity':
                     with con: step=ai_access.record(con,self.account,self.task,label,'Unconfirmed')
+                if tool in ('documents','manage_files','read_active_app','share_selected_text','library','activity','browser_tab') or (tool=='workspace' and operation=='live'):
+                    self.disclosure=True
                 result,inverse=self.apply(con,tool,operation,args,host)
                 if not result.get('ok'):
                     con.rollback()
                 verify()
                 with con:
-                    ai_access.finish(con,self.account,step,'Completed' if result.get('ok') else 'Stopped',inverse)
+                    outcome='Completed' if result.get('ok') else 'Stopped'
+                    ai_access.finish(con,self.account,step,outcome,inverse)
+                    security60.audit(con,subject,label,outcome)
                 return result
             except Exception as exc:
                 con.rollback()
                 try:
                     with con:
+                        security60.audit(con,security60.identity('chatgpt',self.account),label,'Blocked')
                         if step: ai_access.finish(con,self.account,step,'Stopped')
                         else: ai_access.record(con,self.account,self.task,label,'Stopped')
                 except (ValueError,sqlite3.Error): pass
@@ -166,6 +179,8 @@ class Controller:
 
     def apply(self,con,tool,op,args,host):
         inverse=None
+        if tool=='browser' and self.disclosure and op in ('open','search','fill','follow','click'):
+            return host(dict(op=tool,arguments=dict(args,_review='required'))),None
         if tool=='manage_files':
             message,inverse=manage(args)
         elif tool=='documents':

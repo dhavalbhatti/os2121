@@ -119,14 +119,14 @@ class ScreenTests(unittest.TestCase):
 
     def test_launcher_passes_image_in_memory_without_vendor_installer(self):
         image = base64.b64encode(b'\xff\xd8fixture\xff\xd9').decode()
-        inp = json.dumps({'account':'abc','text':'current view','frame':image})
+        inp = json.dumps({'account':'a'*32,'text':'current view','frame':image})
         self.enterContext(patch.object(launcher.chatgpt_auth,'status',return_value={'connected':True}))
         self.enterContext(patch.object(launcher,'service',side_effect=AssertionError('CLI launched')))
         self.enterContext(patch.object(sys,'stdin',io.StringIO(inp)))
         with patch.object(launcher.chatgpt,'ask',return_value='fixture answer') as ask, redirect_stdout(io.StringIO()) as out:
             launcher.serve_prompt('chatgpt')
         ask.assert_called_once()
-        self.assertEqual(ask.call_args.args[:3],('abc','current view',image))
+        self.assertEqual(ask.call_args.args[:3],('a'*32,'current view',image))
         # The turn-scoped handler must check account continuity before a tool runs.
         with patch.object(launcher.chatgpt_auth,'status',return_value={'connected':True,'account':'different'}):
             self.assertFalse(ask.call_args.args[3]('chatgpt',dict(op='open_app',arguments={'app':'notes'}))['ok'])

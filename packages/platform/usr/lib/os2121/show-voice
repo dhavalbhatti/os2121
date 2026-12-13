@@ -6,6 +6,6 @@ from gi.repository import Gio, GLib
 try:
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
     bus.call_sync('com.os2121.Magnesium', '/com/os2121/Magnesium', 'com.os2121.Magnesium.Actions',
-                  'ShareScreen' if sys.argv[1:]==['--screen'] else 'ShowVoice', None, None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
+                  'StopAI' if sys.argv[1:]==['--stop-ai'] else 'ShareScreen' if sys.argv[1:]==['--screen'] else 'ShowVoice', None, None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
 except GLib.Error:
     raise SystemExit(1)

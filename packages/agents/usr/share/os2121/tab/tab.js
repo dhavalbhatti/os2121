@@ -88,6 +88,7 @@ async function handle(share, request) {
   }
 }
 chrome.action.onClicked.addListener(async tab=>{
+  if(!tab.incognito && await magAccess.offer(true))return;
   const again=current?.id===tab.id;
   stop();
   if(again)return;

@@ -26,6 +26,7 @@ PROVIDERS = {'chatgpt': 'ChatGPT', 'claude': 'Claude', 'gemini': 'Gemini'}
 XML = '''<node><interface name="com.os2121.Magnesium.Actions">
   <method name="ShowVoice"/>
   <method name="ShareScreen"/>
+  <method name="StopAI"/>
   <method name="Request">
     <arg type="s" direction="in" name="provider"/>
     <arg type="s" direction="in" name="action"/>
@@ -149,12 +150,15 @@ class DesktopActions:
             raise RuntimeError('Unable to register desktop action acknowledgements.')
 
     def login_event(self, connection, sender, path, interface, member, params, *unused):
+        def cutoff():
+            import security60
+            security60.stop(self)
         if member=='Lock':
-            self.revoke()
+            cutoff()
         elif member=='PropertiesChanged':
             kind,properties,_=params.unpack()
             if kind=='org.freedesktop.login1.Session' and (properties.get('LockedHint') or properties.get('Active') is False):
-                self.revoke()
+                cutoff()
 
     def revoke(self):
         with self.guard:
@@ -191,7 +195,7 @@ class DesktopActions:
         label = Gtk.Label(label=question, xalign=0, wrap=True)
         box.pack_start(label, False, False, 0)
         if routine:
-            box.pack_start(Gtk.Label(label='Session access lets this ChatGPT account open, tile and minimize built-in apps and show the desktop until you lock, switch accounts or revoke it under Settings → Privacy.',wrap=True,xalign=0),False,False,0)
+            box.pack_start(Gtk.Label(label='Session access lets this ChatGPT account open, tile and minimize built-in apps and show the desktop until you lock, switch accounts or revoke it under Settings → Security & Privacy.',wrap=True,xalign=0),False,False,0)
         if body is not None:
             dialog.set_default_size(560, 360)
             scroller = Gtk.ScrolledWindow()
@@ -241,7 +245,7 @@ class DesktopActions:
         if 'ten' in choices or 'always' in choices:
             info.append('\nReusable access for this ChatGPT account covers')
             info.extend('• '+s for s in dict.fromkeys(r.description for _,r,_ in steps))
-            info.append('Manage or revoke in Settings → Privacy → AI access.')
+            info.append('Manage or revoke in Settings → Security & Privacy → AI access.')
         for n,(_,_,pair) in enumerate(steps,1):
             if pair[1]:
                 if batch: info.append('\nStep '+str(n)+' · '+pair[0])
@@ -262,10 +266,25 @@ class DesktopActions:
             win.show_all()
             win.present()
             answer=win.run()
-            return choices[answer-1] if 0<answer<=len(choices) else 'deny'
+            decision=choices[answer-1] if 0<answer<=len(choices) else 'deny'
         finally:
             GLib.source_remove(timer)
             win.destroy()
+        if decision=='always':
+            # Run polkit outside GTK, keeping Lock and StopAI responsive.
+            from security60 import verify_owner
+            from threading import Thread
+            from concurrent.futures import Future
+            done=Future()
+            loop=GLib.MainLoop()
+            def verify():
+                try:done.set_result(verify_owner())
+                except Exception as exc:done.set_exception(exc)
+                finally:GLib.idle_add(loop.quit)
+            Thread(target=verify,daemon=True).start()
+            loop.run()
+            done.result()
+        return decision
 
     def permit(self,account,sender,valid,action,args,question='',body=''):
         from permissions import classify,canonical
@@ -350,6 +369,7 @@ class DesktopActions:
                 self.publish_permissions(account)
             on_ui(review)
         def finish(ok,text):
+            self.host.web.run_javascript('window.magnesiumBrowserActivity?.(false)',None,None,None)
             self.busy=False
             invocation.return_value(GLib.Variant('(bs)',(ok,text)))
             return False
@@ -365,6 +385,12 @@ class DesktopActions:
         Thread(target=run,daemon=True).start()
 
     def request(self, connection, sender, path, interface, method, values, invocation):
+        if method=='StopAI':
+            from security60 import interrupt
+            from contextlib import closing
+            with closing(database()) as con:interrupt(con,self,'stop')
+            invocation.return_value(GLib.Variant('()',()))
+            return
         if method == 'ShareScreen':
             if not self.host.uri_guard(self.host.web):
                 invocation.return_dbus_error('com.os2121.Magnesium.Busy', 'Desktop is unavailable.')
@@ -399,10 +425,24 @@ class DesktopActions:
             if not unlocked():
                 self.revoke()
                 raise ValueError('Unlock the active desktop first.')
+            import security60
+            from contextlib import closing
+            subject=security60.identity(provider,account)
+            def policy():
+                with closing(database()) as con:
+                    if action=='permission_plan':
+                        for step in args['steps']:
+                            security60.authorize(con,subject,step['tool'],step['arguments'])
+                    elif action=='permission_review':
+                        security60.authorize(con,subject,args['tool'],args['args'])
+                    elif action!='permission_done':
+                        security60.authorize(con,subject,'workspace' if action=='workspace_action' else action,args)
+                    return security60.check(con,subject)
+            revision=policy()
             generation=self.generation
             def valid():
                 check_workspace(provider)
-                return (generation==self.generation and unlocked() and self.host.uri_guard(self.host.web)
+                return (generation==self.generation and unlocked() and policy()==revision and self.host.uri_guard(self.host.web)
                         and self.sender_account(connection,sender)==account)
             if action=='browser':
                 self.run_browser(account,sender,args,valid,invocation)
@@ -427,7 +467,7 @@ class DesktopActions:
                 decision=op in ('live','clean_status') or allowed or self.consent(provider,question,body,routine)
             if not decision: raise ValueError('Desktop request declined.')
             check_workspace(provider)
-            if not unlocked() or (account and self.sender_account(connection,sender)!=account):
+            if policy()!=revision or not unlocked() or (account and self.sender_account(connection,sender)!=account):
                 self.revoke()
                 raise ValueError('Desktop request expired.')
             with self.guard:

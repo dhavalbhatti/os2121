@@ -38,8 +38,14 @@ def manage(con,desktop,action,params,selected,ask):
         return dict(context='context' not in current['blocked'],temporary=book.snapshot(account))
     if action in ('setup','routine'):
         rules=[access.Rule(k) for k in access.ROUTINE if group(k) not in current['blocked']]
-        allow=rules and confirm('Always allow these routine ChatGPT actions?',
-            '\n'.join('• '+r.description for r in rules)+'\n\nOnly for this account. Cancel to keep current permissions and ask as needed. Manage in Settings → Privacy → AI access.')
+        if action=='setup':
+            from common import states
+            preset=states(con).get('accessPreset')
+            if preset=='essential':rules=[]
+            if preset=='balanced':
+                rules=[r for r in rules if r.kind in ('windows','calculator','appearance','volume','panels')]
+        allow=bool(rules) and confirm('Always allow these routine ChatGPT actions?',
+            '\n'.join('• '+r.description for r in rules)+'\n\nOnly for this account. Cancel to keep current permissions and ask as needed. Manage in Settings → Security & Privacy → AI access.')
         if allow:
             for rule in rules: access.persist(con,account,rule)
         con.execute('INSERT OR IGNORE INTO setup46 VALUES(?)',(account,))

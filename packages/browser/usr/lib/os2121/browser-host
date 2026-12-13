@@ -12,7 +12,7 @@ from contextlib import closing
 
 root=Path(__file__).resolve().parent
 sys.path[:0]=[str(root),str(root/'agents')]
-from browser_access import IDENTITY,endpoint,pair
+from browser_access import IDENTITY,endpoint,pair,pending
 from common import database
 from screen_service import unlocked
 
@@ -95,12 +95,15 @@ def main():
     os.umask(0o077)
     if sys.argv[1:2]!=['chrome-extension://'+IDENTITY+'/']:return
     first=receive()
-    if first.get('type') in ('setup','pair'):
+    if first.get('type') in ('pending','setup','pair'):
         import chatgpt_auth
         info=chatgpt_auth.status()
         if not info['connected'] or not unlocked():raise ValueError('Unlock and sign in first.')
         with closing(database()) as con,con:
             con.execute('BEGIN IMMEDIATE')
+            if first['type']=='pending':
+                send(dict(ok=True,**pending(con,info['account'])))
+                return
             result=pair(con,info['account'],first)
         send(dict(ok=True,label=info['label'],**result))
     elif first.get('type')=='hello':
@@ -109,5 +112,5 @@ def main():
 
 if __name__=='__main__':
     try:main()
-    except ValueError:send(dict(ok=False,error='Check your account and restart Browser Access setup in Privacy.'))
+    except ValueError:send(dict(ok=False,error='Check your account and restart Browser Access setup in Security & Privacy.'))
     except (OSError,EOFError):pass

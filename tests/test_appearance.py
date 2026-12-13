@@ -57,7 +57,7 @@ class AppearanceTests(unittest.TestCase):
         self.enterContext(patch.multiple(display, RUNTIME=runtime, THEMES=self.themes,
             OPENBOX=PLATFORM / 'usr/share/os2121/platform/openbox.xml'))
         self.enterContext(patch.object(display, 'display_info', return_value={
-            'resolvedScale': 2, 'pixelHeight': 2880, 'height': 1440}))
+            'resolvedScale': 2, 'pixelHeight': 2880, 'pixelWidth': 5120, 'height': 1440}))
         publish = self.enterContext(patch.object(display, 'publish_appearance'))
         reconfigure = self.enterContext(patch.object(display, 'output'))
         xrdb = self.enterContext(patch.object(display.subprocess, 'run'))
@@ -73,6 +73,8 @@ class AppearanceTests(unittest.TestCase):
             self.assertIn('Gdk/WindowScalingFactor 2', xs)
             ob = ElementTree.parse(runtime / 'rc.xml')
             self.assertEqual(ob.findtext('{*}theme/{*}name'), theme)
+            for rail in ('top','bottom'):
+                self.assertEqual(ob.findtext('{*}margins/{*}'+rail),'252')
             publish.assert_called_with(theme, startup=i == 0)
             self.assertIn('XTerm*VT100.foreground:', xrdb.call_args.kwargs['input'])
             display.configure()

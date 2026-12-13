@@ -24,6 +24,11 @@ window.MagEclipse = ({context,q,icon,syncPanel,clearPanelLayer,commandInput,run,
   form.append(submit,tools);
   form.prepend(voice);
   q('footer .right').prepend(access);
+  function size(){
+    const units=Math.max(8,Math.min(18,Math.round(Math.min(innerWidth/178,innerHeight/100))));
+    root.style.setProperty('--u',units+'px');
+  }
+  size();window.addEventListener('resize',size);
   root.classList.add('eclipse');
   function preferences(){
     root.classList.toggle('contrast',!!state.contrast);

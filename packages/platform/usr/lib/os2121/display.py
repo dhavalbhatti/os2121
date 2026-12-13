@@ -140,8 +140,19 @@ def configure(scale=None, refresh=True):
     root=ET.fromstring(OPENBOX.read_text())
     ns={'o':'http://openbox.org/3.4/rc'}
     ET.register_namespace('',ns['o'])
+    config=Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')
+    con=database()
+    try:
+        row=con.execute("SELECT value FROM settings WHERE key='classic'").fetchone()
+        classic=(config/'os2121'/'classic').is_file() or bool(row and json.loads(row[0]))
+    finally:
+        con.close()
     for key,lower,fraction,upper in [('top',44,.058,60),('bottom',55,.075,77)]:
         pixels=max(lower*scalar,min((info['pixelHeight'] or info['height'])*fraction,upper*scalar))
+        if not classic:
+            w,h=(info.get('pixelWidth') or info.get('width') or 0)/scalar,(info['pixelHeight'] or info['height'])/scalar
+            unit=max(8,min(18,int(min(w/178,h/100)+.5)))
+            pixels=min(9*unit,max(55,.1*h))*scalar
         root.find('o:margins/o:'+key,ns).text=str(round(pixels))
     con=database()
     try:

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "OS2121 \u00b7 Browser Access",
-  "version": "0.5.5.1",
+  "version": "0.6.0.1",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmyTwMaRWwKPm5vyWkm/CXGUB38MPuLh1X3Znan5wd/HKl7hUkj5wqAen2vtM94ZME+v3xwBW+cf6wnbzGhQFquKYND/WrA2D07HyD+ObmZNWOn7ywQO7Akh6G7aYeap3S89SjhFjPd89gL9d+jCa1SsYc1/KLIVQG3KFtQlKsbcWIqtkciUCUkskZpnEhvkG806382ZdJOn8je6NEUfTc4txsW/0DMtdaFuMx8U3JMHodUX1vxrJ91B1XBzblancGVKqTDciBFqfC0lZsF/0H/s13CLXSHt9gmgn7n0f/32+tsfwmwl4elmvOJgRyIMJTZxXmWuPq8uUsrKnPs1OAQIDAQAB",
   "description": "Connect approved websites to Magnesium or click to share one tab for ten minutes.",
   "permissions": [

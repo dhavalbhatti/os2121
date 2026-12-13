@@ -116,6 +116,7 @@
   const available = id => !MagProviders.has(id) || id.startsWith(state.workspace + '-');
   const storedApp = id => !nativeId(id) && (Object.hasOwn(local,id) || state.customApps?.some(item=>item.id===id)) && available(id);
   const strokes = {
+    shield:'M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5z M8 12l3 3 5-6',
     wifi:'M2 8a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M9 16a5 5 0 0 1 6 0M12 20h.01',
     sound:'M3 9h4l5-4v14l-5-4H3z M16 8a6 6 0 0 1 0 8 M19 5a10 10 0 0 1 0 14',
     mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v4 M9 22h6',
@@ -274,7 +275,25 @@
     permission.onchange=()=>permission.checked?setupSharing.add(id):setupSharing.delete(id);
     const check=el('label',null,'setup-permission');
     check.append(permission,el('span','Enable screen awareness for '+providers[id]));
+    if(id==='chatgpt'){
+      const hint=el('p',null,'share-hint');
+      const explain=value=>{
+        permission.checked=value!=='essential';
+        hint.textContent={
+          essential:'Ask for individual actions. Start with screen awareness off.',
+          balanced:'Review a small set of routine actions. Choose folders separately.',
+          advanced:'Review all routine actions and set up Browser Access after login.'
+        }[value];
+      };
+      const preset=pick({essential:'Essential',balanced:'Balanced',advanced:'Advanced'},state.accessPreset||'balanced',explain);
+      preset.setAttribute('aria-label','AI access at first login');
+      actions.dataset.preset=preset.value;
+      preset.addEventListener('change',()=>{actions.dataset.preset=preset.value});
+      explain(preset.value);
+      intro.append(preset,hint);
+    }
     const enter=async web=>{
+      if(id==='chatgpt')await setting('accessPreset',actions.dataset.preset);
       await call('settings.awareness',{provider:id,enabled:permission.checked});
       await choose(id,web && id!=='chatgpt');
       setupChoice=null;
@@ -320,12 +339,24 @@
     n.append(el('div','Current project','kicker'),el('h1',latest?.name||'Start a project'));
     const source=latest ? [latest.fileName||latest.filesTab, providers[latest.workspace]].filter(Boolean).join('  ／  ') :
                          [providers[state.workspace], 'Projects'].filter(Boolean).join('  ／  ');
+    if(!latest)n.querySelector('h1').classList.add('empty-project');
     n.append(el('p',source,'project-source'));
     const primary=button(latest?'Open project':'Create project',()=>latest?openProject(latest):panel('projects'),'project-open');primary.append(icon('arrow'));n.append(primary);
     if(desk&&latest)n.append(button('View tasks',()=>panel('stack','Completed'),'project-tasks'));
     if(machine.online===false)n.append(el('p','Offline · Files and saved history are available.'));
     if(storedApp(state.lastApp))n.append(button('Resume '+label(state.lastApp),()=>app(state.lastApp),'text-action'));
   }
+  async function openSecurity(){
+    systemSection='Privacy';dismissPanel();await app('settings');paint();
+  }
+  window.magnesiumEmergency=()=>{
+    MagVoice.reset();desk?.forget();
+    window.magnesiumPermissions([],true);
+    window.magnesiumBrowserActivity?.(false);
+    window.magnesiumSecurityChanged?.();
+    if(['voice','review','browser'].includes(popup))dismissPanel();
+    notify('AI stopped. Temporary access ended.');
+  };
   function chrome(){
     const hasWindow=visible.length>0,pair=visible.length>1;
     q('#agent-name').textContent=providers[state.workspace]||'Workspace';
@@ -354,7 +385,10 @@
     }else{
       acts.append(iconButton('bell','Notifications',()=>togglePanel('activity')),iconButton('sliders','Quick settings',()=>togglePanel('quick')));
     }
+      const shield=iconButton('shield','Security & Privacy',openSecurity);
+      shield.id='shield';acts.prepend(shield);
     }
+    MagSecurity.update();
     for(const [id,menu] of [['hub','hub'],['stack','stack'],['hardware','quick'],['agent','agents'],['eye','awareness'],['ai-time','permissions'],['chat-toggle','chat'],['mic','voice']])q('#'+id).setAttribute('aria-expanded',String(popup===menu));
     for(const [label,menu] of [['Notifications','activity'],['Quick settings','quick'],['Split window','split']]){
       const control=acts.querySelector('[aria-label="'+label+'"]');
@@ -600,7 +634,7 @@
         d.append(caption('Each permission expires separately. End access stops the current request and all temporary permissions.'));
         temporaryList(d);
       }else d.append(caption('No temporary access.'));
-      d.append(button('Manage AI access',async()=>{systemSection='Privacy';dismissPanel();await app('settings');paint()}));
+      d.append(group(button('Manage AI access',openSecurity),button('Pause AI',()=>call('security.paused')),button('Stop all AI',()=>call('security.stop'))));
       return;
     }
     if(name==='chat'){
@@ -663,6 +697,7 @@
         ])d.append(list(n,'',fn));
       }
     } else if(name==='agents'){workspaceList(d);d.append(list('Agent tools','',()=>panel('tools')))} else if(name==='quick'){
+      d.append(field('Security & Privacy','',group(button('Manage',openSecurity),button('Stop all AI',()=>call('security.stop')))));
       d.append(field('Network',machine.online?'Connected':'Network connections',button('Manage',()=>launch('network'))));
       if(Number.isFinite(machine.volume)){const slider=el('input');slider.type='range';slider.min=0;slider.max=100;slider.value=machine.volume;slider.ariaLabel='Volume';const value=el('output',machine.volume+'%');slider.oninput=()=>value.textContent=slider.value+'%';slider.onchange=invoke(async()=>{await call('system.volume',{value:Number(slider.value)});await status()});d.append(field('Volume','',group(slider,value)),list(machine.muted?'Unmute':'Mute','',async()=>{await call('system.mute');await status();panel('quick')}))}
       if(Number.isFinite(machine.brightness)){const brightness=el('input');brightness.type='range';brightness.min=1;brightness.max=100;brightness.value=machine.brightness;brightness.ariaLabel='Brightness';brightness.onchange=invoke(()=>call('system.brightness',{value:Number(brightness.value)}));d.append(field('Brightness','',brightness))}
@@ -759,8 +794,8 @@
   function settings(n){
     const grid=el('div',null,'appgrid settings-grid'), side=el('nav',null,'appnav'), body=el('div',null,'appbody');n.append(grid);grid.append(side,body);side.append(el('h3','Settings'));
     desk?.settings(side);
-    for(const page of ['Display','Appearance','Accounts','Sound & network','Privacy',...(desk?['Accessibility','Updates']:[]),'System']){const b=button(page,()=>{systemSection=page;paint()},'');b.setAttribute('aria-current',String(systemSection===page));side.append(b)}
-    title(body,systemSection);
+    for(const page of ['Display','Appearance','Accounts','Sound & network','Privacy',...(desk?['Accessibility','Updates']:[]),'System']){const b=button(page==='Privacy'?'Security & Privacy':page,()=>{systemSection=page;paint()},'');b.setAttribute('aria-current',String(systemSection===page));side.append(b)}
+    title(body,systemSection==='Privacy'?'Security & Privacy':systemSection);
     if(systemSection==='Accessibility')desk?.accessibility(body);
     if(systemSection==='Updates')body.append(button('Open System Updates',()=>launch('updates'),'primary'));
     if(systemSection==='Appearance'){
@@ -771,6 +806,7 @@
     }
     if(systemSection==='Display')MagDisplay.mount(body,{machine,state,call,notify,status,setting,field,pick,button,el});
     if(systemSection==='Privacy'){
+      MagSecurity.mount(body,context());
       if(state.workspace==='chatgpt')body.append(list('Browser Access','Connect Chromium, review websites or revoke access',()=>panel('browser')));
       const sharing=el('section');body.append(el('h3','Screen awareness'),sharing);awarenessControls(sharing);
       const permissions=el('section');body.append(el('h3','AI access'),permissions);
@@ -833,7 +869,7 @@
       })();else permissions.append(caption('Select ChatGPT to manage access.'));
       body.append(caption('Locking or changing accounts ends temporary permissions. Revoke app and tab access removes all saved and temporary grants for this account.'),
         button('Revoke app and tab access',async()=>{await call('access.revoke');window.magnesiumPermissions([],true);paint();notify('App access reset. The next request will ask again.')}),el('h3','Chromium'),
-        caption('Click Extensions → OS2121 in Chromium to share one tab for up to 10 minutes. Switch tabs, navigate, or click it again to stop. Review page text and links before sending.'));
+        caption('For temporary sharing without Browser Access, click Extensions → OS2121 in Chromium to share one tab for up to 10 minutes. Switch tabs, navigate, or click it again to stop. Review page text and links before sending.'));
     }
     if(systemSection==='Accounts'){body.append(el('p','Sign in inside each provider’s own window. Your browser profile is kept on this device.','drawer-note'));workspaceList(body);if(state.workspace){body.append(list('Desktop assistant',providers[state.workspace],()=>launch(state.workspace+'-assistant')));const text={chatgpt:'Library and Projects are available from the ChatGPT sidebar when enabled for your account.',claude:'Manage Skills inside Claude settings when enabled for your account.',gemini:'Canvas and image generation are available from the Gemini prompt controls when enabled for your account.'};body.append(caption(text[state.workspace]))}}
     if(systemSection==='Sound & network'&&machine.virtualization==='vmware')invoke(()=>playbackSettings(body))();
@@ -857,7 +893,7 @@
     if(grant)await getGrant().catch(()=>showGrant(null));
     MagDisplay.update(machine);chrome();
   }
-  function tick(){q('#clock').textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
+  function tick(){q('#clock').textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}
   async function focus(force){const desired=force??!sound;await MagnesiumFocus.set(desired);sound=MagnesiumFocus.active;chrome()}
   const actions={'resume my last task':()=>MagChat.lastTask(context()),'resume last task':()=>MagChat.lastTask(context()),'open files':()=>app('files'),'open notes':()=>app('notes'),'open settings':()=>app('settings'),'open calculator':()=>app('calculator'),'open browser':()=>launch('chromium'),'show desktop':desktop,'start focus':()=>focus(true),'stop focus':()=>focus(false),'show windows':()=>panel('stack'),'open updates':()=>launch('updates'),'open agent':()=>panel('tools'),'open workspace':()=>state.workspace?launch(state.workspace):panel('agents'),'tile notes and files':()=>{if(!open.includes('files'))open.push('files');active='files';split('notes')},'help':()=>panel('voice')};
   actions['open terminal']=()=>launch('terminal');
@@ -865,6 +901,7 @@
   async function run(raw,voiceAccount){
     const command=raw.trim().toLowerCase().replace(/[.!?।]+$/,'').replace(/^(please )?open (the )?/,'open ');if(!command)return;
     if(!Object.hasOwn(actions,command)){await MagChat.submit(context(),raw,false,false,voiceAccount);return}
+    await call('security.shortcut',{command});
     closePanel(false);await actions[command]();if(command!=='help')notify('Magnesium shortcut · '+command);
   }
   function listen(){
@@ -890,6 +927,7 @@
       await MagWork.openSelectedFile(e.detail.location,e.detail.name,context(),e.detail.directory||'');await app('files');
     }));
     window.os2121CanOpenFile=true;
+    MagSecurity.bind(context(),openSecurity);
     window.MagBrowser?.bind(context());
     window.MagBrowser?.offer(context());
     setInterval(()=>{if(!document.hidden)invoke(status)()},12000);

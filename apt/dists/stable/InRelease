@@ -5,22 +5,22 @@ Origin: OS2121
 Label: OS2121 Magnesium
 Suite: stable
 Codename: stable
-Date: Sun, 13 Dec 2026 09:49:06 GMT
+Date: Sun, 13 Dec 2026 10:29:18 GMT
 Architectures: amd64 arm64
 Components: main
 Acquire-By-Hash: yes
 Description: Signed updates for OS2121 Magnesium
 SHA256:
- 4ec8d7a7e2bd1572e4b25dddb324db353b25026ce050261048dae25b3836a175            79986 main/binary-amd64/Packages
- cfe83cdc1ab2f45d2956c2c94f77126f9ae904800b05c99af1a403ec04ebadbf            12683 main/binary-amd64/Packages.gz
- 4ec8d7a7e2bd1572e4b25dddb324db353b25026ce050261048dae25b3836a175            79986 main/binary-arm64/Packages
- cfe83cdc1ab2f45d2956c2c94f77126f9ae904800b05c99af1a403ec04ebadbf            12683 main/binary-arm64/Packages.gz
+ 260ce62e7c8dda517d3950e53da11a3685e04a998ba433ceca0aca174ada2e48            85637 main/binary-amd64/Packages
+ aa364a42c8061737942c5fc9f27643e817445d61b14ae09f183f7bfc7efff8fc            13572 main/binary-amd64/Packages.gz
+ 260ce62e7c8dda517d3950e53da11a3685e04a998ba433ceca0aca174ada2e48            85637 main/binary-arm64/Packages
+ aa364a42c8061737942c5fc9f27643e817445d61b14ae09f183f7bfc7efff8fc            13572 main/binary-arm64/Packages.gz
 
 -----BEGIN PGP SIGNATURE-----
 
-wr0EARYKAG8FgmseahIJEAxGTZqmMUAHRxQAAAAAAB4AIHNhbHRAbm90YXRpb25z
-LnNlcXVvaWEtcGdwLm9yZ0BQnKU6gBzAK2/uaGhK9C6ElmKfjCRvuQ1f9jqm6yKM
-FiEE2Bl0ktOxCtxlwjo5DEZNmqYxQAcAAGCdAQD8w2+PJQR3sqhjPINms6cbCO2t
-8aHiScQEEk0d39xJ0wEAomWrC6xHknO382iGHBiDxDkrvsHB+xd0xJ2c1k6ddA0=
-=2X/0
+wr0EARYKAG8Fgmsec34JEAxGTZqmMUAHRxQAAAAAAB4AIHNhbHRAbm90YXRpb25z
+LnNlcXVvaWEtcGdwLm9yZyj8lImO0aJXMf17Nmp3UzMMYvCa7GUtEs1ewvqy7epY
+FiEE2Bl0ktOxCtxlwjo5DEZNmqYxQAcAANN0AQDiOk2qmFMQiAT44VRzkhCHT14t
+UklWJ31zNaDm0kB0sgEAnkXr4g3I3yYGIUo0aCAz/wXOQ+6odGJmVQGOjVBfygs=
+=NcUK
 -----END PGP SIGNATURE-----

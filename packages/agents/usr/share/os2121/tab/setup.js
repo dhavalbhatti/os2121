@@ -1,13 +1,18 @@
 'use strict';
 const el=id=>document.getElementById(id);
-const nonce=location.hash.slice(1), native=msg=>chrome.runtime.sendNativeMessage('com.os2121.browser',{...msg,nonce});
+let nonce='',ready=false;
+const native=msg=>chrome.runtime.sendNativeMessage('com.os2121.browser',{...msg,nonce});
 const names={open:'Open Chromium and sites',search:'Search',navigate:'Navigate and use media',tabs:'Manage tabs',read:'Share page text with ChatGPT',forms:'Fill ordinary fields'};
 const statusLine=s=>el('status').textContent=s;
-const problem=()=>statusLine('Connection incomplete. Check the selected ChatGPT account and restart setup in Settings → Privacy → Browser Access.');
+const problem=()=>statusLine('Connection incomplete. Check the selected ChatGPT account and restart setup in Settings → Security & Privacy → Browser Access.');
 el('cancel').onclick=()=>window.close();
 async function setup(){
+  const pending=await native({type:'pending'});
+  if(!pending.ok)throw Error();
+  nonce=pending.nonce||'';
+  ready=true;
   if(!/^[0-9a-f]{32}$/.test(nonce)){
-    statusLine('To connect or revoke desktop access, open Settings → Privacy → Browser Access. Removing Chromium permissions here disconnects this browser profile for every OS2121 account.');
+    statusLine('To connect or revoke desktop access, open Settings → Security & Privacy → Browser Access. Removing Chromium permissions here disconnects this browser profile for every OS2121 account.');
     el('remove').hidden=false;
     el('remove').onclick=async()=>{
       const {origins}=await chrome.permissions.getAll();
@@ -44,4 +49,7 @@ async function setup(){
     }catch{problem()}finally{el('accept').disabled=false}
   };
 }
+chrome.runtime.onMessage.addListener((msg,sender)=>{
+  if(sender.id===chrome.runtime.id&&msg.type==='refreshSetup'&&ready&&nonce!==msg.nonce)location.reload();
+});
 setup().catch(problem);

@@ -132,6 +132,8 @@ class Host:
         try:
             from agent_actions import DesktopActions
             self.agent_actions = DesktopActions(self, manager)
+            import security60
+            security60.watch(self.agent_actions)
         except (ImportError, RuntimeError, TypeError, ValueError, GLib.Error) as error:
             print(f'Magnesium desktop actions unavailable: {error}', file=sys.stderr, flush=True)
 
@@ -378,7 +380,11 @@ class Host:
                 if dialog:dialog.destroy()
             return False
         GLib.idle_add(show)
-        return result.result()
+        value=result.result()
+        if kind=='always' and value:
+            from security60 import verify_owner
+            verify_owner()
+        return value
 
     def work(self,action,params):
         if action == 'system.power' and isinstance(params,dict) and params.get('action') == 'logout':
@@ -395,6 +401,22 @@ class Host:
         try:
             with con:
                 desktop=getattr(self,'agent_actions',None)
+                import security60
+                if action.startswith('security.'):
+                    if not desktop:raise ValueError('Restart the desktop to manage security.')
+                    return security60.manage(con,desktop,action.split('.',1)[1],params)
+                if action in ('voice.start','voice.listen','voice.copy','screen.arm','screen.preview','screen.copy','screen.save','chat.ask'):
+                    if not desktop:raise ValueError('AI controls are unavailable. Restart the desktop.')
+                    channels={'microphone'} if action.startswith('voice.') else {'screen','context'}
+                    if action=='voice.copy':channels={'clipboard'}
+                    if action=='chat.ask':security60.check(con)
+                    else:security60.enforce_channel(con,channels)
+                if action=='access.browser' and params.get('operation')=='connect':
+                    security60.verify_owner()
+                if action=='access.configure' and 'blocked' in params:
+                    from ai_access import policy
+                    if set(policy(con,params.get('account'))['blocked'])-set(params['blocked']):
+                        security60.verify_owner()
                 if action.startswith('access.'):
                     from access_settings import manage
                     from screen_service import unlocked

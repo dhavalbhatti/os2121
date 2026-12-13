@@ -40,7 +40,9 @@ class Browser(TestCase):
     def connect(self):
         with patch.object(web,'launch') as start:
             web.manage(self.db,self.account,'connect',self.cfg,self.desktop)
-        return dict(type='pair',profile='b'*32,nonce=start.call_args.args[0][-1].split('#')[1],sites=self.cfg['sites'])
+        self.assertEqual(start.call_args.args[0],['chromium','--no-first-run','--new-window'])
+        self.assertEqual(web.pending(self.db,'c'*32),{})
+        return dict(type='pair',profile='b'*32,nonce=web.pending(self.db,self.account)['nonce'],sites=self.cfg['sites'])
 
     def paired(self):
         params=self.connect()
