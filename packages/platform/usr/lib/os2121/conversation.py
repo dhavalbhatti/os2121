@@ -241,6 +241,13 @@ def dispatch(con, action, params, sharing=None):
                  'files': ('Projects','Downloads','Shared','Generated','Chats')}
         if section in pages.get(app, ()):
             context += 'Current section: ' + section + '. '
+    if provider=='chatgpt' and account and con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='browser55'").fetchone():
+        from browser_access import load
+        cfg=load(con,account)
+        if cfg['state']=='paired' and 'browser' not in policy(con,account)['blocked']:
+            context += 'Paired Chromium actions enabled for approved HTTPS sites: '+', '.join(cfg['caps'])+'. '
+        else:
+            context += 'Chromium is not paired. Offer Settings → Privacy → Browser Access for ongoing control. '
     if not screen and not mode:
         context += 'No screenshot is attached on this turn. Never assume a previous image represents the current desktop. '
         if not enabled:

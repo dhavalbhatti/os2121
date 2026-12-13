@@ -14,10 +14,14 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 parser.add_argument("--voice-dir", type=Path, help="Prebuilt output of tools/build-whisper")
 
+parser.add_argument("--browser-extension-key", type=Path,
+                    help="Optional original Chromium PEM for the signed Linux extension build")
 args = parser.parse_args()
 output = args.output.resolve()
 output.mkdir(parents=True, exist_ok=True)
 packages = Path(__file__).resolve().parents[1] / "packages"
+browser_files=('etc/chromium.d/os2121-tab','etc/chromium/native-messaging-hosts/com.os2121.tab.json',
+               'usr/lib/os2121/agents/tab-host','usr/share/os2121/tab')
 with tempfile.TemporaryDirectory(prefix="os2121-packages-") as work:
     for package in sorted(packages.iterdir()):
         if not (package / "DEBIAN/control").is_file():
@@ -25,6 +29,28 @@ with tempfile.TemporaryDirectory(prefix="os2121-packages-") as work:
         staged = Path(work) / package.name
         shutil.copytree(package, staged, symlinks=True,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "*~"))
+        # Updaters through 0.5.4 can stage only six known package names.
+        # Ship an identical transitional copy in that last six-package upgrade.
+        # Subsequent browser releases are independently installable.
+        transitional = package.name == "agents" and 'Provides: os2121-browser (= 0.5.5-1)' in (staged/'DEBIAN/control').read_text()
+        if package.name == "agents" and not transitional:
+            for name in browser_files:
+                src=staged/name
+                if src.is_dir(): shutil.rmtree(src)
+                else: src.unlink(missing_ok=True)
+        if transitional:
+            for name in ('etc', 'usr'):
+                shutil.copytree(packages/'browser'/name,staged/name,dirs_exist_ok=True,ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+        if package.name == "browser":
+            for name in browser_files:
+                src=packages/'agents'/name
+                dest=staged/name
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                if src.is_dir(): shutil.copytree(src,dest,ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+                else: shutil.copy2(src,dest)
+        if (package.name == "browser" or transitional) and args.browser_extension_key:
+            from chromium_distribution import pack
+            pack(staged,args.browser_extension_key.resolve())
         if package.name == "platform":
             install_finishes(staged,packages / "shell/usr/share/os2121/shell/materials.css")
         if package.name == "shell":

@@ -12,7 +12,7 @@ window.MagEclipse = ({context,q,icon,syncPanel,clearPanelLayer,commandInput,run,
   q('#context').tabIndex=0;
   q('#context').onclick=()=>toggle('projects');
   q('#context').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();q('#context').click()}};
-  choice.append(q('#agent'),q('#eye'));
+  choice.append(q('#agent'),q('#eye'),q('#browser-stop'));
   dock.append(form);
   const voice=q('#mic'),access=q('#ai-time');
   bar.replaceChildren(choice,orb,dock);

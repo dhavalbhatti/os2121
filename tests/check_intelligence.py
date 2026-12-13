@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 EXT=ROOT/'packages/agents/usr/share/os2121/tab'
 SHELL=ROOT/'packages/shell/usr/share/os2121/shell'
 data=json.loads((EXT/'manifest.json').read_text())
-assert set(data['permissions'])=={'activeTab','nativeMessaging','scripting'} and 'host_permissions' not in data
+assert set(data['permissions'])=={'activeTab','nativeMessaging','scripting','storage','alarms'} and 'host_permissions' not in data
 identity=hashlib.sha256(base64.b64decode(data['key'])).hexdigest()[:32].translate(str.maketrans('0123456789abcdef','abcdefghijklmnop'))
 host=json.loads((ROOT/'packages/agents/etc/chromium/native-messaging-hosts/com.os2121.tab.json').read_text())
 assert host['allowed_origins']==['chrome-extension://'+identity+'/']

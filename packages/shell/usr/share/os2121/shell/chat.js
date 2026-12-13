@@ -42,7 +42,7 @@ window.MagChat = (() => {
     }catch(e){s.message=e.message}
     finally{
       s.busy=false;s.accountBusy=false;s.revision++;
-      if(user(c)===id)c.panel('chat');
+      if(user(c)===id){c.panel('chat');if(operation!=='logout')window.MagBrowser?.offer(c)}
     }
   }
   async function connect(c){
@@ -163,7 +163,8 @@ window.MagChat = (() => {
             try{
               const live=await ctx.call('screen.status',{provider});
               if(live?.frames>grant.frames||live?.grant!==grant.grant){
-                clearInterval(polling);
+                if(provider==='chatgpt')window.magnesiumBrowserActivity?.(false);
+      clearInterval(polling);
                 if(s.busy&&!s.background&&user(ctx)===provider&&!ctx.panelName())ctx.panel('chat');
               }
             }catch{clearInterval(polling)}

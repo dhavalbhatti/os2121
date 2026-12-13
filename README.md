@@ -2,6 +2,16 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.5.5-1 · Intelligent Browser Access
+
+Save your work, install from Hub → System → Updates and restart once. Sign in to the ChatGPT desktop bar. Open Settings → Privacy → Browser Access if you skipped the invitation.
+
+- Choose individual HTTPS websites or all supported HTTPS sites, choose actions and a permission duration, then confirm in Chromium. Allow until revoked remembers routine actions for this ChatGPT account. Private windows are excluded.
+- Try “Search YouTube for piano lessons”, then “Read the results and open the second lesson”. Use Chromium · Stop on the bottom bar to end the task. Stopping cannot reverse a request the website has already received.
+- Share page text only with sites you trust. A site may receive text as you type. Empty ordinary text fields support temporary access. Button clicks and submissions require individual review. Complete credentials, verification and payments yourself.
+- Change or revoke the connection under Privacy. Removing the extension’s site permissions from its options in Chromium affects all accounts in that browser profile. The toolbar button still shares one tab temporarily.
+- A local test page checks tab creation, navigation and interaction when the paired browser starts after an update. Review the last check under Browser Access. If disconnected, reopen your regular Chromium profile. The eye control allows a separately approved screen view for guidance.
+
 ## Magnesium 0.5.4-1 · Eclipse
 
 Eclipse brings the 0.5 desktop changes together in one update. Save your work, install through Hub → System → Updates and restart once. Your projects, accounts, permissions, finish and display scale carry over.
@@ -220,6 +230,14 @@ The progress percentage combines verification stages, APT transfer reports and p
 ## Rebuild
 
 The main branch contains the installer and package source. See [installer build instructions](installer/README.md) for the media, package and rebuild commands. This release targets VMware Fusion on Apple silicon.
+
+## Chromium maintenance
+
+Keep Debian Chromium security updates enabled. The OS2121 extension uses MV3 optional HTTPS origins and an account-scoped native messaging bridge. Regular Chromium starts the bridge for a paired profile. Startup rechecks host permissions. A new browser or extension version triggers a local, inactive test tab. The appearance check verifies the GTK startup configuration. It cannot verify the rendered browser colors. If activation fails, inspect Chromium’s extension list and restart the browser. Screen review is optional and does not grant automated mouse or keyboard access.
+
+The signed 0.5.5-1 feed publishes os2121-browser separately. To support the six-package updater used through 0.5.4, os2121-agents 0.5.5-1 also provides that exact browser version and contains identical files. For a browser-only release increment the browser package and extension versions, keep the prior unchanged Debian archives byte for byte and rebuild the signed indexes. A newer os2121-browser takes ownership through Replaces. When replacing the transitional agents package, remove its versioned Provides, require os2121-browser and publish a newer browser version together. Check staged upgrades from pre-transition clients first.
+
+The current release keeps the Debian startup fragment and existing public extension identity. A future Linux CRX3 trial can use tools/build-packages with --browser-extension-key and the original private PEM outside the checkout. The build checks the key against the manifest and stages external registration in place of the startup fragment. Test that migration on stock Debian Chromium with its extension allowlist before publishing it. The Debian archive key is separate. Do not change extension identity or relax global browser policies to force installation.
 
 ## Publish a package update
 

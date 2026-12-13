@@ -111,3 +111,4 @@ chrome.action.onClicked.addListener(async tab=>{
 chrome.tabs.onActivated.addListener(t=>{if(current&&t.windowId===current.windowId&&t.tabId!==current.id)stop()});
 chrome.tabs.onRemoved.addListener(id=>{if(current?.id===id)stop()});
 chrome.tabs.onUpdated.addListener((id,change)=>{if(current?.id===id&&(change.url||change.status==='loading'))stop()});
+importScripts('page-actions.js','access.js');

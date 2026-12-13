@@ -587,12 +587,13 @@
     if(popup==='voice'&&name!=='voice')window.webkit?.messageHandlers?.magnesiumVoiceDismissed?.postMessage('clear');
     MagScroll.cancel();
     const d=q('#drawer');popup=name;d.hidden=false;d.dataset.panel=name;
-    const locations={review:'center-panel',output:'center-panel',permissions:'center-panel',chat:'center-panel',hub:'left-panel',quick:'quick-panel',agents:'center-panel',voice:'center-panel',awareness:'center-panel',tools:'center-panel',stack:'stack-panel',activity:'activity-panel',projects:'left-panel'};
+    const locations={browser:'center-panel',review:'center-panel',output:'center-panel',permissions:'center-panel',chat:'center-panel',hub:'left-panel',quick:'quick-panel',agents:'center-panel',voice:'center-panel',awareness:'center-panel',tools:'center-panel',stack:'stack-panel',activity:'activity-panel',projects:'left-panel'};
     d.className=locations[name]||'right-panel';d.replaceChildren();chrome();syncPanel();
-    const labels={review:'Review context',output:'Review output',permissions:'Temporary AI access',chat:'Desktop chat',hub:'Hub',agents:'Workspaces',quick:'Quick settings',stack:'Window stack',voice:'Voice input',awareness:'Screen awareness',tools:'Agent tools',split:'Split view',projects:'Projects',handoff:'Second opinion',activity:'Notifications'};
+    const labels={browser:'Browser Access',review:'Review context',output:'Review output',permissions:'Temporary AI access',chat:'Desktop chat',hub:'Hub',agents:'Workspaces',quick:'Quick settings',stack:'Window stack',voice:'Voice input',awareness:'Screen awareness',tools:'Agent tools',split:'Split view',projects:'Projects',handoff:'Second opinion',activity:'Notifications'};
     d.setAttribute('aria-label',labels[name]||'Desktop menu');
     const head=el('div',null,'row drawer-title');const dismiss=iconButton('close','Close '+(labels[name]||'menu'),dismissPanel);dismiss.className='icon-button';
     head.append(el('h2',labels[name]||'Menu'),dismiss);d.append(head);
+    if(name==='browser'){invoke(()=>MagBrowser.render(context(),d,tab==='Welcome'))();return}
     if(desk?.drawer(name,tab,d,head))return;
     if(name==='permissions'){
       if(accessRows().length){
@@ -770,12 +771,13 @@
     }
     if(systemSection==='Display')MagDisplay.mount(body,{machine,state,call,notify,status,setting,field,pick,button,el});
     if(systemSection==='Privacy'){
+      if(state.workspace==='chatgpt')body.append(list('Browser Access','Connect Chromium, review websites or revoke access',()=>panel('browser')));
       const sharing=el('section');body.append(el('h3','Screen awareness'),sharing);awarenessControls(sharing);
       const permissions=el('section');body.append(el('h3','AI access'),permissions);
       if(state.workspace==='chatgpt')invoke(async()=>{
         const draw=data=>{
           const controls={windows:'Window management',context:'Screen and app context',documents:'Files, Notes and Word',
-            settings:'Settings and system controls',browser:'Shared Chromium tab',projects:'Projects, Library and Builder',memory:'Save activity, undo copies and task layouts'};
+            settings:'Settings and system controls',browser:'Chromium requests and shared tabs',projects:'Projects, Library and Builder',memory:'Save activity, undo copies and task layouts'};
           permissions.replaceChildren(caption('Applies to the selected ChatGPT account. Sensitive actions still ask. Turning off saved activity clears undo copies and task layouts. Chat history is separate.'));
           for(const [scope,label] of Object.entries(controls)){
             const enabled=!data.blocked.includes(scope);
@@ -888,6 +890,8 @@
       await MagWork.openSelectedFile(e.detail.location,e.detail.name,context(),e.detail.directory||'');await app('files');
     }));
     window.os2121CanOpenFile=true;
+    window.MagBrowser?.bind(context());
+    window.MagBrowser?.offer(context());
     setInterval(()=>{if(!document.hidden)invoke(status)()},12000);
     let resizeTimer;
     window.addEventListener('resize',()=>{

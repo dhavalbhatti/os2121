@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Browser Access · OS2121</title>
+<style>
+:root{color-scheme:light dark;font:16px/1.55 system-ui,sans-serif}
+body{margin:0;background:Canvas;color:CanvasText}
+main{width:min(560px,88vw);margin:10vh auto}
+small{font-weight:600;letter-spacing:.12em}
+h1{font-size:clamp(40px,6vw,64px);line-height:1;letter-spacing:-.06em;font-weight:520}
+p{overflow-wrap:anywhere}
+#scope{white-space:pre-line;border-block:1px solid color-mix(in srgb,CanvasText 22%,transparent);padding-block:20px}
+button{font:inherit;font-weight:550;padding:12px 20px;margin:8px 6px 0 0;border-radius:30px;cursor:pointer;border:1px solid;background:none}
+#accept{background:CanvasText;color:Canvas}
+</style>
+<main>
+<small>OS2121 &nbsp; / &nbsp; MAGNESIUM</small>
+<h1>Browser Access</h1>
+<p id="status" role="status">Checking this request with the desktop…</p>
+<p id="scope" hidden></p>
+<button id="accept" hidden>Allow in Chromium</button>
+<button id="cancel">Close</button>
+<button id="remove" hidden>Remove site permissions</button>
+</main>
+<script src="setup.js"></script>
+</html>

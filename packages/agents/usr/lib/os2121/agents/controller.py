@@ -27,7 +27,7 @@ def scope_for(tool,op):
     if tool in SETTINGS: return 'settings'
     if tool=='workspace': return WORKSPACE[op]
     if tool=='control_desktop': return 'windows' if op=='show_desktop' else 'settings'
-    return {'read_active_app':'context','activity':'memory','browser_tab':'browser','library':'projects'}[tool]
+    return {'read_active_app':'context','activity':'memory','browser_tab':'browser','browser':'browser','library':'projects'}[tool]
 
 
 def library(con,args):
@@ -137,7 +137,7 @@ class Controller:
                         if not reply.get('ok'): raise ValueError(reply.get('message','Access denied.'))
                         verify()
                     hook=review_hook.set((authorize,self.account,con))
-                if tool in ('workspace','documents','library','device','activity','manage_files','browser_tab'):
+                if tool in ('workspace','documents','library','device','activity','manage_files','browser_tab','browser'):
                     if not all(isinstance(v,str) and '\0' not in v and len(v)<=32768 for v in args.values()):
                         raise ValueError('Use bounded text arguments.')
                 if tool!='activity':

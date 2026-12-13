@@ -282,7 +282,7 @@ def handle(provider,request):
         op='show_desktop'
     if provider=='chatgpt' and op in ('read_active_app','manage_files','browser_tab','control_desktop'):
         return intelligence.execute(op,args,request.get('excerpt'))
-    if op in ('open_app', 'tile_apps', 'create_note') or (provider=='chatgpt' and op in ('change_preference','show_desktop','workspace_action','permission_review','permission_plan','permission_done')):
+    if op in ('open_app', 'tile_apps', 'create_note') or (provider=='chatgpt' and op in ('change_preference','show_desktop','workspace_action','permission_review','permission_plan','permission_done','browser')):
         # Only the broker can reach the host bus. The running shell checks the
         # selected provider, previews and confirms each request, and reports
         # completion after the UI or database actually applies it.

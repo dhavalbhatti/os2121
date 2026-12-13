@@ -1,0 +1,113 @@
+#!/usr/bin/python3 -I
+"""One local Chromium profile. Never expose a network port."""
+import json
+import os
+from pathlib import Path
+import select
+import socket
+import struct
+import subprocess
+import sys
+from contextlib import closing
+
+root=Path(__file__).resolve().parent
+sys.path[:0]=[str(root),str(root/'agents')]
+from browser_access import IDENTITY,endpoint,pair
+from common import database
+from screen_service import unlocked
+
+
+def read_exact(n):
+    data=bytearray()
+    while len(data)<n:
+        if not select.select([0],[],[],17)[0]:raise TimeoutError()
+        part=os.read(0,n-len(data))
+        if not part:raise EOFError()
+        data.extend(part)
+    return data
+
+
+def receive():
+    length=struct.unpack('=I',read_exact(4))[0]
+    if not 0<length<=85000:raise ValueError('Bad message size.')
+    return json.loads(read_exact(length))
+
+
+def send(obj):
+    data=json.dumps(obj,ensure_ascii=False).encode()
+    sys.stdout.buffer.write(struct.pack('=I',len(data))+data)
+    sys.stdout.buffer.flush()
+
+
+def is_desktop(client):
+    from gi.repository import Gio,GLib
+    pid,uid,_=struct.unpack('3i',client.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
+    if uid!=os.getuid():return False
+    bus=Gio.bus_get_sync(Gio.BusType.SESSION,None)
+    peer=bus.call_sync('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus',
+        'GetConnectionUnixProcessID',GLib.Variant('(s)',('com.os2121.Magnesium',)),
+        GLib.VariantType.new('(u)'),Gio.DBusCallFlags.NONE,2000,None)
+    return pid==peer.unpack()[0] and unlocked()
+
+
+def serve(profile):
+    path=endpoint(profile)
+    path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    version=subprocess.run(['/usr/bin/dpkg-query','-W','-f=$'+'{Version}','chromium'],
+        capture_output=True,text=True,timeout=4).stdout.strip()[:60]
+    theme=Path('/etc/chromium.d/os2121-appearance')
+    send(dict(type='hello',version=version,appearance=theme.is_file() and '--gtk-version=3' in theme.read_text()))
+    def health(msg):
+        if msg.get('type')!='health':raise EOFError()
+        checks={k:msg['checks'].get(k) is True for k in
+                ('extension','native','permissions','tabs','navigation','interaction','appearance')}
+        path.with_suffix('.json').write_text(json.dumps(dict(version=version,checks=checks)))
+    health(receive())
+    with socket.socket(socket.AF_UNIX) as server:
+        path.unlink(missing_ok=True)
+        server.bind(str(path))
+        inode=path.stat().st_ino
+        try:
+            server.listen(2)
+            while True:
+                ready=select.select([0,server],[],[])[0]
+                if 0 in ready:
+                    health(receive())
+                    continue
+                with server.accept()[0] as client:
+                    client.settimeout(6)
+                    if not is_desktop(client):continue
+                    with client.makefile('rb') as stream:line=stream.readline(40000)
+                    if not line.endswith(b'\n'):continue
+                    req=json.loads(line)
+                    if req.get('phase') not in ('preview','apply'):continue
+                    send(req)
+                    answer=receive()
+                    while answer.get('type')=='health':
+                        health(answer)
+                        answer=receive()
+                    client.sendall(json.dumps(answer,ensure_ascii=False).encode()+b'\n')
+        finally:
+            if path.exists() and path.stat().st_ino==inode:path.unlink()
+
+
+def main():
+    os.umask(0o077)
+    if sys.argv[1:2]!=['chrome-extension://'+IDENTITY+'/']:return
+    first=receive()
+    if first.get('type') in ('setup','pair'):
+        import chatgpt_auth
+        info=chatgpt_auth.status()
+        if not info['connected'] or not unlocked():raise ValueError('Unlock and sign in first.')
+        with closing(database()) as con,con:
+            con.execute('BEGIN IMMEDIATE')
+            result=pair(con,info['account'],first)
+        send(dict(ok=True,label=info['label'],**result))
+    elif first.get('type')=='hello':
+        serve(first['profile'])
+
+
+if __name__=='__main__':
+    try:main()
+    except ValueError:send(dict(ok=False,error='Check your account and restart Browser Access setup in Privacy.'))
+    except (OSError,EOFError):pass

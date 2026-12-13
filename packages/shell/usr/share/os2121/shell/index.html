@@ -25,6 +25,7 @@
   <script defer src="scroll.js"></script>
   <link href="eclipse.css" rel="stylesheet">
   <script defer src="eclipse.js"></script>
+  <script defer src="browser.js"></script>
   <script defer src="shell.js"></script>
 </head>
 <body>
@@ -92,6 +93,7 @@
       <button id="mic" aria-label="Dictate or speak a desktop shortcut" title="Dictate or speak a desktop shortcut"><i data-icon="mic"></i></button>
       <form id="commands"><textarea rows="1" id="command" aria-label="Type a command or prompt" placeholder="Ask or command…" maxlength="16000" autocomplete="off"></textarea></form>
       <button id="ai-time" aria-label="Temporary AI access" aria-controls="drawer" aria-expanded="false" hidden><span>AI access</span><output aria-live="off"></output></button>
+      <button id="browser-stop" hidden aria-label="Stop browser task">Chromium · Stop</button>
       <button id="chat-toggle" aria-label="Desktop chat" title="Desktop chat" aria-controls="drawer"><i data-icon="chat"></i></button>
       <button id="eye" aria-label="Screen awareness" aria-expanded="false" aria-controls="drawer" title="Screen awareness"><i data-icon="eyeOff"></i></button>
     </div>

@@ -173,3 +173,12 @@
 .eclipse .window-grid .mini-canvas { transform: scale(.22); left: 9%; }
 .eclipse .window-grid .stack-row > button:last-child { position: absolute; top: 10px; right: 10px; padding: 4px; border-radius: 50%; background: var(--surface-3); }
 .eclipse .window-grid .stack-row > button:last-child:hover { background: var(--selected); }
+.browser-options textarea { width: 100%; min-height: 6em; padding: .7em; resize: vertical; }
+.browser-options input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--accent); flex: none; }
+.browser-options .config-row { padding-block: 8px; flex-wrap: wrap; }
+.browser-options .drawer-note { overflow-wrap: anywhere; }
+#commandbar #browser-stop:not([hidden]) { color: white; background: #932d3a; font-weight: 600; font-size: 13px; }
+#commandbar:has(#browser-stop:not([hidden])) #agent { display: none; }
+@media(max-width: 850px) { #commandbar:has(#browser-stop:not([hidden])) :is(#ai-time,#eye) { display:none; } }
+.eclipse #commandbar:has(#browser-stop:not([hidden])) #eye { display: none; }
+.eclipse #commandbar #browser-stop:not([hidden]) { white-space: normal; max-width: 100%; line-height: 1.1; }

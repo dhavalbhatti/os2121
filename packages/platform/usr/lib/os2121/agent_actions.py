@@ -326,6 +326,44 @@ class DesktopActions:
         else:
             original.focus(Gdk.CURRENT_TIME)
 
+    def run_browser(self,account,sender,args,valid,invocation):
+        from concurrent.futures import Future
+        from threading import Thread
+        from browser_access import execute
+        from permissions import Rule,canonical,TIMED,ONCE
+        def on_ui(fn):
+            future=Future()
+            def dispatch():
+                if future.set_running_or_notify_cancel():
+                    try:future.set_result(fn())
+                    except Exception as exc:future.set_exception(exc)
+                return False
+            GLib.idle_add(dispatch)
+            try:return future.result(timeout=157)
+            finally:future.cancel()
+        def approve(cap,origin,detail,level):
+            def review():
+                if not valid():raise ValueError('This session ended.')
+                rule=Rule('web_'+cap,origin,TIMED if level=='ten' else ONCE)
+                steps=[(canonical('browser',args),rule,('Allow this Chromium action?',origin+'\n\n'+detail))]
+                self.book.approve(account,sender,steps,self.ask_permission,valid,can_time=self.session_available)
+                self.publish_permissions(account)
+            on_ui(review)
+        def finish(ok,text):
+            self.busy=False
+            invocation.return_value(GLib.Variant('(bs)',(ok,text)))
+            return False
+        def run():
+            try:
+                reply=execute(account,args,lambda:on_ui(valid),approve)
+                GLib.idle_add(finish,True,reply)
+            except ValueError as exc:
+                GLib.idle_add(finish,False,str(exc)[:300])
+            except Exception:
+                GLib.idle_add(finish,False,'Chromium disconnected. Check the tab and Browser Access before retrying.')
+        self.host.web.run_javascript('window.magnesiumBrowserActivity?.(true)',None,None,None)
+        Thread(target=run,daemon=True).start()
+
     def request(self, connection, sender, path, interface, method, values, invocation):
         if method == 'ShareScreen':
             if not self.host.uri_guard(self.host.web):
@@ -346,7 +384,7 @@ class DesktopActions:
             if method != 'Request' or provider not in PROVIDERS or len(raw) > 240000:
                 raise ValueError('Invalid desktop request.')
             args = json.loads(raw)
-            permission=action in ('permission_review','permission_plan','permission_done')
+            permission=action in ('browser','permission_review','permission_plan','permission_done')
             if permission and (provider!='chatgpt' or not isinstance(args,dict)):
                 raise ValueError('Start a signed-in desktop request first.')
             if not permission: question, ids = validate(action, args)
@@ -366,6 +404,9 @@ class DesktopActions:
                 check_workspace(provider)
                 return (generation==self.generation and unlocked() and self.host.uri_guard(self.host.web)
                         and self.sender_account(connection,sender)==account)
+            if action=='browser':
+                self.run_browser(account,sender,args,valid,invocation)
+                return
             if permission:
                 decision=self.permit(account,sender,valid,action,args)
                 invocation.return_value(GLib.Variant('(bs)',(True,decision)))

@@ -16,7 +16,7 @@ def manage(con,desktop,action,params,selected,ask):
     account=selected()
     access.prepare(con,account)
     current=ai_access.policy(con,account)
-    if action not in ('read','end','revoke') and params.get('account')!=account:
+    if action not in ('read','end','revoke') and not (action=='browser' and params.get('operation')=='status') and params.get('account')!=account:
         raise ValueError('The selected account changed.')
     if params.get('account',account)!=account:
         raise ValueError('Open AI access for the current account.')
@@ -27,6 +27,12 @@ def manage(con,desktop,action,params,selected,ask):
         if selected()!=account or generation!=desktop.generation:
             raise ValueError('The session changed. Try again.')
         return accepted
+    if action=='browser':
+        from browser_access import manage as browser_manage
+        return browser_manage(con,account,params.get('operation'),params,desktop)
+    def forget_browser():
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='browser55'").fetchone():
+            con.execute('UPDATE browser55 SET config=? WHERE account=?',('{"state":"off"}',account))
     configured=con.execute('SELECT 1 FROM setup46 WHERE account=?',(account,)).fetchone()
     if action=='setup' and configured:
         return dict(context='context' not in current['blocked'],temporary=book.snapshot(account))
@@ -58,7 +64,9 @@ def manage(con,desktop,action,params,selected,ask):
         desktop.publish_permissions(account)
     elif action in ('end','revoke'):
         desktop.revoke()
-        if action=='revoke': book.remove(con,account)
+        if action=='revoke':
+            forget_browser()
+            book.remove(con,account)
     elif action in ('configure','clear'):
         blocked=params.get('blocked',[])
         clear=action=='clear' or ('memory' in blocked and 'memory' not in current['blocked'])
@@ -69,6 +77,7 @@ def manage(con,desktop,action,params,selected,ask):
                 ai_access.clear(con,account)
                 con.execute('DELETE FROM reviews46 WHERE account=?',(account,))
             if action=='configure':
+                if 'browser' in blocked:forget_browser()
                 ai_access.configure(con,account,blocked)
                 for key,kind in con.execute('SELECT key,kind FROM grants46 WHERE account=?',(account,)).fetchall():
                     if group(kind) in blocked or (kind=='search' and 'projects' in blocked) or (kind in ('project_save','project_open') and {'documents','windows'}.intersection(blocked)):

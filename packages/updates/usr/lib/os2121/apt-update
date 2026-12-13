@@ -32,7 +32,7 @@ UPGRADE = ["--with-new-pkgs", "--no-remove", "upgrade"]
 FEED = ["-o", "Dir::Etc::sourcelist=/etc/apt/sources.list.d/os2121.sources",
         "-o", "Dir::Etc::sourceparts=-", "-o", "APT::Get::List-Cleanup=false"]
 COMPONENTS = ["os2121-" + name for name in
-              ("agents", "desktop", "feedback", "platform", "shell", "updates")]
+              ("agents", "browser", "desktop", "feedback", "platform", "shell", "updates")]
 STATE = Path("/var/lib/os2121-updates")
 
 
@@ -161,6 +161,10 @@ def current_versions():
     versions = {row[0]: row[2] for row in rows if len(row) == 3 and row[1] == "installed"}
     if data.returncode or "os2121-desktop" not in versions:
         raise RuntimeError("Could not read the installed Magnesium desktop version.")
+    # Transitional 0.5.5 agents explicitly Provides this same browser build.
+    # A newer browser version becomes a real installation target.
+    if versions.get("os2121-agents") == "0.5.5-1" and Path("/usr/lib/os2121/browser-host").is_file():
+        versions.setdefault("os2121-browser","0.5.5-1")
     return versions
 
 
@@ -472,7 +476,7 @@ def verified(progress):
         # APT can prefer the remote origin over a staged .deb with the same
         # version. Keep only Debian available for dependency resolution then.
         combine("install.sources", system)
-        targets = {name: v for name, v in versions.items() if name in installed and older(installed[name], v)}
+        targets = {name: v for name, v in versions.items() if (name in installed and older(installed[name], v)) or (name == "os2121-browser" and name not in installed)}
         held = {line.split(":")[0] for line in run(["showhold"], program="/usr/bin/apt-mark").splitlines()}
         if held.intersection(targets):
             raise RuntimeError("Updates on hold: " + ", ".join(sorted(held.intersection(targets))))

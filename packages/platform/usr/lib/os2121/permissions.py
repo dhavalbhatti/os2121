@@ -26,6 +26,8 @@ ROUTINE = {
 FOLDERS = {'show_folder':'Open this folder in Files', 'new_files':'Create new files and folders', 'names':'List filenames', 'search':'Search filenames including subfolders',
            'export':'Export new Word copies'}
 NAMES = dict(ROUTINE, **FOLDERS, routine='Routine actions', new_notes='Create new Notes', new_word='Create Word drafts',
+             web_open='Open Chromium or a site', web_read='Read approved pages', web_tabs='Manage approved tabs',
+             web_navigate='Navigate pages', web_search='Search', web_forms='Fill ordinary text fields',
              builder='Create built-in mini-apps', project_save='Save new layouts',
              project_open='Reopen this saved layout', open_item='Show this item',
              metadata='List saved items', diagnostics='Read device diagnostics',

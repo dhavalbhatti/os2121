@@ -11,8 +11,8 @@ if len(sys.argv) != 4 or sys.argv[2] not in ('--secret-key-file', '--gpg-key'):
     sys.exit('Usage: tools/build-channels DEB_DIRECTORY --secret-key-file PATH | --gpg-key FINGERPRINT')
 debs = Path(sys.argv[1]).resolve()
 files = sorted(debs.glob('os2121-*.deb'))
-if len(files) != 6 or len(list(debs.glob('os2121-agents_*.deb'))) != 1:
-    sys.exit('Supply one complete six-package release.')
+if sorted(file.name.split('_')[0] for file in files) != ['os2121-'+n for n in ('agents','browser','desktop','feedback','platform','shell','updates')]:
+    sys.exit('Supply one complete seven-package release.')
 for feed in ('apt-agents', 'apt-apps', 'apt'):
     with tempfile.TemporaryDirectory() as tmp:
         for file in files:

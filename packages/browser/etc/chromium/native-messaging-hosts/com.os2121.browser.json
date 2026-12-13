@@ -1,0 +1,9 @@
+{
+  "name": "com.os2121.browser",
+  "path": "/usr/lib/os2121/browser-host",
+  "type": "stdio",
+  "description": "OS2121 browser access",
+  "allowed_origins": [
+    "chrome-extension://aiggicneimafidjcmhfekfmfaaiahfcf/"
+  ]
+}
