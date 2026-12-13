@@ -350,6 +350,7 @@
     systemSection='Privacy';dismissPanel();await app('settings');paint();
   }
   window.magnesiumEmergency=()=>{
+    MagComputer.reset();
     MagVoice.reset();desk?.forget();
     window.magnesiumPermissions([],true);
     window.magnesiumBrowserActivity?.(false);
@@ -794,7 +795,8 @@
   function settings(n){
     const grid=el('div',null,'appgrid settings-grid'), side=el('nav',null,'appnav'), body=el('div',null,'appbody');n.append(grid);grid.append(side,body);side.append(el('h3','Settings'));
     desk?.settings(side);
-    for(const page of ['Display','Appearance','Accounts','Sound & network','Privacy',...(desk?['Accessibility','Updates']:[]),'System']){const b=button(page==='Privacy'?'Security & Privacy':page,()=>{systemSection=page;paint()},'');b.setAttribute('aria-current',String(systemSection===page));side.append(b)}
+    for(const page of ['Display','Appearance','Accounts','Sound & network','Privacy',...(desk?['Accessibility','Updates']:[]),'System']){const b=button(page==='Privacy'?'Security & Privacy':page,()=>{systemSection=page;paint()},'');if(!['Accounts','Privacy'].includes(page))b.dataset.computer=page.toLowerCase().replace(/[^a-z]+/g,'-');
+      b.setAttribute('aria-current',String(systemSection===page));side.append(b)}
     title(body,systemSection==='Privacy'?'Security & Privacy':systemSection);
     if(systemSection==='Accessibility')desk?.accessibility(body);
     if(systemSection==='Updates')body.append(button('Open System Updates',()=>launch('updates'),'primary'));
@@ -948,6 +950,7 @@
   window.magnesiumAgentLayout=async(provider,ids)=>{
     if(!provider||state.workspace!==provider)throw new Error('Choose the requesting AI workspace first.');
     if(ids&&!Array.isArray(ids)&&provider==='chatgpt'){
+      if(ids.operation==='computer')return MagComputer.perform(context(),ids);
       if(ids.operation==='live'){
         if(!awareness)return false;
         const c=context(),layout=c.getLayout();

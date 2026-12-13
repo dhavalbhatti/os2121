@@ -19,10 +19,10 @@ import uuid
 LIB = Path('/usr/lib/os2121/agents')
 # The system wrapper uses python -I. Import only our packaged, root-owned code.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 import chatgpt
 import chatgpt_auth
 import intelligence
-sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 PROVIDERS = {
     'chatgpt': ('ChatGPT', None, None),
@@ -286,7 +286,7 @@ def handle(provider,request):
         op='show_desktop'
     if provider=='chatgpt' and op in ('read_active_app','manage_files','browser_tab','control_desktop'):
         return intelligence.execute(op,args,request.get('excerpt'))
-    if op in ('open_app', 'tile_apps', 'create_note') or (provider=='chatgpt' and op in ('change_preference','show_desktop','workspace_action','permission_review','permission_plan','permission_done','browser')):
+    if op in ('open_app', 'tile_apps', 'create_note') or (provider=='chatgpt' and op in ('change_preference','show_desktop','workspace_action','permission_review','permission_plan','permission_done','browser','computer','developer_check')):
         # Only the broker can reach the host bus. The running shell checks the
         # selected provider, previews and confirms each request, and reports
         # completion after the UI or database actually applies it.

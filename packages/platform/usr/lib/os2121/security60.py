@@ -12,8 +12,8 @@ import time
 from common import database,states,PROVIDERS
 
 APPS=('files','notes','word','settings','calculator','history','builder','library','store','chromium')
-CHANNELS=('screen','microphone','clipboard','context','documents','settings','windows','projects','browser','memory')
-TOOLS={'open_app':'windows','tile_apps':'windows','show_desktop':'windows','create_note':'documents',
+CHANNELS=('screen','microphone','clipboard','context','documents','settings','windows','projects','browser','memory','computer','pointer','keyboard','developer')
+TOOLS={'computer':'computer','developer':'developer','open_app':'windows','tile_apps':'windows','show_desktop':'windows','create_note':'documents',
     'manage_files':'documents','documents':'documents','save_draft':'documents','share_selected_text':'documents',
     'read_active_app':'context','share_window_context':'screen','change_preference':'settings','set_volume':'settings',
     'system_information':'settings','open_updates':'settings','check_updates':'settings','control_desktop':'settings',
@@ -85,6 +85,14 @@ def required(tool,args):
     if tool not in TOOLS:raise ValueError('Unregistered AI capability.')
     op=args.get('operation','')
     needs={TOOLS[tool]}
+    if tool=='computer':
+        from computer_use import validate,scopes
+        validate(args)
+        needs.update(scopes(args))
+    if tool=='developer':
+        if op not in ('list','read','replace','diff','test','export','reset'):
+            raise ValueError('Unsupported development action.')
+        needs.update(('files','documents','projects'))
     if tool=='control_desktop' and op=='show_desktop':needs={'windows'}
     if tool=='open_app':needs.add(args.get('app'))
     if tool=='tile_apps':needs.update((args.get('left'),args.get('right')))
@@ -93,7 +101,10 @@ def required(tool,args):
         if op=='export':needs.add('files')
     if tool in ('manage_files','save_draft','share_selected_text'):needs.add('files')
     if tool=='create_note':needs.add('notes')
-    if tool in ('browser','browser_tab','auth_browser'):needs.add('chromium')
+    if tool in ('browser','browser_tab','auth_browser'):
+        needs.add('chromium')
+        if op in ('click','follow','up','down'):needs.add('pointer')
+        if op in ('fill','fill_search'):needs.add('keyboard')
     if tool in ('share_window_context','read_active_app'):needs.add('context')
     if tool in ('system_information','open_updates','change_preference','device','check_updates','set_volume'):needs.add('settings')
     if tool=='library':
@@ -141,9 +152,14 @@ def authorize(con,subject,tool,args,verify=False):
     if tool=='workspace' and op in ('project_save','project_open'):needs.add('layout')
     if tool=='activity' and op=='undo' and disabled(con,subject).intersection(APPS):
         raise ValueError('Review application restrictions before restoring an edit.')
+    if tool in ('computer','developer') and not subject.startswith('chatgpt/'):
+        raise ValueError('Use a signed-in ChatGPT workspace.')
+    if tool=='computer' and op=='view':
+        # A capture can include other apps, browsers and document windows.
+        needs.update(('documents','memory','projects','browser','settings'))
     revision=check(con,subject,needs)
     if verify and ((tool=='device' and op in ('restart','shutdown','connect_network','connect_bluetooth','disconnect_bluetooth'))
-            or (level(con)=='caution' and ((tool=='browser' and op in ('click','fill'))
+            or (level(con)=='caution' and ((tool=='computer' and op in ('type','key')) or (tool=='browser' and op in ('click','fill'))
                  or (tool in ('documents','manage_files') and op in ('replace','move','rename'))))):
         verify_owner()
         if revision!=check(con,subject,needs):raise ValueError('Permissions changed. Request the action again.')
@@ -269,7 +285,22 @@ def watch(desktop):
     changed()
 
 
-def status(con,subject):
+def developer_seconds(con,desktop,subject):
+    grant=getattr(desktop,'development',None)
+    if not isinstance(grant,tuple):return 0
+    account,generation,revision,end=grant
+    if (subject,generation,revision)!=(account,desktop.generation,get(con,'revision',0)):return 0
+    if get(con,'mode','normal')!='normal' or get(con,'remote',0):return 0
+    return max(0,int(end-time.clock_gettime(time.CLOCK_BOOTTIME)))
+
+
+def require_developer(con,desktop,subject):
+    authorize(con,subject,'developer',{'operation':'list'})
+    if not get(con,'inspected',False) or not developer_seconds(con,desktop,subject):
+        raise ValueError('Enable Developer Mode locally in Settings → Security & Privacy for 15 minutes.')
+
+
+def status(con,subject,desktop=None):
     import voice,conversation
     with voice.lock:
         recording=bool(voice.active and voice.active.data.get('state') in ('listening','processing'))
@@ -281,7 +312,7 @@ def status(con,subject):
     con.execute('DELETE FROM security_events60 WHERE stamp<?',(int(time.time())-days*86400,))
     rows=con.execute('SELECT stamp,event,result FROM security_events60 WHERE subject IN (?,?) AND stamp>=? ORDER BY id DESC LIMIT 80',
                      ('system',subject,int(time.time())-days*86400)).fetchall()
-    return dict(mode=get(con,'mode','normal'),level=level(con),recording=recording,running=running,
+    return dict(developerSeconds=developer_seconds(con,desktop,subject),mode=get(con,'mode','normal'),level=level(con),recording=recording,running=running,
                 network=bool(network),familiar=bool(network and network in known),known=len(known),
                 checked=get(con,'inspected',False),remote=get(con,'remote',0),subject=subject,denied=allowed,
                 revision=get(con,'revision',0),days=days,events=[list(r) for r in rows])
@@ -307,8 +338,8 @@ def manage(con,desktop,action,params):
         return True
     if action=='status':
         refresh(con,desktop,network_state())
-        return status(con,subject)
-    if action not in ('resume','remember','forget','rule','clear','retention'):raise ValueError('Unknown security request.')
+        return status(con,subject,desktop)
+    if action not in ('developer','resume','remember','forget','rule','clear','retention'):raise ValueError('Unknown security request.')
     rev=get(con,'revision',0)
     if params.get('revision')!=rev or params.get('subject')!=subject:raise ValueError('Refresh Security & Privacy first.')
     network=get(con,'network','')
@@ -319,7 +350,15 @@ def manage(con,desktop,action,params):
             raise ValueError('Choose an application or permission.')
         if params['deny']:rules.add(target)
         else:rules.discard(target)
-    if action in ('resume','remember','clear','retention') or (action=='rule' and not params['deny']):
+    enable=action=='developer' and params.get('enable') is True
+    if action=='developer':
+        if type(params.get('enable')) is not bool or not subject.startswith('chatgpt/'):
+            raise ValueError('Choose a signed-in ChatGPT account.')
+        if enable:
+            authorize(con,subject,'developer',{'operation':'list'})
+            generation=desktop.generation
+            if not desktop.session_available:raise ValueError('Session lock monitoring is unavailable.')
+    if enable or action in ('resume','remember','clear','retention') or (action=='rule' and not params['deny']):
         if get(con,'remote',0):raise ValueError('End the remote session before restoring access.')
         verify_owner()
         if rev!=get(con,'revision',0) or subject!=current(con) or not unlocked():raise ValueError('Security state changed.')
@@ -328,10 +367,17 @@ def manage(con,desktop,action,params):
         if not checked or remote:raise ValueError('Confirm the local session and disconnect remote logins first.')
     if action=='remember':
         if not network or network!=network_state()[0]:raise ValueError('No stable network profile available.')
+    if enable:
+        _,remote,checked=network_state()
+        if remote or not checked or generation!=desktop.generation or current(con)!=subject or not unlocked():
+            raise ValueError('Verify the local session and end any remote logins first.')
     # Recheck under a write lock. A concurrent emergency stop or account
     # switch must win over a dialog that was waiting for local verification.
     if not con.in_transaction:con.execute('BEGIN IMMEDIATE')
     if rev!=get(con,'revision',0):raise ValueError('Security state changed. Refresh first.')
+    if enable:
+        authorize(con,subject,'developer',{'operation':'list'})
+        put(con,'inspected',True)
     if action=='resume':put(con,'mode','normal')
     if action=='remember':
         put(con,'known',list(dict.fromkeys(get(con,'known',[])+[network]))[-16:])
@@ -346,7 +392,14 @@ def manage(con,desktop,action,params):
         put(con,'days',params['days'])
     if action=='clear':con.execute('DELETE FROM security_events60')
     invalidate(con)
-    audit(con,'system' if action!='rule' else subject,action+(' '+target if action=='rule' else ''),'Blocked' if params.get('deny') else 'Updated')
+    event=action
+    if action=='rule':event+=' '+target
+    if action=='developer':event+=' on' if enable else ' off'
+    audit(con,subject if action in ('rule','developer') else 'system',event,'Blocked' if params.get('deny') else 'Updated')
     con.commit()
+    if action=='developer':
+        if enable:
+            desktop.development=(subject,generation,rev+1,time.clock_gettime(time.CLOCK_BOOTTIME)+900)
+        else:stop(desktop)
     if action in ('resume','rule','forget'):stop(desktop)
-    return status(con,subject)
+    return status(con,subject,desktop)

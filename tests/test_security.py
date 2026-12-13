@@ -37,6 +37,69 @@ class SecurityTests(unittest.TestCase):
         params.setdefault('subject',self.subject)
         with self.con:return guard.manage(self.con,self.desktop,action,params)
 
+    def test_developer_requires_local_confirmation_and_current_session(self):
+        self.desktop.generation=1
+        self.desktop.session_available=True
+        args=(self.con,self.desktop,self.subject)
+        self.assertRaises(ValueError,guard.require_developer,*args)
+        with patch.object(guard.time,'clock_gettime',return_value=2000):
+            status=self.act('developer',enable=True)
+            self.assertEqual(status['developerSeconds'],900)
+            self.owner.assert_called_once()
+            guard.require_developer(*args)
+            self.assertRaises(ValueError,guard.require_developer,self.con,self.desktop,'chatgpt/'+'b'*32)
+            self.desktop.generation+=1
+            self.assertRaises(ValueError,guard.require_developer,*args)
+            self.act('developer',enable=True)
+        with patch.object(guard.time,'clock_gettime',return_value=2901):
+            self.assertRaises(ValueError,guard.require_developer,*args)
+        self.act('developer',enable=True)
+        self.act('developer',enable=False)
+        self.assertRaises(ValueError,guard.require_developer,*args)
+        self.stop.assert_called()
+        self.act('rule',target='developer',deny=True)
+        self.assertRaises(ValueError,self.act,'developer',enable=True)
+
+    def test_developer_refuses_unmonitored_remote_or_stale_sessions(self):
+        self.desktop.session_available=False
+        self.assertRaises(ValueError,self.act,'developer',enable=True)
+        self.desktop.session_available=True
+        self.net.return_value=('net',1,True)
+        self.assertRaises(ValueError,self.act,'developer',enable=True)
+        self.net.return_value=('net',0,False)
+        self.assertRaises(ValueError,self.act,'developer',enable=True)
+        self.assertRaises(ValueError,self.act,'developer',enable=True,revision=-1)
+        self.assertFalse(guard.developer_seconds(self.con,self.desktop,self.subject))
+
+    def test_computer_privacy_matrix(self):
+        ref='arithmetic:'+'1'*32
+        for operation,app,params,blocked in [
+            ('inspect','settings',{},['settings','context','windows','computer']),
+            ('view','desktop',{},['screen','browser','documents','notes','context']),
+            ('click','files',dict(target=ref),['pointer','files','documents']),
+            ('scroll','history',dict(target=ref,value='down'),['pointer','history','memory']),
+            ('type','library',dict(target=ref,value='hello'),['keyboard','projects','documents']),
+            ('report','desktop',{},['memory','files','documents'])]:
+            args=dict(operation=operation,app=app,**params)
+            for channel in blocked:
+                guard.put(self.con,'deny/'+self.subject,[channel])
+                self.assertRaises(ValueError,guard.authorize,self.con,self.subject,'computer',args)
+            guard.put(self.con,'deny/'+self.subject,[])
+            guard.authorize(self.con,self.subject,'computer',args)
+            self.assertRaises(ValueError,guard.authorize,self.con,'claude','computer',args)
+        self.assertRaises(ValueError,guard.authorize,self.con,self.subject,'developer',dict(operation='run'))
+        for op in ('paused','lockdown','disabled','hold'):
+            guard.put(self.con,'mode',op)
+            self.assertRaises(ValueError,guard.authorize,self.con,self.subject,'computer',args)
+            self.assertRaises(ValueError,guard.authorize,self.con,self.subject,'developer',dict(operation='list'))
+
+    def test_browser_cannot_bypass_input_blocks(self):
+        for channel,tool,op in [('pointer','browser','click'),('pointer','browser_tab','down'),
+                               ('keyboard','browser','fill'),('keyboard','browser_tab','fill_search')]:
+            guard.put(self.con,'deny/'+self.subject,[channel])
+            self.assertRaises(ValueError,guard.authorize,self.con,self.subject,tool,dict(operation=op))
+            guard.authorize(self.con,self.subject,tool,dict(operation='read'))
+
     def test_registry(self):
         self.assertFalse(chatgpt.ALLOWED-set(guard.TOOLS))
         for tool in chatgpt.intelligence.TOOLS:

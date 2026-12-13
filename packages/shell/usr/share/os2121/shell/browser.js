@@ -74,15 +74,22 @@ window.MagBrowser=(()=>{
   }
   function bind(c){
     const b=document.getElementById('browser-stop');
-    let timer;
+    let timer,computer=false,browser=false;
+    function show(){
+      b.hidden=!browser&&!computer;
+      b.textContent=(browser?'Chromium':'Computer')+' · Stop';
+      b.setAttribute('aria-label',browser?'Stop browser task':'Stop computer task');
+      document.documentElement.classList.toggle('browser-running',!b.hidden);
+    }
+    window.magnesiumComputerActivity=active=>{computer=!!active;show()};
     window.magnesiumBrowserActivity=active=>{
       clearTimeout(timer);
-      b.hidden=!active;
-      document.documentElement.classList.toggle('browser-running',Boolean(active));
+      browser=!!active;show();
       if(active)timer=setTimeout(()=>window.magnesiumBrowserActivity(false),185000);
     };
     b.onclick=c.invoke(async()=>{
-      await c.call('chat.stop',{provider:'chatgpt'});
+      if(computer){await c.call('security.stop');MagComputer.reset()}
+      else await c.call('chat.stop',{provider:'chatgpt'});
       window.magnesiumBrowserActivity(false);
     });
   }

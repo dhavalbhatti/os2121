@@ -18,6 +18,7 @@ window.os2121={call:async(a,x={})=>{
     case 'screen.status':return {remaining:0};
     case 'security.summary':case 'security.status':return data;
     case 'security.rule':data.denied=x.deny?[x.target]:[];data.revision++;return data;
+    case 'security.developer':data.developerSeconds=x.enable?900:0;data.revision++;return data;
     case 'security.paused':data.level=data.mode='paused';return true;
     case 'security.resume':data.level=data.mode='normal';return data;
     case 'security.stop':window.magnesiumEmergency();return true;
@@ -48,6 +49,10 @@ with sync_playwright() as pw:
     p.click('#shield')
     p.wait_for_selector('.security-center summary')
     if os.getenv('OS2121_TEST_IMAGE'):p.screenshot(path=os.environ['OS2121_TEST_IMAGE'])
+    p.get_by_text('Developer Mode',exact=True).first.click()
+    p.get_by_text('Verify and enable',exact=True).click()
+    p.get_by_text('End Developer Mode',exact=True).click()
+    assert p.evaluate("calls.filter(a=>a==='security.developer').length===2")
     p.get_by_text('Applications and input',exact=True).click()
     p.locator('[aria-label="Block · Files"]').click()
     p.locator('[aria-label="Remove block · Files"]').click()

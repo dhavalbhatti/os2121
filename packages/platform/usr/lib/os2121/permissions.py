@@ -25,7 +25,7 @@ ROUTINE = {
 }
 FOLDERS = {'show_folder':'Open this folder in Files', 'new_files':'Create new files and folders', 'names':'List filenames', 'search':'Search filenames including subfolders',
            'export':'Export new Word copies'}
-NAMES = dict(ROUTINE, **FOLDERS, routine='Routine actions', new_notes='Create new Notes', new_word='Create Word drafts',
+NAMES = dict(ROUTINE, inspect_layout='Inspect layout in this app', scroll_view='Scroll this app', **FOLDERS, routine='Routine actions', new_notes='Create new Notes', new_word='Create Word drafts',
              web_open='Open Chromium or a site', web_read='Read approved pages', web_tabs='Manage approved tabs',
              web_navigate='Navigate pages', web_search='Search', web_forms='Fill ordinary text fields',
              builder='Create built-in mini-apps', project_save='Save new layouts',
@@ -77,6 +77,8 @@ def classify(tool,a,detail=None):
     """Closed list. An unknown operation never gets a reusable permission."""
     d=detail or {}
     op=a.get('operation')
+    if tool=='computer' and op in ('inspect','audit','scroll'):
+        return Rule('scroll_view' if op=='scroll' else 'inspect_layout',a['app'],TIMED)
     if tool=='workspace_action': tool='workspace'
     if tool in ('tile_apps','open_app','show_desktop') or (tool=='control_desktop' and op=='show_desktop'):
         return Rule('windows')

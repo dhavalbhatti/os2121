@@ -165,6 +165,7 @@ window.MagChat = (() => {
               if(live?.frames>grant.frames||live?.grant!==grant.grant){
                 if(provider==='chatgpt')window.magnesiumBrowserActivity?.(false);
       clearInterval(polling);
+      if(provider==='chatgpt')window.MagComputer?.reset();
                 if(s.busy&&!s.background&&user(ctx)===provider&&!ctx.panelName())ctx.panel('chat');
               }
             }catch{clearInterval(polling)}

@@ -14,7 +14,9 @@ window.MagWork = (() => {
   function layout(root,c,app,sections,active,choose) {
     const {el,button}=c, grid=el('div',null,'appgrid'), nav=el('nav',null,'appnav'), body=el('div',null,'appbody');
     root.replaceChildren(grid);grid.append(nav,body);nav.ariaLabel=app+' navigation';nav.append(el('h3',app));
-    for(const item of sections){const [id,name]=Array.isArray(item)?item:[item,item];const b=button(name,()=>choose(id),'');b.setAttribute('aria-current',String(id===active));nav.append(b)}
+    for(const item of sections){const [id,name]=Array.isArray(item)?item:[item,item];const b=button(name,()=>choose(id),'');if(typeof id==='string'&&['Files','Library','Activity','Extensions','App Builder'].includes(app)&&!(app==='Files'&&fileName))
+        b.dataset.computer=String(id).toLowerCase().replace(/[^a-z]+/g,'-');
+      b.setAttribute('aria-current',String(id===active));nav.append(b)}
     return body;
   }
   function unit(root,c,ttl,kicker){root.replaceChildren();const b=c.el('div',null,'single');root.append(b);c.title(b,ttl,kicker);return b}
@@ -158,7 +160,7 @@ window.MagWork = (() => {
       if(data.title)conversationIndex=null;else clearFile();c.refresh()
     }),c.button('Export copy',()=>c.call('files.export',{location:'Chats',directory:sub,name}))));
     if(!data.title){
-      const search=c.el('input');search.type='search';search.ariaLabel='Find a conversation';search.placeholder='Find a conversation';
+      const search=c.el('input');search.type='search';search.ariaLabel='Find a conversation';search.dataset.computer='conversation-search';search.placeholder='Find a conversation';
       const results=c.el('div');body.append(search,results);
       function update(){
         results.replaceChildren();
@@ -280,7 +282,7 @@ window.MagWork = (() => {
       previous.disabled=doc.page<=1;next.disabled=doc.page>=doc.pages;
       controls.append(previous,pageLabel,next);b.append(controls);
       const form=c.el('form',null,'toolbar'),query=c.el('input'),find=c.el('button','Find'),results=c.el('div');
-      query.type='search';query.ariaLabel='Find in PDF';query.placeholder='Find in PDF';query.maxLength=160;
+      query.type='search';query.ariaLabel='Find in PDF';query.dataset.computer='pdf-search';query.placeholder='Find in PDF';query.maxLength=160;
       query.value=doc.find?.query||'';find.type='submit';results.setAttribute('aria-live','polite');
       function show(data){
         results.replaceChildren();
@@ -456,7 +458,7 @@ window.MagWork = (() => {
     const categories=['All','Documents','Media','Conversations','Notes'];
     const b=layout(root,c,'Library',categories,libraryTab,tab=>{libraryTab=tab;c.refresh()});
     c.title(b,libraryTab==='All'?'Library':libraryTab,'On this device');
-    const search=c.el('input');search.type='search';search.ariaLabel='Search library';search.placeholder='Search titles and filenames';
+    const search=c.el('input');search.type='search';search.ariaLabel='Search library';search.dataset.computer='library-search';search.placeholder='Search titles and filenames';
     const results=c.el('div');b.append(search,results);
     if(libraryTab==='Conversations')b.append(c.group(c.button('Import chat export…',()=>c.launch('chat-archive')),c.button('Refresh',()=>c.refresh())));
     const [notes,...groups]=await Promise.all([c.call('notes.index'),...folders.map(location=>c.call('files.index',{location}))]);
@@ -505,11 +507,15 @@ window.MagWork = (() => {
     const n=expr();skip();if(at!==text.length||!Number.isFinite(n))throw Error('This expression has no finite result.');return String(Number(n.toPrecision(14)))
   }
   function calculator(root,c){
-    const b=unit(root,c,'Calculator','Tools'), input=c.el('input'),result=c.el('h3',calcState.output);input.ariaLabel='Arithmetic expression';input.placeholder='0';input.value=calcState.input;
+    const b=unit(root,c,'Calculator','Tools'), input=c.el('input'),result=c.el('h3',calcState.output);input.ariaLabel='Arithmetic expression';input.dataset.computer='arithmetic';input.placeholder='0';input.value=calcState.input;
     result.setAttribute('aria-live','polite');b.append(input,c.group(result));const keys=c.el('div',null,'calc');b.append(keys);
     function enter(key){if(key==='='){try{calcState.output=calculate(input.value)}catch(e){calcState.output=e.message}result.textContent=calcState.output}
       else{if(key==='Clear'){input.value='';calcState.output='';result.textContent=''}else{input.value+=key}calcState.input=input.value}}
-    for(const k of ['7','8','9','/','4','5','6','*','1','2','3','-','0','.','=','+','(',')','Clear'])keys.append(c.button(k,()=>enter(k),''));
+    for(const k of ['7','8','9','/','4','5','6','*','1','2','3','-','0','.','=','+','(',')','Clear']){
+      const button=c.button(k,()=>enter(k),'');
+      button.dataset.computer='key-'+({'.':'decimal','/':'divide','*':'multiply','-':'minus','+':'plus','(':'open',')':'close','=':'equals',Clear:'clear'}[k]||k);
+      keys.append(button);
+    }
     input.oninput=()=>calcState.input=input.value;input.onkeydown=e=>{if(e.key==='Enter')enter('=')};
   }
   function sanitizeRecipe(obj){

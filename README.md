@@ -2,6 +2,22 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Magnesium 0.7.5-1 · Computer Use and Developer Mode
+
+Save your work, install from Hub → System → Updates and restart once. Use the signed-in ChatGPT bar by voice or text.
+
+- Ask ChatGPT to inspect the active Magnesium app, compare desktop spacing with the responsive Eclipse layout, check clipping or review a fresh screenshot. Choose and approve each requested image.
+- Navigate supported app sections and Hub, Quick Settings or Stack. Scroll visible areas and use Calculator and supported search fields. Existing document and authorized Chromium actions work in the same task. Controls expire when the view changes.
+- Ask for a diagnostic report in the same request. Review it before saving a new JSON file in Files → Generated. Reports omit typed values, document contents, URLs and screenshots.
+- Open Settings → Security & Privacy → Applications and input to block Computer Use, pointer actions, keyboard input or Developer Mode. App restrictions and AI access still apply. Use Ctrl + Alt + Esc to stop work and revoke temporary access.
+- Developer Mode is off by default. Verify locally in Security & Privacy for up to 15 minutes. Review each source request and proposed change. ChatGPT can edit a private copy of selected interface files, compare CSS on 30 simulated layouts and check JavaScript syntax. Ask to test and export a patch in the same request before the copy expires. Review and test it separately before applying.
+
+The test uses sample data in a separate Chromium profile. It cannot reproduce every display, WebKit or hardware issue. Developer Mode cannot run edited scripts, change installed files, sign or publish updates. Stopping does not undo completed actions or recall shared data.
+
+Try “Open Settings, measure the command bar and check whether Quick Settings covers the active app. Dismiss the menu and save a diagnostic report.” Browser Access requires its own site permissions. This release supports named controls, with no system-wide input injection.
+
+Development checks live in tests/test_computer.py, tests/test_security.py, tests/check_computer.py and tests/check_security.py. The developer preview uses installed scripts and CSS from the working copy in sandboxed frames with no desktop bridge. A successful preview covers only the measured UI checks. Always inspect the exported diff and run the relevant tests in a separate checkout before integrating it.
+
 ## Magnesium 0.6.0-1 · Security & Privacy, Chromium and Eclipse
 
 Save your work, install from Hub → System → Updates and restart once. The shield opens Settings → Security & Privacy. Use Ctrl + Alt + Esc to stop AI work and temporary access.

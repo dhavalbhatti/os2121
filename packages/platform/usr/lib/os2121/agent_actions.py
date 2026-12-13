@@ -37,6 +37,9 @@ XML = '''<node><interface name="com.os2121.Magnesium.Actions">
 
 
 def validate(action, args):
+    if action=='computer':
+        from computer_use import validate as computer_request
+        return computer_request(args)
     if not isinstance(args, dict):
         raise ValueError('Invalid request.')
     if action=='workspace_action':
@@ -163,6 +166,7 @@ class DesktopActions:
     def revoke(self):
         with self.guard:
             self.grant=''
+            self.development=None
             self.generation+=1
             if hasattr(self,'book'):
                 self.book.reset()
@@ -410,14 +414,14 @@ class DesktopActions:
             if method != 'Request' or provider not in PROVIDERS or len(raw) > 240000:
                 raise ValueError('Invalid desktop request.')
             args = json.loads(raw)
-            permission=action in ('browser','permission_review','permission_plan','permission_done')
+            permission=action in ('developer_check','browser','permission_review','permission_plan','permission_done')
             if permission and (provider!='chatgpt' or not isinstance(args,dict)):
                 raise ValueError('Start a signed-in desktop request first.')
             if not permission: question, ids = validate(action, args)
             check_workspace(provider)
             if not self.host.uri_guard(self.host.web):
                 raise ValueError('Open the Magnesium desktop first.')
-            if action in ('show_desktop','change_preference','workspace_action') and provider!='chatgpt':
+            if action in ('computer','show_desktop','change_preference','workspace_action') and provider!='chatgpt':
                 raise ValueError('Choose ChatGPT first.')
             account=self.sender_account(connection,sender) if provider=='chatgpt' else ''
             if provider=='chatgpt' and not account:
@@ -430,11 +434,14 @@ class DesktopActions:
             subject=security60.identity(provider,account)
             def policy():
                 with closing(database()) as con:
-                    if action=='permission_plan':
+                    if action=='developer_check':
+                        security60.require_developer(con,self,subject)
+                    elif action=='permission_plan':
                         for step in args['steps']:
                             security60.authorize(con,subject,step['tool'],step['arguments'])
                     elif action=='permission_review':
                         security60.authorize(con,subject,args['tool'],args['args'])
+                        if args['tool']=='developer':security60.require_developer(con,self,subject)
                     elif action!='permission_done':
                         security60.authorize(con,subject,'workspace' if action=='workspace_action' else action,args)
                     return security60.check(con,subject)
@@ -444,6 +451,11 @@ class DesktopActions:
                 check_workspace(provider)
                 return (generation==self.generation and unlocked() and policy()==revision and self.host.uri_guard(self.host.web)
                         and self.sender_account(connection,sender)==account)
+            if action=='developer_check':
+                if args or not valid():raise ValueError('Developer Mode ended.')
+                invocation.return_value(GLib.Variant('(bs)',(True,'Verified')))
+                self.busy=False
+                return
             if action=='browser':
                 self.run_browser(account,sender,args,valid,invocation)
                 return
@@ -458,7 +470,10 @@ class DesktopActions:
             with self.guard:
                 generation=self.generation
                 allowed=routine and self.grant==account
-            body=args.get('text')
+            body=args.get('value') if action=='computer' else args.get('text')
+            if action=='computer':
+                # Bind target references to this process and Security & Privacy generation.
+                ids['owner']=[sender,generation,revision]
             if op=='build' and args['items']:
                 question,body=question.split('\n',1)
             if account and hasattr(self,'book') and op not in ('live','clean_status'):
@@ -517,6 +532,7 @@ class DesktopActions:
                 timer = GLib.timeout_add_seconds(15, self.expired)
                 if op:
                     message='Completed '+op.replace('_',' ')+'.'
+                elif action=='computer':message='Computer action completed.'
                 elif action=='show_desktop':
                     message='Showed the desktop.'
                 elif action=='change_preference':

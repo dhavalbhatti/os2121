@@ -1,10 +1,10 @@
 Package: os2121-security
-Version: 0.6.0-1
+Version: 0.7.5-1
 Architecture: all
 Maintainer: OS2121 Project <maintainers@os2121.com>
 Section: utils
 Priority: optional
-Depends: os2121-platform (>= 0.6.0-1), python3, python3-gi, polkitd, network-manager
-Replaces: os2121-platform (<= 0.6.0-1)
+Depends: os2121-platform (>= 0.7.5-1), python3, python3-gi, polkitd, network-manager
+Replaces: os2121-platform (<= 0.7.5-1)
 Description: Local identity checks and AI permissions for OS2121
  Session monitoring, emergency controls and local account verification.

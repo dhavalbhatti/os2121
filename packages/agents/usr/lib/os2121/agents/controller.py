@@ -23,6 +23,8 @@ WORKSPACE={'live':'context','minimize':'windows','close':'windows','calculate':'
 
 
 def scope_for(tool,op):
+    if tool=='computer':return 'context'
+    if tool=='developer':return 'projects'
     if tool in WINDOWS: return 'windows'
     if tool in DOCUMENTS: return 'documents'
     if tool in SETTINGS: return 'settings'
@@ -58,6 +60,9 @@ def library(con,args):
 class Controller:
     def __init__(self,account,*,bridge=False):
         self.disclosure=False
+        self.changes={}
+        self.trace=[]
+        self.frames=0
         self.bridge=bridge
         self.account=account
         self.task=uuid.uuid4().hex[:12]
@@ -124,11 +129,16 @@ class Controller:
                 label=tool.replace('_',' ')+(' · '+operation.replace('_',' ') if operation in enums.get(tool,()) else '')
                 subject=security60.identity('chatgpt',self.account)
                 self.check(con,scope,available)
+                if tool in ('computer','developer') and not self.bridge:
+                    raise ValueError('Use the signed-in desktop client.')
                 revision=security60.authorize(con,subject,tool,args,verify=self.bridge)
                 def verify():
                     self.check(con,scope,available)
                     if revision!=security60.authorize(con,subject,tool,args):
                         raise ValueError('Access changed during the task. Ask again.')
+                    if tool=='developer':
+                        reply=host(dict(op='developer_check',arguments={}))
+                        if not reply.get('ok'):raise ValueError(reply.get('message','Developer Mode is off.'))
                     if (tool=='library' and operation=='search') or (tool=='activity' and operation=='undo'):
                         self.check(con,'documents',available)
                     if tool=='workspace' and operation in ('project_open','project_save'):
@@ -145,14 +155,17 @@ class Controller:
                         if not reply.get('ok'): raise ValueError(reply.get('message','Access denied.'))
                         verify()
                     hook=review_hook.set((authorize,self.account,con))
-                if tool in ('workspace','documents','library','device','activity','manage_files','browser_tab','browser'):
+                if tool in ('computer','developer','workspace','documents','library','device','activity','manage_files','browser_tab','browser'):
                     if not all(isinstance(v,str) and '\0' not in v and len(v)<=32768 for v in args.values()):
                         raise ValueError('Use bounded text arguments.')
                 if tool!='activity':
                     with con: step=ai_access.record(con,self.account,self.task,label,'Unconfirmed')
-                if tool in ('documents','manage_files','read_active_app','share_selected_text','library','activity','browser_tab') or (tool=='workspace' and operation=='live'):
+                if tool in ('computer','developer','documents','manage_files','read_active_app','share_selected_text','library','activity','browser_tab') or (tool=='workspace' and operation=='live'):
                     self.disclosure=True
                 result,inverse=self.apply(con,tool,operation,args,host)
+                if result.get('ok') and tool not in ('developer','computer') and 'memory' not in security60.disabled(con,subject):
+                    # No titles, URLs, typed text, arguments or screenshot bytes.
+                    self.trace.append(dict(step=label,app=args.get('app') if args.get('app') in security60.APPS else None))
                 if not result.get('ok'):
                     con.rollback()
                 verify()
@@ -179,6 +192,33 @@ class Controller:
 
     def apply(self,con,tool,op,args,host):
         inverse=None
+        if tool=='developer':
+            from developer75 import execute
+            return dict(ok=True,message=execute(self.changes,args)),None
+        if tool=='computer':
+            if op=='view':
+                if self.frames>=4:raise ValueError('Four reviewed images per request. Start a new request.')
+                reply=host(dict(op='share_window_context',arguments={'mode':'screenshot'}))
+                if not reply.get('ok'):return reply,None
+                self.frames+=1
+                return dict(ok=True,message='Reviewed still attached.',frame=reply['jpeg']),None
+            if op=='report':
+                from developer75 import save
+                if not self.trace:raise ValueError('Run an inspection or audit in this request first.')
+                for record in self.trace:
+                    security60.check(con,security60.identity('chatgpt',self.account),record.get('scopes',()))
+                data=json.dumps({'steps':self.trace,'units':'CSS pixels'},indent=2,ensure_ascii=False)
+                return dict(ok=True,message=save('diagnostic','json',data)),None
+            reply=host(dict(op='computer',arguments=args))
+            if reply.get('ok'):
+                result=json.loads(reply['message'])
+                if result.get('error'):raise ValueError(result['error'])
+                subject=security60.identity('chatgpt',self.account)
+                if 'memory' not in security60.disabled(con,subject):
+                    self.trace.append(dict(step=op,app=args['app'],scopes=sorted(security60.required(tool,args)),
+                        action=args.get('target','').split(':')[0],option=args.get('value') if op in ('menu','scroll','key') else None,
+                        **{k:result[k] for k in ('viewport','deviceScale','unit','geometry','gaps','issues','section','screen','menu','elapsedMs') if k in result}))
+            return reply,None
         if tool=='browser' and self.disclosure and op in ('open','search','fill','follow','click'):
             return host(dict(op=tool,arguments=dict(args,_review='required'))),None
         if tool=='manage_files':

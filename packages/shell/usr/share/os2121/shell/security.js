@@ -73,6 +73,17 @@ window.MagSecurity=(()=>{
         ...(active||s.mode==='paused'?[button('Disable AI',()=>change('disabled'))]:[]),
         button('Lock down AI',()=>change('lockdown'),'guard-lock')),
         note('Ctrl + Alt + Esc stops work and temporary access. Lockdown blocks new AI requests. Independent remote sessions remain connected.'));
+      if(s.subject?.startsWith('chatgpt/')){
+        const studio=section('Developer Mode');
+        const time=Number(s.developerSeconds)||0;
+        const enabled=time>0;
+        const mode=note(enabled?'Active for up to '+Math.ceil(time/60)+' min. Lock or Stop all AI to end access.':
+          'Verify locally for 15 minutes. ChatGPT can inspect packaged interface source, test a working copy and save a reviewed patch to Generated. Each step needs your approval.');
+        studio.append(mode,note('No terminal, live installation changes, signing or publishing. Working copies expire at the end of each request.'));
+        if(active&&(enabled||!s.denied.includes('developer')))
+          studio.append(button(enabled?'End Developer Mode':'Verify and enable',()=>change('developer',{enable:!enabled})));
+        if(enabled)setTimeout(()=>{if(mode.isConnected)load().catch(()=>{})},Math.min(time*1000+500,60000));
+      }
       const devices=section('Network and sign-in');
       devices.append(field('Network profile',s.familiar?'Familiar':s.network?'Unrecognized · sensitive changes need extra verification':'Network identity unavailable',
         group(...(s.network&&!s.familiar?[button('Remember this network',()=>change('remember'))]:[]),
@@ -81,7 +92,7 @@ window.MagSecurity=(()=>{
       const access=section('Applications and input');
       if(s.subject){
         access.append(note('For '+c.provider()+' on this device. Removing a block keeps the usual permission checks. Blocking an app also stops whole-screen sharing and app excerpts.'));
-        const entries=s.subject.startsWith('chatgpt/')?{...sources,...apps}:sources;
+        const entries=s.subject.startsWith('chatgpt/')?{...sources,computer:'Computer Use',pointer:'Pointer and scrolling',keyboard:'Keyboard and web form input',developer:'Developer Mode',...apps}:sources;
         for(const [target,label] of Object.entries(entries)){
           const blocked=s.denied.includes(target);
           const toggle=button(blocked?'Remove block':'Block',()=>change('rule',{target,deny:!blocked}));

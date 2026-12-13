@@ -162,10 +162,10 @@ def current_versions():
     if data.returncode or "os2121-desktop" not in versions:
         raise RuntimeError("Could not read the installed Magnesium desktop version.")
     # Identical transitional files provided to clients that staged only old names.
-    if versions.get("os2121-agents") in ("0.5.5-1","0.6.0-1") and Path("/usr/lib/os2121/browser-host").is_file():
+    if versions.get("os2121-agents") in ("0.5.5-1","0.6.0-1","0.7.5-1") and Path("/usr/lib/os2121/browser-host").is_file():
         versions.setdefault("os2121-browser",versions["os2121-agents"])
-    if versions.get("os2121-platform")=="0.6.0-1" and Path("/usr/lib/os2121/security60.py").is_file():
-        versions.setdefault("os2121-security","0.6.0-1")
+    if versions.get("os2121-platform") in ("0.6.0-1","0.7.5-1") and Path("/usr/lib/os2121/security60.py").is_file():
+        versions.setdefault("os2121-security",versions["os2121-platform"])
     return versions
 
 

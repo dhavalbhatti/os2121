@@ -264,3 +264,10 @@ TOOLS.append(dict(type='function',name='run_task',strict=False,
         steps=dict(type='array',minItems=2,maxItems=20,items=dict(type='object',required=['tool','arguments'],
         additionalProperties=False,properties=dict(tool=dict(type='string',enum=['manage_files','documents','create_note','workspace','open_app','tile_apps']),
         arguments=dict(type='object',additionalProperties=dict(type='string')))))))))
+
+from computer_use import APPS as COMPUTER_APPS, OPERATIONS as COMPUTER_OPERATIONS
+TOOLS += [
+    schema('computer','Inspect the active built-in app or desktop. Audit adds Eclipse measurements. Use a fresh target from the last result for click, scroll (up/down/top/bottom), type (replace ordinary search or arithmetic), key (Home/End/ArrowLeft/ArrowRight/Backspace/Delete). For desktop only, menu value hub/quick/stack/dismiss, view for an individually reviewed image, report to save a local reproduction log. Omit unused fields.',
+           ('operation','app'),operation=COMPUTER_OPERATIONS,app=COMPUTER_APPS,target=None,value=None),
+    schema('developer','Requires local Developer Mode. List packaged UI sources, read file from optional starting line, replace one exact before string with after in a private UI copy (CSS rendering, JS syntax only), diff, test, export a new reviewed patch, or reset. Copy lasts one request. No live edits. Omit unused fields.',
+           ('operation',),operation=('list','read','replace','diff','test','export','reset'),file=None,line=None,before=None,after=None)]

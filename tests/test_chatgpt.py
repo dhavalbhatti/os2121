@@ -195,6 +195,20 @@ class Connection(unittest.TestCase):
         self.assertEqual(req['input'][0]['content'][1]['image_url'],'data:image/jpeg;base64,jpegdata')
         self.assertEqual(req['input'][-1]['type'],'function_call_output')
 
+    def test_followup_reviewed_frame_is_a_model_image_only(self):
+        key=self.login()
+        action=dict(type='function_call',namespace='magnesium',name='computer',call_id='1',
+                    arguments=json.dumps(dict(operation='view',app='desktop')))
+        response=dict(type='message',content=[dict(type='output_text',text='Reviewed.')])
+        frame=base64.b64encode(bytes.fromhex('ffd8ffd9')).decode()
+        handle=Mock(return_value=dict(ok=True,message='Reviewed',frame=frame))
+        with patch.object(auth,'fetch',side_effect=[self.event([action]),self.event([response])]) as fetch:
+            self.assertEqual(chatgpt.ask(key,'Review',None,handle),'Reviewed.')
+        sent=fetch.call_args.kwargs['body']['input']
+        self.assertEqual(sent[-1]['content'][-1]['image_url'],'data:image/jpeg;base64,'+frame)
+        self.assertNotIn(frame,sent[-2]['output'])
+        self.assertNotIn('frame',sent[-2]['output'])
+
     def test_no_partial_actions_or_unapproved_tools(self):
         key=self.login()
         handle=Mock()

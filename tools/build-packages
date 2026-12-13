@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(prefix="os2121-packages-") as work:
         # Updaters through 0.5.4 can stage only six known package names.
         # Ship an identical transitional copy in that last six-package upgrade.
         # Subsequent browser releases are independently installable.
-        transitional = package.name == "agents" and 'Provides: os2121-browser (= 0.6.0-1)' in (staged/'DEBIAN/control').read_text()
+        transitional = package.name == "agents" and 'Provides: os2121-browser (= 0.7.5-1)' in (staged/'DEBIAN/control').read_text()
         if package.name == "agents" and not transitional:
             for name in browser_files:
                 src=staged/name
@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix="os2121-packages-") as work:
             (staged/security_path).parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(packages/'platform'/security_path,staged/security_path)
         if package.name == "platform":
-            if 'Provides: os2121-security (= 0.6.0-1)' in (staged/'DEBIAN/control').read_text():
+            if 'Provides: os2121-security (= 0.7.5-1)' in (staged/'DEBIAN/control').read_text():
                 shutil.copytree(packages/'security/usr/share/polkit-1',staged/'usr/share/polkit-1',dirs_exist_ok=True)
             else:
                 (staged/security_path).unlink(missing_ok=True)
