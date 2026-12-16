@@ -1,0 +1,108 @@
+{
+  "product": "OS2121 Magnesium",
+  "version": "0.21.4-1",
+  "parent": "0.21.3-1",
+  "source_commit": "ed9ee8b66922de38ebed6d61a1b03f2ddab91efe",
+  "source_directory": "development",
+  "distribution": "https://os2121-channels.os2121official.workers.dev/",
+  "activation_utc": {
+    "alpha": "2026-12-16T12:14:23.063Z",
+    "beta": "2026-12-16T12:15:07.019Z"
+  },
+  "channels": {
+    "alpha": "0.21.4-1",
+    "beta": "0.21.4-1",
+    "stable": "0.21.3-1",
+    "legacy": "0.21.3-1"
+  },
+  "artifacts": {
+    "pool/main/os2121-agents_0.21.4-1_all.deb": {
+      "sha": "41650560cc1e9295da89d8ac9d7ebe1b60390401e7f29a4184d45b209606b914",
+      "size": 83340
+    },
+    "pool/main/os2121-shell_0.21.4-1_all.deb": {
+      "sha": "11344a22c457d18e806654969e44a754fe098d9bb3bddd5d51813e9336f087fe",
+      "size": 1384876
+    },
+    "pool/main/os2121-browser_0.21.4-1_all.deb": {
+      "sha": "23ba9ce9cb4f2316593ff7c02f1aaae3862e95fccf7585f52f040bac4ea47e3f",
+      "size": 37744
+    },
+    "pool/main/os2121-security_0.21.4-1_all.deb": {
+      "sha": "1c69b4d279508d05fc9b7b278f3fb3d7148e0b04f917d45e866b185d2b5145a2",
+      "size": 7344
+    },
+    "pool/main/os2121-desktop_0.21.4-1_all.deb": {
+      "sha": "9a67f5b78e94fc452c1321e3129e6ed0867257b9f0e491a0f8be40d0a1793c14",
+      "size": 18136
+    },
+    "pool/main/os2121-updates_0.21.4-1_all.deb": {
+      "sha": "f186fc0ebacf0f1d94ad09383c18e000f34a5e095373dc21588954867e0708a3",
+      "size": 25816
+    },
+    "pool/main/os2121-platform_0.21.4-1_all.deb": {
+      "sha": "f2062c3a713e263768c1618395de2ac03b4e32612860ebc64a9380d34a3211fb",
+      "size": 1659368
+    },
+    "indexes/7eac4d07d5f957c7b6d2e680112b8c8bb6c801cb0b45eaaf9d06d74a3ac9cc2e": {
+      "sha": "7eac4d07d5f957c7b6d2e680112b8c8bb6c801cb0b45eaaf9d06d74a3ac9cc2e",
+      "size": 201681
+    },
+    "indexes/73186c0585371234519a314010aa56112234d3a1d68777929da9c75be266edd4": {
+      "sha": "73186c0585371234519a314010aa56112234d3a1d68777929da9c75be266edd4",
+      "size": 29163
+    },
+    "indexes/ffa5d1878a90ff83f3ccdebf34de4b9cb5f0fcd414bff231b0076eaf3a5d7c3d": {
+      "sha": "ffa5d1878a90ff83f3ccdebf34de4b9cb5f0fcd414bff231b0076eaf3a5d7c3d",
+      "size": 39108
+    },
+    "indexes/043c6d5ed4e0b96f4ee9e645d61c652cb173b3dc5e8435e45c16339000b989f3": {
+      "sha": "043c6d5ed4e0b96f4ee9e645d61c652cb173b3dc5e8435e45c16339000b989f3",
+      "size": 38230
+    },
+    "indexes/fc60a96cbc71a8236e7ce69e8c6c71837524b1db4718b43418cf0b334d3dac97": {
+      "sha": "fc60a96cbc71a8236e7ce69e8c6c71837524b1db4718b43418cf0b334d3dac97",
+      "size": 269683
+    },
+    "indexes/3bc9cf7d151649c5d9619fd5d4f86c5e0843d3ccd4588dd6c57c15f00ddc3c8d": {
+      "sha": "3bc9cf7d151649c5d9619fd5d4f86c5e0843d3ccd4588dd6c57c15f00ddc3c8d",
+      "size": 5175
+    },
+    "releases/76b2b6397d250b608129e4e7ace684ccd948e7405c74f3150b29b9ae2392379e.json": {
+      "sha": "76b2b6397d250b608129e4e7ace684ccd948e7405c74f3150b29b9ae2392379e",
+      "size": 10444
+    },
+    "releases/f22fe860f74c9e817df48427034c47232d602a250d50bb96b84854f7a986e1da.json": {
+      "sha": "f22fe860f74c9e817df48427034c47232d602a250d50bb96b84854f7a986e1da",
+      "size": 10398
+    },
+    "channels/v1/alpha.json": {
+      "sha": "76b2b6397d250b608129e4e7ace684ccd948e7405c74f3150b29b9ae2392379e",
+      "size": 10444
+    },
+    "channels/v1/beta.json": {
+      "sha": "f22fe860f74c9e817df48427034c47232d602a250d50bb96b84854f7a986e1da",
+      "size": 10398
+    }
+  },
+  "archive_fingerprint": "D4A176C4DD88E1F8DF4A1B59952317A0A3937E3A",
+  "checks": {
+    "reproduced_unsigned_outputs": 44,
+    "signatures_verified": 12,
+    "isolated_apt": [
+      "alpha arm64",
+      "alpha amd64",
+      "beta arm64",
+      "beta amd64"
+    ],
+    "public_responses_matched": {
+      "stage": 13,
+      "alpha": 26,
+      "both": 32
+    },
+    "offline_shell": "Six panel presses, voice hold, keyboard, cancellation, Reduced, Off and six Calculator cycles across 1x and 2x in headless Chromium with simulated host.",
+    "native": "Native launcher and bridge byte comparison. Simulated native guard only.",
+    "owner_vm": "Pending. Real WebKitGTK frame delivery, installation and visual acceptance unverified."
+  },
+  "scope": "Built-in window and panel motion. Native Chromium and Terminal window handling unchanged."
+}

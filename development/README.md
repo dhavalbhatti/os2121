@@ -1,6 +1,6 @@
 # Magnesium 0.21.4-1 · Desktop motion
 
-Target suites are **Alpha and Beta**. The two suites use the same package hashes and independently signed metadata. Stable and legacy stay at 0.21.3-1. The owner chose a combined test release. Native Chromium and Terminal window handling is unchanged. See [release notes](src/notes.txt).
+Published to **Alpha and Beta** on 16 December 2026. See the [release record](RELEASE.json) for the source commit, package and catalog hashes, deployment times and verification scope. The two suites use the same package hashes and independently signed metadata. Stable and legacy stay at 0.21.3-1. Native Chromium and Terminal window handling is unchanged. See [release notes](src/notes.txt).
 
 ## Build the seven packages
 
@@ -37,3 +37,14 @@ The host is synthetic. These tests check input order, panel state, cleanup and w
 A normal update preserves the channel and graphics preference. Save work and restart after installation. The existing Updates recovery option handles interrupted package configuration. If necessary, the user can select the bundled recovery desktop on the next sign-in by creating the empty marker `$HOME/.config/os2121/desktop-recovery` and remove that marker to return. This fallback changes the desktop entry page, leaving installed package versions in place.
 
 Keep catalog version and suite checks intact. Confirm new hashes against the approved source commit. Never overwrite an existing pool object with different bytes. Only the Alpha and Beta suite pointers are in scope. A later corrective release must advance the version. The archive key and all private device evidence stay out of source control.
+
+## Verify a signed release archive
+
+The signed release archive includes dist, manifest.json and the delivery reports. A checkout rebuilds the unsigned outputs. The repository keeps the verification scripts and [hashes](RELEASE.json) separate from distribution binaries. In a fresh extraction of the signed archive, before rebuilding, run the following checks.
+
+```sh
+sha256sum --quiet -c SHA256SUMS
+python3 -B service/plan.py --to alpha --to beta | cmp reports/plan.json -
+```
+
+The optional online check `python3 -B qa/public_check.py both` compares live responses to this snapshot and refreshes its local report. Run it on a disposable copy. Later promotions will change the result.
