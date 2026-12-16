@@ -2,6 +2,12 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
+## Development · 0.21.4-1
+
+Use [development](development/) to build the current Alpha and Beta candidate. The [version](development/VERSION), verified parent, shell changes, theme source and test recipes live together there. See [the release notes](development/src/notes.txt). The public update service determines the version served by each channel.
+
+The original top-level packages, build tools, feeds and release history below describe the legacy 0.7.6-1 checkout. They are preserved for older clients. Build this release from the development directory.
+
 ## Magnesium 0.7.6-1 · Chromium launch and live app context
 
 Install in Hub → System → Updates and restart once.

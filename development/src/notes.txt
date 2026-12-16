@@ -1,0 +1,8 @@
+OS2121 Magnesium 0.21.4-1 · Alpha and Beta
+
+Eclipse and the main panel buttons acknowledge a press immediately. Release to open Eclipse or keep holding for voice. Panels fade in without a directional wipe. Dismissing a standard menu clears its contents immediately and briefly fades the empty surface.
+
+Built-in windows use smaller opening and closing movements and shorter trips to and from Stack. Reduced motion and Off stay available. This update keeps native Chromium and Terminal window handling, audio, graphics, recovery and channel preferences unchanged.
+
+Save your work and restart after installing. On your existing Motion setting, check Eclipse, the clock, OS2121, Hub, Focus and Stack. Try opening Calculator from Hub, minimizing it, restoring it from Stack and closing it.
+

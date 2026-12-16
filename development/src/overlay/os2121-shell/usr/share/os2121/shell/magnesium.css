@@ -1,0 +1,219 @@
+/* Magnesium. Shared tokens in palette.css are compiled with the native themes. */
+@font-face{font-family:Anton21;src:url("Anton-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+html.eclipse.mg21{--mg-loaded:1;--rim:var(--card-edge);--material:var(--surface-2);--ui:clamp(14px,1.04vw,18px)}
+html.eclipse.mg21:not(.large-text){--body-size:var(--copy-size);--small-size:var(--caption)}
+html.eclipse.mg21.contrast{--card-edge:var(--text);--card-rule:var(--text);--muted:var(--text);--material-muted:var(--text)}
+@media(min-width:900px) and (min-height:620px){
+  html.eclipse.mg21:not(.in-app):not(:has(.first-login)){--header-height:clamp(56px,8vh,90px);--footer-height:clamp(86px,11.6vh,134px)}
+}
+html.eclipse.mg21 #stage:not(.first-login)>.material-field{background:var(--material-floor)!important;overflow:hidden}
+.mg21 .first-login .planes21,html.mg21 .ambient-cells{display:none!important}
+.mg21 .planes21{position:absolute;inset:0 0 calc(var(--footer-height) + 6px);display:grid;grid-template:repeat(4,1fr)/repeat(9,1fr);pointer-events:none}
+.mg21 .planes21 i{--shade21:5%;background:color-mix(in srgb,var(--material-ink) var(--shade21),var(--material-floor))}
+.mg21 .planes21 i:nth-child(9n+1){--shade21:1.7%}
+.mg21 .planes21 i:nth-child(9n+2){--shade21:2.5%}
+.mg21 .planes21 i:nth-child(9n+3){--shade21:4%}
+.mg21 .planes21 i:nth-child(9n+4){--shade21:3.2%}
+.mg21 .planes21 i:nth-child(9n+6){--shade21:7%}
+.mg21 .planes21 i:nth-child(9n+7){--shade21:5.7%}
+.mg21 .planes21 i:nth-child(9n+8){--shade21:8%}
+.mg21 .planes21 i:nth-child(9n){--shade21:12%}
+.mg21 .planes21 i:nth-child(-n+9){background:color-mix(in srgb,var(--material-ink) calc(var(--shade21) * .62),var(--material-floor))}
+.mg21 .planes21 i:nth-child(n+19):nth-child(-n+27){background:color-mix(in srgb,var(--material-ink) calc(var(--shade21) + 4%),var(--material-floor))}
+.mg21 .planes21 i:nth-child(n+28){background:color-mix(in srgb,var(--material-ink) calc(var(--shade21) * .75),var(--material-floor))}
+html.eclipse.mg21 #stage:not(.first-login)>.material-field>.material-mark{
+  left:43%;width:46%;top:calc((100% - var(--footer-height) - 6px)*.507);height:65%;
+  transform:translateY(-50%);opacity:1;animation:none;filter:none;pointer-events:none
+}
+html.eclipse.mg21 #home.project21:not([hidden]){
+  top:0;left:8.3%;bottom:0;max-height:none;height:auto;width:34.6%;display:flex;flex-direction:column;
+  align-items:stretch;justify-content:flex-start;overflow:auto;gap:var(--space);color:var(--material-ink);padding:4px
+}
+html.eclipse.mg21 #home.project21:has(~ #pinned:not([hidden]):not(:empty)){bottom:16%}
+.mg21 .copy21{padding-top:4vh;margin-block:auto;flex:none}
+html.eclipse.mg21 #home.project21 .kicker{
+  font:470 var(--caption)/1.45 var(--family);letter-spacing:.135em;text-transform:uppercase;color:var(--material-muted);margin:0
+}
+html.eclipse.mg21 #home.project21 h1{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;width:100%;min-height:0;
+  font:400 var(--display-size)/1.075 var(--display-family);text-transform:uppercase;letter-spacing:-.014em;
+  margin:clamp(16px,3.2vh,44px) 0;overflow-wrap:anywhere;text-wrap:balance;text-align:left;color:inherit;padding:0 0 .04em
+}
+html.eclipse.mg21 #home.project21 h1.wide21{font-size:calc(var(--display-size)*.68)}
+html.eclipse.mg21 #home.project21 h1.long21{font-size:calc(var(--display-size)*.48)}
+html.eclipse.mg21 #home.project21 .empty-project:after{content:none}
+html.eclipse.mg21 #home.project21 .project-source{font-size:clamp(15px,1.2vw,21px);color:var(--material-muted);margin:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.mg21 .actions21,.mg21 .spaces21{display:flex;align-items:center;gap:clamp(6px,1.3vw,24px);flex-wrap:wrap}
+.mg21 .actions21{margin:clamp(17px,4vh,48px) 0 8px}
+html.eclipse.mg21 #home.project21 button{font:460 var(--ui)/1.25 var(--family);min-height:38px;padding:0 8px;gap:9px;margin:0;border-radius:99px;background:none;border:none;color:var(--material-muted)}
+html.eclipse.mg21 #home.project21 button.project-open{
+  color:var(--on-accent);background:var(--accent);padding-inline:clamp(16px,1.5vw,30px);height:clamp(42px,5.15vh,58px);gap:clamp(14px,1.7vw,29px)
+}
+html.eclipse.mg21 #home.project21 button:hover{background:var(--selected);color:var(--text)}
+html.eclipse.mg21 #home.project21 .spaces21{gap:2px;flex:none;margin:0 0 clamp(12px,5.7vh,80px) -10px}
+html.eclipse.mg21 #home.project21 .spaces21 button{font-size:20px;min-width:36px}
+html.eclipse.mg21 #home.project21 .spaces21 .dot21{padding:0 4px;border-radius:9px;min-width:0}
+.mg21 .dot21:before{content:'';display:block;background:currentColor;width:clamp(20px,2.4vw,52px);height:2px;opacity:.28}
+.mg21 .dot21[aria-current=true]:before,.mg21 .dot21:hover:before{opacity:1;background:var(--material-ink)}
+@media(max-height:700px),(max-width:1020px){
+  html.eclipse.mg21 #home.project21 .spaces21{margin-bottom:4px}
+  html.eclipse.mg21 .actions21{gap:4px}
+}
+@media(max-width:760px){
+  html.eclipse.mg21 #home.project21:not([hidden]){left:5%;width:55%}
+  html.eclipse.mg21 #stage:not(.first-login)>.material-field>.material-mark{width:35%;left:62%}
+}
+@media(max-width:520px){
+  html.eclipse.mg21 #home.project21:not([hidden]){width:90%}
+  html.eclipse.mg21 #stage:not(.first-login)>.material-field>.material-mark{display:none}
+}
+/* Retain native overlay geometry in apps and the separate safety controls. */
+@media(min-width:980px){
+  html.eclipse.mg21 #commandbar{--slot:clamp(194px,calc(22vw - 50px),322px);--orb:min(calc(var(--footer-height) - 6px),clamp(50px,4.35vw,72px));--pill:min(var(--orb),clamp(42px,3.35vw,56px));gap:clamp(10px,1.28vw,24px)}
+}
+html.eclipse.mg21 #commandbar :is(.workspace-choice,#commands:not(.composing)){
+  background:var(--surface-2)!important;border:1px solid var(--line)!important;border-radius:var(--capsule-radius)!important;
+  box-shadow:none;backdrop-filter:none;color:var(--text)
+}
+html.eclipse.mg21 #commandbar .type-slot{height:var(--pill)}
+html.eclipse.mg21 #commandbar #command::placeholder{color:var(--muted);opacity:1}
+html.eclipse.mg21 #commandbar #commands.composing,html.eclipse.mg21 #quick-voice{
+  position:fixed;inset:auto auto var(--voice-y) var(--voice-x);width:var(--voice-width);height:auto;
+  transform:none;max-width:calc(100vw - 20px);max-height:calc(100vh - var(--voice-y) - 12px);
+  color:var(--text);background:var(--surface-2);border:1px solid var(--line);box-shadow:0 6px 18px var(--shadow);
+  padding:var(--space) var(--voice-padding);border-radius:var(--voice-radius);gap:9px;box-sizing:border-box;overflow:auto;backdrop-filter:none
+}
+html.eclipse.mg21 #commandbar #commands.composing:focus-within,html.eclipse.mg21 #quick-voice:focus-within{border-color:var(--voice-ink);outline:0}
+html.eclipse.mg21 #commandbar #commands.composing #command,html.eclipse.mg21 #quick-voice textarea{
+  white-space:pre-wrap;resize:none;text-align:left;overflow-wrap:anywhere;overflow:auto;scrollbar-width:thin;
+  color:inherit;font:450 var(--body-size)/1.46 var(--family);min-height:1.46em;max-height:min(calc(var(--voice-lines) * 1.46em + 4px),30vh);padding:0 1px
+}
+html.eclipse.mg21 #quick-voice small{color:var(--voice-ink);font-size:var(--caption)}
+html.eclipse.mg21 #quick-voice textarea::placeholder{color:var(--muted)}
+html.eclipse.mg21 #quick-voice button{color:var(--text);background:var(--control)}
+html.eclipse.mg21 #quick-voice button.primary{color:var(--on-accent);background:var(--accent)}
+html.eclipse.mg21 #quick-voice[data-phase=sending] textarea{display:none}
+html.eclipse.mg21 #quick-voice[data-phase=sending]{min-height:42px;padding-block:6px}
+html.eclipse.mg21.quick-inline21 #commands{visibility:hidden}
+.mg21 #voice-progress21{display:none;pointer-events:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--voice-ink);font-size:var(--caption)}
+@media(min-width:980px){
+  html.eclipse.mg21:not(.browser-running):not([data-ai-state]:not([data-ai-state=""])) .workspace-choice:has(#voice-progress21:not([hidden])):not(:has(#eye[data-sharing=smart],#eye[data-sharing=session])) #agent{display:none}
+  html.eclipse.mg21:not(.browser-running):not([data-ai-state]:not([data-ai-state=""])) .workspace-choice:not(:has(#eye[data-sharing=smart],#eye[data-sharing=session])) #voice-progress21:not([hidden]){display:block;order:-1;margin-left:var(--space);max-width:55%}
+}
+/* Consecutive preferences share their outer border, with one inset rule. */
+html.eclipse.mg21 #panes .settings-grid .appbody{--row-inset:var(--inset)}
+html.eclipse.mg21 #panes .settings-grid .appbody :is(.config-row,.listbtn),
+html.eclipse.mg21 #drawer :is(.config-row,.quick-row){
+  min-height:var(--row-height);margin:0;padding:var(--row-pad) var(--inset);border:1px solid var(--card-edge)!important;
+  border-radius:var(--card-radius);background:var(--surface-2)!important;box-shadow:none;line-height:1.45;gap:var(--space)
+}
+html.eclipse.mg21 #drawer :is(.config-row,.quick-row){min-height:var(--compact-row);background:var(--surface-3)!important;padding:10px var(--space)}
+html.eclipse.mg21 :is(#panes .settings-grid .appbody,#drawer) :is(.config-row,.listbtn,.quick-row):has(+ :is(.config-row,.listbtn,.quick-row)){
+  border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-width:0!important
+}
+html.eclipse.mg21 :is(#panes .settings-grid .appbody,#drawer) :is(.config-row,.listbtn,.quick-row)+:is(.config-row,.listbtn,.quick-row){
+  border-top-left-radius:0;border-top-right-radius:0;border-top-color:var(--card-rule)!important;margin-top:0
+}
+html.eclipse.mg21 #panes .settings-grid .appbody :is(.config-row,.listbtn):hover{background:var(--surface-3)!important}
+html.eclipse.mg21 #panes .settings-grid .appbody :is(h3,.option-heading){margin:var(--section-gap) 0 var(--space)}
+html.eclipse.mg21 #panes .settings-grid .appbody .config-row :is(select,button.ghost){
+  min-height:var(--control-height);background-color:var(--control);border-radius:var(--button-radius);color:var(--text)
+}
+html.eclipse.mg21 #panes .settings-grid :is(.segmented,.segments) button[aria-pressed=true]{background:var(--control);color:var(--text)}
+html.eclipse.mg21 :is(#drawer,#panes) .material-switch{position:relative;text-align:left}
+html.eclipse.mg21 :is(#drawer,#panes) .material-switch::before{
+  box-sizing:border-box;flex:none;width:42px;height:24px;background:var(--control);border-color:var(--line);
+  box-shadow:inset 0 0 0 1px var(--card-rule)
+}
+html.eclipse.mg21 :is(#drawer,#panes) .material-switch[aria-checked=true]::before{background:var(--indicator);border-color:var(--indicator);box-shadow:none}
+html.eclipse.mg21 :is(#drawer,#panes) .material-switch::after{
+  content:'';display:block;position:absolute;top:calc(50% - 9px);left:7px;width:18px;height:18px;background:var(--switch-knob);border-radius:100%;pointer-events:none
+}
+html.eclipse.mg21 :is(#drawer,#panes) .material-switch[aria-checked=true]::after{transform:translateX(18px)}
+html.eclipse.mg21 #drawer:not(.workspace-open):not(.chat-panel){box-shadow:0 4px 14px var(--shadow);border:1px solid var(--card-edge);backdrop-filter:none}
+@media(max-width:860px){
+ html.eclipse.mg21 #panes .settings-grid .appbody :is(.config-row,.listbtn){padding:10px;gap:6px;min-height:54px}
+}
+@keyframes mg-arrive{from{opacity:.55;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes mg-message{from{opacity:.58;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+  html.eclipse.mg21:not(.reduce-motion,.motion-off,.motion-lean,.motion-hidden) #home.project21 .copy21{animation:mg-arrive var(--space-time) var(--ease-out)}
+  html.eclipse.mg21:not(.reduce-motion,.motion-off,.motion-lean,.motion-hidden) :is(#quick-voice,#commandbar #commands.composing){
+    animation:mg-message var(--voice-time) var(--ease-out)
+  }
+  html.eclipse.mg21:not(.reduce-motion,.motion-off,.motion-lean,.motion-hidden) :is(#drawer,#panes) .material-switch::after{transition:transform var(--switch-time) var(--ease-out)}
+  html.eclipse.mg21:not(.reduce-motion,.motion-off,.motion-lean,.motion-hidden) .dot21::before{transition:opacity var(--hover-time) ease}
+  html.eclipse.mg21:not(.reduce-motion,.motion-off,.motion-lean,.motion-hidden) .actions21 button{transition:transform var(--press-time) var(--ease-out)}
+  html.eclipse.mg21:not(.reduce-motion,.motion-off,.motion-lean,.motion-hidden) .actions21 button:active{transform:scale(.98)}
+}
+html.eclipse.mg21:is(.reduce-motion,.motion-off,.motion-hold,.motion-hidden) :is(.copy21,#quick-voice,#commandbar #commands.composing){animation:none!important}
+html.eclipse.mg21 #commandbar #chat-toggle{--edge-metal:var(--eclipse-rim);--core:var(--eclipse-core);--flare:var(--eclipse-light)}
+html.eclipse.mg21 #home.project21 .ask21{display:inline-flex;align-items:center}
+html.eclipse.mg21 #panes .settings-grid .appbody{background:var(--surface)!important}
+html.eclipse.mg21 #panes .settings-grid .appbody:before{display:none}
+html.eclipse.mg21 :is(#panes,#drawer) :is(.config-row,.listbtn,.hub-row,.stack-row):is(:hover,:focus-within){background-image:none!important}
+html.eclipse.mg21 :is(#panes,#drawer) :is(.hub-row,.stack-row,.listbtn):is(:hover,:focus-within){background-color:var(--surface-3)!important}
+html.eclipse.mg21 #panes .settings-grid .choice-line .choice-item[aria-pressed=true]{background:var(--selected);color:var(--text)}
+html.eclipse.mg21 :is(#drawer,#panes) .material-switch{display:inline-flex!important;align-items:center;justify-content:start;gap:8px;padding:4px!important;border:0!important}
+html.eclipse.mg21 :is(#drawer,#panes) .material-switch[hidden]{display:none!important}
+
+/* Task state and permission surfaces share the current finish. */
+html.eclipse.mg21[data-ai-state=active]{--activity-color:var(--active-ink)}
+html.eclipse.mg21[data-ai-state=waiting]{--activity-color:var(--waiting-ink)}
+html.eclipse.mg21[data-ai-state=finished]{--activity-color:var(--success-ink)}
+html.eclipse.mg21[data-ai-state=review]{--activity-color:var(--review-ink)}
+html.eclipse.mg21 #home.task21 .task-step{color:var(--material-muted);display:flex;align-items:center;gap:var(--space)}
+html.eclipse.mg21 #home.task21 .task-step::before{content:'';flex:none;width:8px;height:8px;background:var(--activity-color,var(--voice-ink));border-radius:50%}
+html.eclipse.mg21 #home.task21 .task-step[hidden]{display:none}
+html.eclipse.mg21 #home.project21 .text-action{display:flex;margin-top:var(--space);padding-inline:0;text-decoration:none}
+html.eclipse.mg21 #drawer:not(.workspace-open,.chat-panel){background:var(--surface-2);color:var(--text);border-radius:var(--card-radius)}
+html.eclipse.mg21 #drawer:not(.workspace-open,.chat-panel) :is(.drawer-note,small){color:var(--muted)}
+html.eclipse.mg21 #drawer:not(.workspace-open,.chat-panel) .config-row + .config-row{border-top-color:var(--card-rule)!important}
+html.eclipse.mg21 :is(#panes,#drawer) :is(input[type=search],textarea:not(.page),select):not([disabled]){border-radius:var(--button-radius);border-color:var(--line)}
+html.eclipse.mg21 :is(#panes,#drawer) :is(button,textarea,select,input):focus-visible{outline:2px solid var(--voice-ink);outline-offset:2px}
+html.eclipse.mg21 :is(#panes,#drawer) :is(.drawer-note,.config-row small,.quick-row small){font-size:var(--caption)}
+html.eclipse.mg21 #commandbar #commands.composing .compose-tools{
+  align-items:center;gap:var(--unit);padding-top:var(--control-gap);border-top:1px solid var(--card-rule)
+}
+html.eclipse.mg21 #commandbar .compose-tools button{color:var(--muted);min-height:32px;padding:4px var(--control-gap);font:480 var(--caption)/1.25 var(--family);border-radius:var(--button-radius)}
+html.eclipse.mg21 #commandbar .compose-tools button:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--control);color:var(--text)}
+html.eclipse.mg21 #commandbar .compose-tools .dictate-toggle{color:var(--text);background:var(--surface-3)}
+html.eclipse.mg21 #commandbar .compose-tools .dictate-toggle[aria-pressed=true]{color:var(--review-ink)}
+html.eclipse.mg21 #commandbar .compose-tools .compose-options21:not([hidden]){
+  display:flex;gap:var(--control-gap);flex-wrap:wrap;flex-basis:100%;padding-top:var(--control-gap);border-top:1px solid var(--card-rule)
+}
+html.eclipse.mg21 #commandbar .compose-tools :is(.compose-options21[hidden],.discard-voice[hidden]){display:none!important}
+html.eclipse.mg21 #commandbar .compose-hint{display:none}
+html.eclipse.mg21 #commandbar .dictate-toggle[aria-pressed=true]~.compose-hint{display:block;flex-basis:100%;margin:4px 0 0;color:var(--voice-ink)}
+@media(prefers-reduced-motion:no-preference){
+  html.eclipse.mg21:not(.reduce-motion,.motion-off,.motion-lean,.motion-hidden) :is(.compose-options21:not([hidden]),#quick-voice[data-phase=edit] .toolbar){animation:mg-message var(--switch-time) var(--ease-out)}
+}
+
+/* Windows animate separately from the permanent dock and controls. */
+html.eclipse.mg21 #drawer {animation:none!important}
+html.eclipse.mg21 .mg-window-outline{
+  position:fixed;z-index:4;box-sizing:border-box;pointer-events:none;user-select:none;
+  border:1px solid var(--line);border-radius:var(--card-radius);background:var(--surface-2);
+  contain:strict;overflow:hidden
+}
+html.eclipse.mg21 .mg-window-outline::before{
+  content:"";display:block;width:6%;min-width:24px;height:3px;margin:12px auto 0;
+  border-radius:var(--capsule-radius);background:var(--muted);opacity:.5
+}
+html.eclipse.mg21:is(.motion-off,.reduce-motion,.motion-hold,.motion-hidden) .mg-window-outline{display:none}
+
+/* Feedback on the original button, without dispatching or delaying an action.
+   :active is released by the browser on cancellation. Keep focus-visible intact. */
+html.eclipse.mg21 #commandbar #chat-toggle:active{
+  outline:2px solid var(--eclipse-light)!important;outline-offset:2px;
+  border-color:var(--eclipse-light)!important
+}
+html.eclipse.mg21 :is(#wordmark,#clock-control,#hub,#focus,#stack):active{
+  background-color:var(--surface-3)!important;color:var(--text)!important;
+  box-shadow:inset 0 0 0 1px var(--line);transition:none!important
+}
+html.eclipse.mg21 .mg-panel-exit{
+  position:fixed;z-index:5;contain:strict;pointer-events:none;user-select:none;
+  background:var(--surface-2);border:1px solid var(--card-edge);box-sizing:border-box
+}
+html.eclipse.mg21:is(.native-open,.motion-off,.reduce-motion,.motion-hold,.motion-hidden) .mg-panel-exit{display:none}

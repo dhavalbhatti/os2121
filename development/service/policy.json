@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "project": "OS2121 Magnesium",
+  "introduced": "0.20.0-1",
+  "default_new_install": "stable",
+  "existing_managed_vmware_upgrade_from_pre_0_20": "alpha",
+  "existing_other_standard_upgrade": "stable",
+  "preserve_explicit_channel": true,
+  "default_next_publication": ["alpha"],
+  "promotion_order": ["alpha","beta","stable"],
+  "promote_same_package_hashes": true,
+  "approve_each_publication_scope": true,
+  "automatic_downgrades": false,
+  "automatic_cross_channel_fallback": false,
+  "apt_source": "/etc/apt/sources.list.d/os2121.sources",
+  "state": "/var/lib/os2121-updates",
+  "origin": "https://os2121-channels.os2121official.workers.dev",
+  "suite_pointers": {
+    "alpha": "channels/v1/alpha.json",
+    "beta": "channels/v1/beta.json",
+    "stable": "channels/v1/stable.json"
+  },
+  "legacy_stable_pointer": "live.json",
+  "release_descriptor": "releases/{sha256}.json",
+  "package_pool": "pool/main/",
+  "catalog_indexes": "indexes/{sha256}",
+  "signed_sections": ["apt","apps","agents"],
+  "targets": ["amd64","arm64"],
+  "signed_identity": ["Origin","Suite","Codename","Date","OS2121-Release","SHA256"]
+}

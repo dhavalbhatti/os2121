@@ -1,0 +1,24 @@
+/* Magnesium dialog tokens */
+.magnesium-confirm, dialog.magnesium-confirm, messagedialog.magnesium-confirm {
+    color: $text;
+    background-color: $surface-2;
+    border: 1px solid $card-edge;
+    border-radius: $dialog-radius;
+}
+.magnesium-confirm .mg-heading { font-size: $dialog-title; font-weight: 600; }
+.magnesium-confirm .mg-disclosure, .magnesium-confirm .mg-disclosure text {
+    background-color: $field;
+    color: $text;
+}
+.magnesium-confirm button {
+    background-image: none;
+    background-color: $control;
+    color: $text;
+    border-radius: $button-radius;
+    border: 1px solid $line;
+    min-height: 28px;
+    padding: 5px $space;
+}
+.magnesium-confirm button:hover { background-color: $surface-3; border-color: $muted; }
+.magnesium-confirm button:focus { border-color: $accent; }
+.magnesium-confirm button:disabled { color: $muted; }
