@@ -1,108 +1,107 @@
 {
-  "product": "OS2121 Magnesium",
-  "version": "0.21.4-1",
-  "parent": "0.21.3-1",
-  "source_commit": "ed9ee8b66922de38ebed6d61a1b03f2ddab91efe",
-  "source_directory": "development",
+  "archive_fingerprint": "D4A176C4DD88E1F8DF4A1B59952317A0A3937E3A",
+  "channel": "alpha",
+  "checks": {
+    "independent_reviews": 2,
+    "isolated_apt": [
+      "alpha arm64 apt",
+      "alpha arm64 apps+agents",
+      "alpha amd64 apt",
+      "alpha amd64 apps+agents"
+    ],
+    "owner_vm": "Pending. No installed-device or live provider result.",
+    "reproduced_unsigned_outputs": 44,
+    "signatures_verified": 6
+  },
+  "descriptor_sha256": "a814865f9c6513fa97d68f8ffc386fd3134d60b384ab9ef179143de6b99f6b47",
   "distribution": "https://os2121-channels.os2121official.workers.dev/",
-  "activation_utc": {
-    "alpha": "2026-12-16T12:14:23.063Z",
-    "beta": "2026-12-16T12:15:07.019Z"
-  },
-  "channels": {
-    "alpha": "0.21.4-1",
-    "beta": "0.21.4-1",
-    "stable": "0.21.3-1",
-    "legacy": "0.21.3-1"
-  },
-  "artifacts": {
-    "pool/main/os2121-agents_0.21.4-1_all.deb": {
-      "sha": "41650560cc1e9295da89d8ac9d7ebe1b60390401e7f29a4184d45b209606b914",
-      "size": 83340
+  "objects": {
+    "indexes/1b81d517787da651aa98ee0cb73a7e2cf7d9ad427003b1923513801e2b5bc641": {
+      "sha": "1b81d517787da651aa98ee0cb73a7e2cf7d9ad427003b1923513801e2b5bc641",
+      "size": 206482
     },
-    "pool/main/os2121-shell_0.21.4-1_all.deb": {
-      "sha": "11344a22c457d18e806654969e44a754fe098d9bb3bddd5d51813e9336f087fe",
-      "size": 1384876
+    "indexes/3391a69ca01b9ec2c62b4d2503b9ab76a5d24a286431f61bb5bd5627e4e5e77f": {
+      "sha": "3391a69ca01b9ec2c62b4d2503b9ab76a5d24a286431f61bb5bd5627e4e5e77f",
+      "size": 39067
     },
-    "pool/main/os2121-browser_0.21.4-1_all.deb": {
-      "sha": "23ba9ce9cb4f2316593ff7c02f1aaae3862e95fccf7585f52f040bac4ea47e3f",
-      "size": 37744
+    "indexes/4a4965a737df5d889900988befd4e108ccc6f325d7e1ff72dea50700118cdc0a": {
+      "sha": "4a4965a737df5d889900988befd4e108ccc6f325d7e1ff72dea50700118cdc0a",
+      "size": 5302
     },
-    "pool/main/os2121-security_0.21.4-1_all.deb": {
-      "sha": "1c69b4d279508d05fc9b7b278f3fb3d7148e0b04f917d45e866b185d2b5145a2",
-      "size": 7344
+    "indexes/614885b59c3a33276169f09096620a1dece8f5604cd7f80566410e6034805840": {
+      "sha": "614885b59c3a33276169f09096620a1dece8f5604cd7f80566410e6034805840",
+      "size": 40084
     },
-    "pool/main/os2121-desktop_0.21.4-1_all.deb": {
-      "sha": "9a67f5b78e94fc452c1321e3129e6ed0867257b9f0e491a0f8be40d0a1793c14",
-      "size": 18136
+    "indexes/ae466f9dfbf93bb78e54283cae8cb4f6e2fb2ff5165a20a170a86589becd7587": {
+      "sha": "ae466f9dfbf93bb78e54283cae8cb4f6e2fb2ff5165a20a170a86589becd7587",
+      "size": 275460
     },
-    "pool/main/os2121-updates_0.21.4-1_all.deb": {
-      "sha": "f186fc0ebacf0f1d94ad09383c18e000f34a5e095373dc21588954867e0708a3",
-      "size": 25816
+    "indexes/c068f64d41de2edf976485b573587a0dd4c60d4ee733d3ed494d0d20557d3e4e": {
+      "sha": "c068f64d41de2edf976485b573587a0dd4c60d4ee733d3ed494d0d20557d3e4e",
+      "size": 29854
     },
-    "pool/main/os2121-platform_0.21.4-1_all.deb": {
-      "sha": "f2062c3a713e263768c1618395de2ac03b4e32612860ebc64a9380d34a3211fb",
-      "size": 1659368
+    "pool/main/os2121-agents_0.22.0-3_all.deb": {
+      "sha": "16c88cd75300ff8282f984d87698a717313be9593b78e87f9db087a9832a35f0",
+      "size": 88248
     },
-    "indexes/7eac4d07d5f957c7b6d2e680112b8c8bb6c801cb0b45eaaf9d06d74a3ac9cc2e": {
-      "sha": "7eac4d07d5f957c7b6d2e680112b8c8bb6c801cb0b45eaaf9d06d74a3ac9cc2e",
-      "size": 201681
+    "pool/main/os2121-browser_0.22.0-3_all.deb": {
+      "sha": "21501675536a8cd6596c64ab35ce5e23bdbb364432151546fb6ba168c2d6abf6",
+      "size": 37752
     },
-    "indexes/73186c0585371234519a314010aa56112234d3a1d68777929da9c75be266edd4": {
-      "sha": "73186c0585371234519a314010aa56112234d3a1d68777929da9c75be266edd4",
-      "size": 29163
+    "pool/main/os2121-desktop_0.22.0-3_all.deb": {
+      "sha": "4f1b65d1d62cc073e61acaeb3ac606d904e514e7e97bb7926bf061b0aa938b0b",
+      "size": 18272
     },
-    "indexes/ffa5d1878a90ff83f3ccdebf34de4b9cb5f0fcd414bff231b0076eaf3a5d7c3d": {
-      "sha": "ffa5d1878a90ff83f3ccdebf34de4b9cb5f0fcd414bff231b0076eaf3a5d7c3d",
-      "size": 39108
+    "pool/main/os2121-platform_0.22.0-3_all.deb": {
+      "sha": "7bfe38c3a3d012c00778ca3f1ee203fd53b3edd5e30b7019b1a2596d8eb13255",
+      "size": 1659448
     },
-    "indexes/043c6d5ed4e0b96f4ee9e645d61c652cb173b3dc5e8435e45c16339000b989f3": {
-      "sha": "043c6d5ed4e0b96f4ee9e645d61c652cb173b3dc5e8435e45c16339000b989f3",
-      "size": 38230
+    "pool/main/os2121-security_0.22.0-3_all.deb": {
+      "sha": "9c50241e323b9c0771432aa3df8a7fe5be2c04ac496561d25994f0ea20a10f8f",
+      "size": 7340
     },
-    "indexes/fc60a96cbc71a8236e7ce69e8c6c71837524b1db4718b43418cf0b334d3dac97": {
-      "sha": "fc60a96cbc71a8236e7ce69e8c6c71837524b1db4718b43418cf0b334d3dac97",
-      "size": 269683
+    "pool/main/os2121-shell_0.22.0-3_all.deb": {
+      "sha": "85fd982947ea705a8b1b86f046b42d59877533d7affc446a3f3927f1084e5e06",
+      "size": 1384816
     },
-    "indexes/3bc9cf7d151649c5d9619fd5d4f86c5e0843d3ccd4588dd6c57c15f00ddc3c8d": {
-      "sha": "3bc9cf7d151649c5d9619fd5d4f86c5e0843d3ccd4588dd6c57c15f00ddc3c8d",
-      "size": 5175
+    "pool/main/os2121-updates_0.22.0-3_all.deb": {
+      "sha": "b4960203613df5913ee770ec2301fa2b975210b5f480774bed9bc7f2fbf28aa6",
+      "size": 25820
     },
-    "releases/76b2b6397d250b608129e4e7ace684ccd948e7405c74f3150b29b9ae2392379e.json": {
-      "sha": "76b2b6397d250b608129e4e7ace684ccd948e7405c74f3150b29b9ae2392379e",
+    "releases/a814865f9c6513fa97d68f8ffc386fd3134d60b384ab9ef179143de6b99f6b47.json": {
+      "sha": "a814865f9c6513fa97d68f8ffc386fd3134d60b384ab9ef179143de6b99f6b47",
       "size": 10444
-    },
-    "releases/f22fe860f74c9e817df48427034c47232d602a250d50bb96b84854f7a986e1da.json": {
-      "sha": "f22fe860f74c9e817df48427034c47232d602a250d50bb96b84854f7a986e1da",
-      "size": 10398
-    },
-    "channels/v1/alpha.json": {
-      "sha": "76b2b6397d250b608129e4e7ace684ccd948e7405c74f3150b29b9ae2392379e",
-      "size": 10444
-    },
-    "channels/v1/beta.json": {
-      "sha": "f22fe860f74c9e817df48427034c47232d602a250d50bb96b84854f7a986e1da",
-      "size": 10398
     }
   },
-  "archive_fingerprint": "D4A176C4DD88E1F8DF4A1B59952317A0A3937E3A",
-  "checks": {
-    "reproduced_unsigned_outputs": 44,
-    "signatures_verified": 12,
-    "isolated_apt": [
-      "alpha arm64",
-      "alpha amd64",
-      "beta arm64",
-      "beta amd64"
-    ],
-    "public_responses_matched": {
-      "stage": 13,
-      "alpha": 26,
-      "both": 32
-    },
-    "offline_shell": "Six panel presses, voice hold, keyboard, cancellation, Reduced, Off and six Calculator cycles across 1x and 2x in headless Chromium with simulated host.",
-    "native": "Native launcher and bridge byte comparison. Simulated native guard only.",
-    "owner_vm": "Pending. Real WebKitGTK frame delivery, installation and visual acceptance unverified."
+  "parent": "0.21.4-1",
+  "product": "OS2121 Magnesium",
+  "scope": "Optional health and fixed ChatGPT acknowledgment for an already paired ARM64 VMware Alpha account. Disabled by default. No automatic enrollment or installation. Other channels are unchanged.",
+  "signed_files": {
+    "agents/dists/alpha/InRelease": "dec4b31863343aca8b92885a2a51e9d3b967f005e8440f900630251d4251b328",
+    "agents/dists/alpha/Release": "3c6095da0587bac58388511c401b1813871e42aff6281ebf08d04d3991717995",
+    "agents/dists/alpha/Release.gpg": "1da7280b249901b7addd3ce291f038b50344fee72f9627e2a230ee0d0baea47a",
+    "agents/dists/alpha/main/binary-amd64/Packages": "614885b59c3a33276169f09096620a1dece8f5604cd7f80566410e6034805840",
+    "agents/dists/alpha/main/binary-amd64/Packages.gz": "4a4965a737df5d889900988befd4e108ccc6f325d7e1ff72dea50700118cdc0a",
+    "agents/dists/alpha/main/binary-arm64/Packages": "614885b59c3a33276169f09096620a1dece8f5604cd7f80566410e6034805840",
+    "agents/dists/alpha/main/binary-arm64/Packages.gz": "4a4965a737df5d889900988befd4e108ccc6f325d7e1ff72dea50700118cdc0a",
+    "apps/dists/alpha/InRelease": "3c7f0530015c4145e7a562734b87597649c98c05b9e8f6fbf84ac5a79fbdf07d",
+    "apps/dists/alpha/Release": "d579bef0bef595d8d9b51f81fda9adbeae8e81f6fe43a19e90a56eb3ca682461",
+    "apps/dists/alpha/Release.gpg": "497f9882438c742b485f79d690671405c3d1e4d7c2e8b47b1c224941f2e94bc7",
+    "apps/dists/alpha/main/binary-amd64/Packages": "1b81d517787da651aa98ee0cb73a7e2cf7d9ad427003b1923513801e2b5bc641",
+    "apps/dists/alpha/main/binary-amd64/Packages.gz": "c068f64d41de2edf976485b573587a0dd4c60d4ee733d3ed494d0d20557d3e4e",
+    "apps/dists/alpha/main/binary-arm64/Packages": "1b81d517787da651aa98ee0cb73a7e2cf7d9ad427003b1923513801e2b5bc641",
+    "apps/dists/alpha/main/binary-arm64/Packages.gz": "c068f64d41de2edf976485b573587a0dd4c60d4ee733d3ed494d0d20557d3e4e",
+    "apt/dists/alpha/InRelease": "0bd7093ca76874b8a9dd2f9ab3d7a391cdbc8be13ff2d4c51cc6e6e1b6fe03b9",
+    "apt/dists/alpha/Release": "5bd322bc7a08e899ec9b8de8f6ae1cffd82405bff139181b6a398c62d721a79c",
+    "apt/dists/alpha/Release.gpg": "528b4c71e3b93bb146def9da1a8bcd570b08bd7ad5814c1023e87fafcb7b4a3e",
+    "apt/dists/alpha/main/binary-amd64/Packages": "ae466f9dfbf93bb78e54283cae8cb4f6e2fb2ff5165a20a170a86589becd7587",
+    "apt/dists/alpha/main/binary-amd64/Packages.gz": "3391a69ca01b9ec2c62b4d2503b9ab76a5d24a286431f61bb5bd5627e4e5e77f",
+    "apt/dists/alpha/main/binary-arm64/Packages": "ae466f9dfbf93bb78e54283cae8cb4f6e2fb2ff5165a20a170a86589becd7587",
+    "apt/dists/alpha/main/binary-arm64/Packages.gz": "3391a69ca01b9ec2c62b4d2503b9ab76a5d24a286431f61bb5bd5627e4e5e77f"
   },
-  "scope": "Built-in window and panel motion. Native Chromium and Terminal window handling unchanged."
+  "source_archive_sha256": "2799d7c36e8f55dbdd17c7e287425b65c8af661568dc35d30c644495f5138956",
+  "source_commit": "7f4ff9c4d7cba51d6e372a99c4a9626420bfc1ce",
+  "source_directory": "development",
+  "unsigned_manifest_sha256": "e590125a62c64a36911d041e7d6f70596d538ba00760f3c8c3f74903a4756944",
+  "version": "0.22.0-3"
 }
