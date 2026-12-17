@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as temp:
     t.SOURCE.write_text(t.entry('alpha'))
     t.select('alpha')
     pkg='os2121-shell'
-    ver='0.21.4-1'
+    ver='0.22.0-3'
     api['action'].__globals__['STATE']=t.ROOT
     t.begin({pkg:ver})
     blocked(lambda:api['action'](['auto-run'],None))
@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory() as temp:
     print('PASS interrupted plan blocks installs and switching, only pending matching OS2121 package configured in simulation')
     for suite in t.SUITES:
         path=root/f'test_dists_{suite}_InRelease'
-        raw=(Path('references/apt/checked') if suite=='stable' else Path(f'dist/apt/dists/{suite}/Release')).read_bytes()
+        raw=(Path('references/stable-release') if suite=='stable' else Path(f'dist/apt/dists/{suite}/Release')).read_bytes()
         path.write_bytes(raw)
         fixture_version='0.21.3-1' if suite=='stable' else ver
         def fake_run(args,**kwargs):
@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as temp:
         with patch.dict(f.__globals__,run=fake_run):
             versions,digest,issued=f([],'',suite=suite)
             assert len(versions)==8 and versions[pkg]==fixture_version
-            fixture_version='0.21.4-1' if suite=='stable' else '0.21.3-1'
+            fixture_version='0.22.0-3' if suite=='stable' else '0.21.3-1'
             blocked(lambda:f([],'',suite=suite))
             fixture_version=versions[pkg]
             print('PASS',suite,'mismatched version refusal')

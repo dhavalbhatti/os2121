@@ -4,7 +4,7 @@ os.chdir(Path(__file__).resolve().parents[1])
 D=Path('dist')
 def sha(d):return hashlib.sha256(d).hexdigest()
 stamp=dt.datetime.fromtimestamp(int(Path('src/epoch').read_text()),dt.timezone.utc)
-v='0.21.4-1'
+v='0.22.0-3'
 info={'version':v,'issued':{}}
 (D/'indexes').mkdir(exist_ok=True)
 new=sp.check_output(['dpkg-scanpackages','-m','pool/main','/dev/null'],cwd=D).decode().strip().split('\n\n')
@@ -20,7 +20,7 @@ for c in ['apps','agents','apt']:
  blocks+=[p for p in new if c=='apt' or (p.split()[1]=='os2121-agents')==(c=='agents')]
  packages=('\n\n'.join(sorted(blocks,key=lambda p:p.splitlines()[:2]))+'\n\n').encode()
  assert all(k in packages.decode() for k in old.strip().split('\n\n'))
- assert packages.count(b'Version: 0.21.4-1')==dict(apps=6,agents=1,apt=7)[c]
+ assert packages.count(b'Version: 0.22.0-3')==dict(apps=6,agents=1,apt=7)[c]
  r=D/c/'dists/alpha';s=prefix
  for arch in ['amd64','arm64']:
     folder=r/f'main/binary-{arch}'
@@ -34,7 +34,7 @@ for c in ['apps','agents','apt']:
     if suite!='alpha':
         import shutil
         shutil.copytree(r/'main',target/'main',dirs_exist_ok=True)
-    meta=s.replace('Suite: stable','Suite: '+suite).replace('Codename: stable','Codename: '+suite)
+    meta=s.replace('Suite: alpha','Suite: '+suite).replace('Codename: alpha','Codename: '+suite)
     meta=meta.replace('SHA256:',f'OS2121-Release: {v}\nSHA256:')
     assert meta.count('OS2121-Release:')==1
     assert meta.count('OS2121-Release: '+v+'\nSHA256:\n') == 1

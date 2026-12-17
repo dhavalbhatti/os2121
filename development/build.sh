@@ -1,4 +1,5 @@
 set -euo pipefail
+umask 022
 export PYTHONDONTWRITEBYTECODE=1
 test ! -f dist/live.json
 test ! -d dist/releases

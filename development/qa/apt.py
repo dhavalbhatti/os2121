@@ -9,17 +9,17 @@ baseline=Path('references/apt/Packages').read_text().strip().split('\n\n')
 new=Path('dist/apt/dists/alpha/main/binary-arm64/Packages').read_text().strip().split('\n\n')
 for p in new:
  d=pars(p)
- if d['Version']=='0.21.4-1':
+ if d['Version']=='0.22.0-3':
     f=Path('dist')/d['Filename']
     assert hashlib.sha256(f.read_bytes()).hexdigest()==d['SHA256']
 extra=set()
 for p in new:
  d=pars(p)
- if d['Version'] in ('0.21.3-1','0.21.4-1','0.19.0-1','0.17.0-1','0.16.0-1','0.15.4-1','0.15.3-1','0.15.1-1','0.15.0-1','0.14.1-1','0.14.0-1','0.13.0-1','0.12.0-1','0.11.0-1','0.10.0-1','0.15.2-1','0.2.0-1','0.9.8-1'):
+ if d['Version'] in ('0.21.4-1','0.22.0-3','0.19.0-1','0.17.0-1','0.16.0-1','0.15.4-1','0.15.3-1','0.15.1-1','0.15.0-1','0.14.1-1','0.14.0-1','0.13.0-1','0.12.0-1','0.11.0-1','0.10.0-1','0.15.2-1','0.2.0-1','0.9.8-1'):
     for part in d.get('Depends','').split(','):
         if part and not part.strip().startswith('os2121-'): extra.add(part.strip().split()[0])
 for arch in ['arm64','amd64']:
- for series,cols,channels in [('0.21.3-1',8,['apps','agents']),('0.21.3-1',8,['apt'])]:
+ for series,cols,channels in [('0.21.4-1',8,['apps','agents']),('0.21.4-1',8,['apt'])]:
     status=''
     for x in baseline:
         d=pars(x);pkg=d['Package']
@@ -41,5 +41,5 @@ for arch in ['arm64','amd64']:
     res=sp.run(['/usr/bin/apt-get',*conf,'-s','--with-new-pkgs','--no-remove','upgrade'],stdout=sp.PIPE,stderr=sp.STDOUT,text=True,env={'LANG':'C','PATH':'/usr/bin:/bin','APT_CONFIG':'/dev/null'})
     (DIR/f'{arch}-{series}-{cols}-{channels[0]}.txt').write_text(res.stdout)
     inst=[l for l in res.stdout.splitlines() if l.startswith('Inst ')]
-    assert not res.returncode and 'Remv ' not in res.stdout and len(inst)==cols-1 and all('(0.21.4-1 ' in l and l.startswith('Inst os2121-') for l in inst),res.stdout[:990]
+    assert not res.returncode and 'Remv ' not in res.stdout and len(inst)==cols-1 and all('(0.22.0-3 ' in l and l.startswith('Inst os2121-') for l in inst),res.stdout[:990]
     print('PASS',series,arch,cols,'packages:',len(inst),'upgrades, no removals')

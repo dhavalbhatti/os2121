@@ -16,12 +16,12 @@ def fetch(name,url,sha):
     if not dest.exists():dest.write_bytes(data)
     return data
 source=(root/'previous-live.json').read_bytes()
-assert digest(source)=='bcb1c45de5b3075e596fd3a46ebcca194bf536eae05fbe5296f4e91840992f4c'
+assert digest(source)=='76b2b6397d250b608129e4e7ace684ccd948e7405c74f3150b29b9ae2392379e'
 data=json.loads(source)['files']
 key=root/'archive.gpg'
 assert digest(key.read_bytes())=='2ef83804d7f49bc7d0a773c2414e6c468ef588f44b352e25c220bbfced29241d'
 for section in ('apt','agents','apps'):
-    prefix=section+'/dists/stable/'
+    prefix=section+'/dists/alpha/'
     with tempfile.TemporaryDirectory() as t:
         inp=P(t)/'InRelease'
         inp.write_bytes(base64.b64decode(data[prefix+'InRelease']['data']))
@@ -32,9 +32,9 @@ for section in ('apt','agents','apps'):
 packages=[]
 for block in (root/'apt/Packages').read_text().strip().split('\n\n'):
     m=dict(l.split(': ',1) for l in block.splitlines() if ': ' in l and not l.startswith(' '))
-    if m.get('Version')!='0.21.3-1':continue
+    if m.get('Version')!='0.21.4-1':continue
     name=m['Package']
-    assert re.fullmatch(r'os2121-[a-z]+',name) and m['Filename']=='pool/main/'+name+'_0.21.3-1_all.deb'
+    assert re.fullmatch(r'os2121-[a-z]+',name) and m['Filename']=='pool/main/'+name+'_0.21.4-1_all.deb'
     packages.append((name+'.deb','apt/'+m['Filename'],m['SHA256']))
 assert len(packages)==len(set(i[0] for i in packages))==7
 with ThreadPoolExecutor(3) as pool:list(pool.map(lambda x:fetch(*x),packages))
