@@ -10,7 +10,7 @@ for arch in ('amd64','arm64'):
     targets={}
     for entry in entries:
         props=dict(r.split(': ',1) for r in entry.splitlines() if ': ' in r and not r.startswith(' '))
-        if props['Version']=='0.22.0-3':targets[props['Package']]=props['Version']
+        if props['Version']=='0.22.4-1':targets[props['Package']]=props['Version']
     assert len(targets)==7 and set(targets)<=set(api['COMPONENTS'])
     for test in ('partial','interrupted','mismatch'):
         with tempfile.TemporaryDirectory() as tmp:
@@ -25,8 +25,8 @@ for arch in ('amd64','arm64'):
                 if cmd[0]=='/usr/bin/dpkg-query':
                     lines=['other\tunpacked\t1.0']
                     for name,v in targets.items():
-                        if test=='mismatch' and name==pending[0]:v='0.21.4-1'
-                        if test=='partial' and name=='os2121-desktop':v='0.21.4-1'
+                        if test=='mismatch' and name==pending[0]:v='0.22.0-3'
+                        if test=='partial' and name=='os2121-desktop':v='0.22.0-3'
                         state='installed' if called or name not in pending else 'unpacked'
                         lines.append('\t'.join([name,state,v]))
                     return subprocess.CompletedProcess(cmd,0,'\n'.join(lines)+'\n','')

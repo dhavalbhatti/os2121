@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as temp:
     t.SOURCE.write_text(t.entry('alpha'))
     t.select('alpha')
     pkg='os2121-shell'
-    ver='0.22.0-3'
+    ver='0.22.4-1'
     api['action'].__globals__['STATE']=t.ROOT
     t.begin({pkg:ver})
     blocked(lambda:api['action'](['auto-run'],None))
@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as temp:
         with patch.dict(f.__globals__,run=fake_run):
             versions,digest,issued=f([],'',suite=suite)
             assert len(versions)==8 and versions[pkg]==fixture_version
-            fixture_version='0.22.0-3' if suite=='stable' else '0.21.3-1'
+            fixture_version='0.22.4-1' if suite=='stable' else '0.21.3-1'
             blocked(lambda:f([],'',suite=suite))
             fixture_version=versions[pkg]
             print('PASS',suite,'mismatched version refusal')

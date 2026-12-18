@@ -2,8 +2,8 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import shutil,os,subprocess
 os.chdir(Path(__file__).resolve().parents[1])
-new='0.22.0-3'
-old='0.21.4-1'
+new='0.22.4-1'
+old='0.22.0-3'
 b=Path('build')
 src=Path('src')
 def patch(f,a,z,n=1):
@@ -27,20 +27,7 @@ def prepare():
         dest.parent.mkdir(parents=True,exist_ok=True)
         assert not dest.is_symlink(),dest
         shutil.copyfile(f,dest)
-        dest.chmod(0o755)
-    patch(b/'os2121-updates/usr/lib/os2121/apt-update','"0.21.4-1") and Path','"0.21.4-1","0.22.0-3") and Path',2)
-    session=b/'os2121-platform/usr/bin/os2121-session'
-    marker='# Watch the first desktop paint and keep the software recovery menu available.'
-    hook="""# Optional test checks run as the signed-in user, with the session's lock state.
-if [ "$vm" = vmware ] && [ -f "$HOME/.local/state/os2121-bridge/enabled-v2" ] && [ -x /usr/bin/os2121-bridge ]; then
-    nice -n 15 /usr/bin/os2121-bridge serve </dev/null >/dev/null 2>&1 &
-    bridge_pid=$!
-fi
-"""
-    patch(session,marker,hook+marker)
-    patch(session,'end_session() {','end_session() {\n    if [ -n "${bridge_pid:-}" ]; then kill "$bridge_pid" 2>/dev/null || true; fi')
-    notes=b/'os2121-desktop/usr/share/doc/os2121-desktop/whats-new.txt'
-    notes.write_text((src/'notes.txt').read_text()+notes.read_text())
+    patch(b/'os2121-updates/usr/lib/os2121/apt-update','"0.22.0-3") and Path','"0.22.0-3","0.22.4-1") and Path',2)
 def package(d):
     epoch=int(os.environ['SOURCE_DATE_EPOCH'])
     for f in [*d.rglob('*'),d]:os.utime(f,(epoch,epoch),follow_symlinks=False)

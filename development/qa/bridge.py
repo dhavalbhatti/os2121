@@ -16,7 +16,7 @@ def refused(op):
     try:op()
     except (g['Stop'],g['Pause'],g['Network']):return
     raise AssertionError('should decline')
-assert g['BUILD']=='0.22.0-3'
+assert g['BUILD']=='0.22.4-1'
 def fake_fetch(url,bearer,body):
     assert bearer=='stub' and body['store'] is False and body['tools']==[] and len(body['input'])==1
     prompt=body['input'][0]['content']
@@ -114,7 +114,7 @@ with tempfile.TemporaryDirectory() as tmp,contextlib.ExitStack() as stack:
     calls=[]
     def one_cycle(*args):
         if not calls:
-            assert args[1]=='alpha' and args[2]==pub and args[3]=='0.22.0-3'
+            assert args[1]=='alpha' and args[2]==pub and args[3]=='0.22.4-1'
             assert args[4]()[-1]=='110'
             with patch.dict(flags,account='e'*32):refused(args[4])
             calls.append('subsequent login')

@@ -1,3 +1,1 @@
-0.22.0-3  ·  Alpha test bridge
-An optional bridge for the paired ARM64 VMware test account supports a health check and a fixed ChatGPT acknowledgment. It starts disabled. Run os2121-bridge enable in Terminal to opt in, then sign out and back in. Run os2121-bridge status to check consent or os2121-bridge off to revoke it. The bridge pauses while locked or when AI access is restricted.
-
+0.22.4-1 private microphone correction for release before capture and recovery desktop Stop. Unsigned.

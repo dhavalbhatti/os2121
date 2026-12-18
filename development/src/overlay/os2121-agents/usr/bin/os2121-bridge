@@ -6,7 +6,7 @@ from pathlib import Path as P
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as Key
 from cryptography.hazmat.primitives import serialization as ser
 
-BUILD='0.22.0-3'
+BUILD='0.22.4-1'
 PARENT='0.21.4-1'
 URL='https://os2121-bridge-alpha.os2121official.workers.dev/v2/'
 LIB=P('/usr/lib/os2121')

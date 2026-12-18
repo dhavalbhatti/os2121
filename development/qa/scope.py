@@ -1,37 +1,24 @@
-"""Ensure the release is additive, including exact shell, motion and native artwork bytes."""
 from pathlib import Path as P
-import hashlib,os,stat
-os.chdir(P(__file__).resolve().parents[1])
-def tree(path):
-    files={}
-    for f in P(path).rglob('*'):
-        ident=f.relative_to(path).as_posix()
-        if f.is_symlink():content=os.readlink(f)
-        elif f.is_file():content=hashlib.sha256(f.read_bytes()).hexdigest()
-        else:content=None
-        files[ident]=(f.lstat().st_mode,content)
-    return files
-old,new=tree('base'),tree('build')
-bridge='os2121-agents/usr/bin/os2121-bridge'
-assert new.keys()-old.keys()=={bridge} and not old.keys()-new.keys()
-assert stat.S_IMODE(new[bridge][0])==0o755 and stat.S_ISREG(new[bridge][0])
-assert all(new[k][0]==old[k][0] for k in old)
-changed={p for p in old if old[p]!=new[p]}
-ctrl={p for p in old if p.endswith('/DEBIAN/control')}
-def before(p):return (P('base')/p).read_text()
-def after(p):return (P('build')/p).read_text()
-assert len(ctrl)==7
-for f in ctrl:assert before(f).replace('0.21.4-1','0.22.0-3')==after(f)
-patch='os2121-updates/usr/lib/os2121/apt-update'
-assert before(patch).replace('"0.21.4-1") and Path','"0.21.4-1","0.22.0-3") and Path')==after(patch)
-session='os2121-platform/usr/bin/os2121-session'
-note='os2121-desktop/usr/share/doc/os2121-desktop/whats-new.txt'
-assert after(note)==P('src/notes.txt').read_text()+before(note)
-assert changed==ctrl|{patch,note,session},changed
-s=after(session)
-hook=s[s.index('# Optional test checks'):s.index('# Watch the first desktop')]
-assert 'enabled-v2' in hook and hook.count('/usr/bin/os2121-bridge serve')==1
-exit_line='    if [ -n "${bridge_pid:-}" ]; then kill "$bridge_pid" 2>/dev/null || true; fi\n'
-assert s.replace(hook,'').replace(exit_line,'')==before(session)
-print('PASS unchanged entries',len(old)-len(changed),'including all layout, animation, audio, authentication, AI policy, browser, graphics and application runtime assets.')
-print('PASS one added executable, opt-in session hook, two updater compatibility items, release notes and seven package controls.')
+import ast,hashlib,subprocess as sp,os,tempfile,runpy,json
+H=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+def tree(d):
+ return {str(p.relative_to(d)):(p.lstat().st_mode,os.readlink(p) if p.is_symlink() else H(p) if p.is_file() else None) for p in d.rglob('*')}
+os.chdir(P(__file__).resolve().parents[1]);a=P('base');b=P('build');before=tree(a);after=tree(b)
+assert before.keys()==after.keys() and all(before[k][0]==after[k][0] for k in before)
+changes={k for k in before if before[k]!=after[k]}
+controls={k for k in changes if k.endswith('/DEBIAN/control')}
+assert len(controls)==7
+v='os2121-shell/usr/share/os2121/shell/voice.js'
+g='os2121-agents/usr/bin/os2121-bridge'
+u='os2121-updates/usr/lib/os2121/apt-update'
+assert changes==controls|{v,g,u,v.replace('/voice.js','/quick-voice.js'),v.replace('/voice.js','/recovery-voice.js'),v.replace('/voice.js','/recovery-quick-voice.js')}
+assert H(b/v.replace('/voice.js','/quick-voice.js'))=='91b7fb4b71dab23f49446e5a6282b34398621aa0f37852e95106b3b04a54789f'
+for k in controls|{g}:assert (a/k).read_bytes().replace(b'0.22.0-3',b'0.22.4-1')==(b/k).read_bytes()
+assert (a/u).read_text().replace('"0.22.0-3") and Path','"0.22.0-3","0.22.4-1") and Path')==(b/u).read_text()
+assert H(b/v.replace('/voice.js','/voice.js'))=='57bf2e8de65523639eb6de4c96cd97f1d1039eb4efae176de2f64f5214adbca1'
+assert H(b/v.replace('/voice.js','/recovery-voice.js'))=='fd53e12eac9c351c30153667d16370422276e4922ff0d1b3e6934ab61433cc14'
+assert H(b/v.replace('/voice.js','/recovery-quick-voice.js'))=='717b6dc66bd989f0a989a94aded0cb10d86eb42e53be3bfa338a9cb696c28d75'
+pins=next(ast.literal_eval(x.value) for x in ast.parse((b/g).read_text()).body if isinstance(x,ast.Assign) and getattr(x.targets[0],'id','')=='PINS')
+for k,h in pins.items():
+ files=list(b.glob('*'+k));assert files and all(H(f)==h for f in files)
+print('Identical modes, links, paths and',len(before)-13,'unchanged entries,',len(pins),'bridge integrity pins. Only voice and version bookkeeping differ.')

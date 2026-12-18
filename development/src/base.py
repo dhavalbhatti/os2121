@@ -4,9 +4,9 @@ os.chdir(P(__file__).resolve().parents[1])
 source=P('references')
 live=(source/'previous-live.json').read_bytes()
 sha=lambda b:hashlib.sha256(b).hexdigest()
-assert sha(live)=='76b2b6397d250b608129e4e7ace684ccd948e7405c74f3150b29b9ae2392379e'
+assert sha(live)=='a814865f9c6513fa97d68f8ffc386fd3134d60b384ab9ef179143de6b99f6b47'
 details=json.loads(live)
-assert details['info']['version']=='0.21.4-1'
+assert details['info']['version']=='0.22.0-3'
 for c in ('apps','apt','agents'):
  d=P('references')/('' if c=='apps' else c)
  d.mkdir(exist_ok=True)
@@ -26,7 +26,7 @@ P("base").mkdir(exist_ok=True)
 count=0
 for item in P('references/apt/Packages').read_text().strip().split('\n\n'):
  meta=dict(row.split(': ',1) for row in item.splitlines() if ': ' in row and not row.startswith(' '))
- if meta['Version']!='0.21.4-1':continue
+ if meta['Version']!='0.22.0-3':continue
  raw=(source/(meta['Package']+'.deb')).read_bytes()
  assert sha(raw)==meta['SHA256'] and len(raw)==int(meta['Size'])
  name=meta['Package']
