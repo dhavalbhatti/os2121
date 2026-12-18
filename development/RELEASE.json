@@ -1,0 +1,107 @@
+{
+  "archive_fingerprint": "D4A176C4DD88E1F8DF4A1B59952317A0A3937E3A",
+  "channel": "alpha",
+  "checks": {
+    "independent_reviews": 2,
+    "isolated_apt": [
+      "alpha arm64 apt",
+      "alpha arm64 apps+agents",
+      "alpha amd64 apt",
+      "alpha amd64 apps+agents"
+    ],
+    "owner_vm": "Pending. Simulated microphone inputs only. No installed device or live provider result.",
+    "reproduced_unsigned_outputs": 44,
+    "signatures_verified": 6
+  },
+  "descriptor_sha256": "c45dbe481944f8b7ebf842913a313af9f94b64ca9e72233ed882853d09b807da",
+  "distribution": "https://os2121-channels.os2121official.workers.dev/",
+  "objects": {
+    "indexes/212b303113ba2095607b877fd585998ee1d8d54ab02b0715c0250cd94686b940": {
+      "sha": "212b303113ba2095607b877fd585998ee1d8d54ab02b0715c0250cd94686b940",
+      "size": 281237
+    },
+    "indexes/4be00dfe4094ac11c954ec10d5fdce27a96d1069124e60c06fbab42490a33ee1": {
+      "sha": "4be00dfe4094ac11c954ec10d5fdce27a96d1069124e60c06fbab42490a33ee1",
+      "size": 30498
+    },
+    "indexes/76b9cd4ac87b7ea3ff891aa100251ca934472922281d611dffc4a115d37b328f": {
+      "sha": "76b9cd4ac87b7ea3ff891aa100251ca934472922281d611dffc4a115d37b328f",
+      "size": 39823
+    },
+    "indexes/996da33a82418b3460ab2175e1ed313ba2be88a53149675e20e1dc72e25f4f0c": {
+      "sha": "996da33a82418b3460ab2175e1ed313ba2be88a53149675e20e1dc72e25f4f0c",
+      "size": 41060
+    },
+    "indexes/b41d79d9d58662b97c4fad5667e1a1e6bdcb86055f9e3871020beebcd8cda0d2": {
+      "sha": "b41d79d9d58662b97c4fad5667e1a1e6bdcb86055f9e3871020beebcd8cda0d2",
+      "size": 211283
+    },
+    "indexes/db5baeaff5d8d63917e90482ded4d67eba11b5ee1913e606688909b2952917bf": {
+      "sha": "db5baeaff5d8d63917e90482ded4d67eba11b5ee1913e606688909b2952917bf",
+      "size": 5413
+    },
+    "pool/main/os2121-agents_0.22.4-1_all.deb": {
+      "sha": "f9d76c4c72a328f0eaf180360075902b725cfc0dfd9ce9b2b2c3acf3530bab6f",
+      "size": 88256
+    },
+    "pool/main/os2121-browser_0.22.4-1_all.deb": {
+      "sha": "f4f48c4d365fd4645a1f0dbc685500ede2996a6e865cb395ddf0c2390110a93a",
+      "size": 37748
+    },
+    "pool/main/os2121-desktop_0.22.4-1_all.deb": {
+      "sha": "1fe63ffd88376cd7177ad327f15679a7a1d10c20977975bab95e033839ee6efb",
+      "size": 18260
+    },
+    "pool/main/os2121-platform_0.22.4-1_all.deb": {
+      "sha": "3e839e80fe66abd7e9ddc445b06ce23864f5bb5819a30dcfb945281c0ab18779",
+      "size": 1659528
+    },
+    "pool/main/os2121-security_0.22.4-1_all.deb": {
+      "sha": "7a15a8ec313d2f765f0c6976ecede166fcbb22989cd02a31219274ee9bd87b4f",
+      "size": 7340
+    },
+    "pool/main/os2121-shell_0.22.4-1_all.deb": {
+      "sha": "3a02040a0bbe3928a848537debd43a028d443266876eb4d957dc1f675125eb66",
+      "size": 1384956
+    },
+    "pool/main/os2121-updates_0.22.4-1_all.deb": {
+      "sha": "ac8dc86865242a9a91b4917004ee21d6c27ce75c8a351b8548c739553da69c5a",
+      "size": 25824
+    },
+    "releases/c45dbe481944f8b7ebf842913a313af9f94b64ca9e72233ed882853d09b807da.json": {
+      "sha": "c45dbe481944f8b7ebf842913a313af9f94b64ca9e72233ed882853d09b807da",
+      "size": 10444
+    }
+  },
+  "parent": "0.22.0-3",
+  "product": "OS2121 Magnesium",
+  "scope": "Cancels pending voice capture on early Stop, shortcut cancellation or early release in Quick Voice, Chat Dictate, Ask and Review. Includes recovery desktop handling.",
+  "signed_files": {
+    "agents/dists/alpha/InRelease": "aed1a5e82fe2815204f1e372fd587e97c185fc1b857e10cbd43485dbc1a5b3d4",
+    "agents/dists/alpha/Release": "7179af79a5de8e82932b5e467e204f449770f9e1713332ce4be08d0f9df67460",
+    "agents/dists/alpha/Release.gpg": "3e7851cf6dbbf3f7afb2ca8bd2093bab32a288466396a1e53beb6b6f3f33021c",
+    "agents/dists/alpha/main/binary-amd64/Packages": "996da33a82418b3460ab2175e1ed313ba2be88a53149675e20e1dc72e25f4f0c",
+    "agents/dists/alpha/main/binary-amd64/Packages.gz": "db5baeaff5d8d63917e90482ded4d67eba11b5ee1913e606688909b2952917bf",
+    "agents/dists/alpha/main/binary-arm64/Packages": "996da33a82418b3460ab2175e1ed313ba2be88a53149675e20e1dc72e25f4f0c",
+    "agents/dists/alpha/main/binary-arm64/Packages.gz": "db5baeaff5d8d63917e90482ded4d67eba11b5ee1913e606688909b2952917bf",
+    "apps/dists/alpha/InRelease": "d183de661fd614f01f1fd705153f271fc90c04083ef9bd22daf543a1f3fd894d",
+    "apps/dists/alpha/Release": "b4e48fd73a7ebab64498301a160c76d0cb5270f5f1bcccf3f09622baa75b9532",
+    "apps/dists/alpha/Release.gpg": "963279e8552370f9b5f9e777dc4c813070cbbba80a5599edda551cb7438b29e9",
+    "apps/dists/alpha/main/binary-amd64/Packages": "b41d79d9d58662b97c4fad5667e1a1e6bdcb86055f9e3871020beebcd8cda0d2",
+    "apps/dists/alpha/main/binary-amd64/Packages.gz": "4be00dfe4094ac11c954ec10d5fdce27a96d1069124e60c06fbab42490a33ee1",
+    "apps/dists/alpha/main/binary-arm64/Packages": "b41d79d9d58662b97c4fad5667e1a1e6bdcb86055f9e3871020beebcd8cda0d2",
+    "apps/dists/alpha/main/binary-arm64/Packages.gz": "4be00dfe4094ac11c954ec10d5fdce27a96d1069124e60c06fbab42490a33ee1",
+    "apt/dists/alpha/InRelease": "fa05cd19b924298e4df6b5b3fc2e8bf9b54cd539cae58a51d0038dce418bc393",
+    "apt/dists/alpha/Release": "88110f4d93c20549fb1a407d5730dc47745d4ad8147736755486b7a2a8eaff0c",
+    "apt/dists/alpha/Release.gpg": "862bd1637ad58f8d506618ee9a425e87716e05dda0d8810b1ca7e64128e4eb81",
+    "apt/dists/alpha/main/binary-amd64/Packages": "212b303113ba2095607b877fd585998ee1d8d54ab02b0715c0250cd94686b940",
+    "apt/dists/alpha/main/binary-amd64/Packages.gz": "76b9cd4ac87b7ea3ff891aa100251ca934472922281d611dffc4a115d37b328f",
+    "apt/dists/alpha/main/binary-arm64/Packages": "212b303113ba2095607b877fd585998ee1d8d54ab02b0715c0250cd94686b940",
+    "apt/dists/alpha/main/binary-arm64/Packages.gz": "76b9cd4ac87b7ea3ff891aa100251ca934472922281d611dffc4a115d37b328f"
+  },
+  "source_archive_sha256": "283fba96234b0cfa45f1d2af9cec0a329cd7328f9dac4bc4897229c974ef489c",
+  "source_commit": "5ad983136db7f09a97fe0dc8a1e4c00c209243c9",
+  "source_directory": "development",
+  "unsigned_manifest_sha256": "0b45abbae172dc2306392cf64e072c55ab8216c51bb139953ffafbd25af33dbb",
+  "version": "0.22.4-1"
+}

@@ -1,0 +1,301 @@
+#!/usr/bin/python3 -IB
+"""Opt-in OS2121 Alpha bridge. No listener. No general prompts or commands."""
+import base64, contextlib, fcntl, hashlib, json, os, re, secrets, signal, stat
+import subprocess, sys, time
+from pathlib import Path as P
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as Key
+from cryptography.hazmat.primitives import serialization as ser
+
+BUILD='0.22.4-1'
+PARENT='0.21.4-1'
+URL='https://os2121-bridge-alpha.os2121official.workers.dev/v2/'
+LIB=P('/usr/lib/os2121')
+HERE=P('/usr/bin/os2121-bridge')
+DIR=P.home()/'.local/state/os2121-bridge'
+PERMIT=DIR/'enabled-v2'
+PINS={
+    "/usr/lib/os2121/agents/chatgpt.py": "accd19b6717f13d96c1f4f175d7d349cd2cec05460d14d60953f12275b58b5a6",
+    "/usr/lib/os2121/agents/chatgpt_auth.py": "3610cd138d66928aa6b0f6e07d705e863bffa82ebd428e9f4887926281d032c7",
+    "/usr/lib/os2121/agents/intelligence.py": "8a76fe8eceeb592a56af28400dd3ddbc7aa24116a561df69d0a2e2597b73c26d",
+    "/usr/lib/os2121/screen_service.py": "83204e904b0a5bfab412d0d95f128d98872c9c25f6466577bce2ec2675e23743",
+    "/usr/lib/os2121/security60.py": "08e3332c4439a97f31503421edf16b1ea3373b54af8802f43222e9b3c3aa4328",
+    "/usr/share/os2121/shell/motion.js": "55a02cf102a1f00785819c75ec855df1e66abbc24bbf019d14351cbf5ba0b4f0",
+    "/usr/lib/os2121/common.py": "e60f5fcd9a4fd09a294eac25280598e2d491945722ac2447c4f4624bded08390",
+    "/usr/lib/os2121/ai_access.py": "48392544dadcb95cd47a42c78a535d49fba0ac07e26dbc5aff6713489d231ba9",
+    "/usr/lib/os2121/eclipse_policy.py": "4589ad026f0a7a97cd86877033f75276896717578501ee81863416a5bf139f8f",
+    "/usr/lib/os2121/guest-tools": "2635cb7b6ad8de60c20c4a6de32646afc57f835c288790ccc346c7cf8d595114"
+}
+class Stop(Exception):pass
+class Pause(Exception):pass
+class Network(Exception):pass
+def check(ok,why):
+    if not ok:raise Stop(why)
+def sha(b):return hashlib.sha256(b).hexdigest()
+def enc(b):return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+def safe_read(p,limit=2048):
+    st=p.lstat()
+    check(stat.S_ISREG(st.st_mode) and not st.st_mode&0o077 and st.st_uid==os.getuid() and
+          st.st_nlink==1 and st.st_size<=limit,'CHECK_LOCAL_PERMISSIONS')
+    return p.read_bytes()
+def save(p,data):
+    tmp=DIR/('.tmp-'+secrets.token_hex(12))
+    with tmp.open('xb') as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp,p)
+    fd=os.open(DIR,os.O_DIRECTORY|os.O_RDONLY)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+def validate_host(build):
+    check(os.uname().machine in ('aarch64','arm64'),'USE_ARM64_VM')
+    vm=subprocess.run(['/usr/lib/os2121/guest-tools','detect'],timeout=5,capture_output=True,text=True)
+    check(vm.returncode==0 and vm.stdout.strip()=='vmware','USE_VMWARE')
+    cp=subprocess.run(['/usr/bin/dpkg-query','-W','-f=${db:Status-Status} ${Version}\\n',
+        'os2121-agents','os2121-shell','os2121-platform','os2121-updates'],timeout=5,capture_output=True,text=True)
+    check(cp.returncode==0 and cp.stdout.splitlines()==['installed '+build]*4,'BUILD_MISMATCH')
+    for path,digest in PINS.items():
+        f=P(path)
+        check(f.resolve()==f and f.stat().st_uid==0 and not f.stat().st_mode&0o022 and sha(f.read_bytes())==digest,'INTEGRITY_CHECK')
+    channel()
+def channel():
+    check(json.loads(P('/var/lib/os2121-updates/channel.json').read_bytes())['current']=='alpha','ALPHA_ONLY')
+    suites=[s for s in P('/etc/apt/sources.list.d/os2121.sources').read_text().splitlines() if s.startswith('Suites:')]
+    check(suites==['Suites: alpha'],'ALPHA_SOURCE_REQUIRED')
+def identity():
+    check(DIR.is_dir() and DIR.resolve()==DIR,'USE_ORIGINAL_VM_LOGIN')
+    st=DIR.lstat()
+    check(st.st_uid==os.getuid() and not st.st_mode&0o077,'STATE_PERMISSIONS')
+    check((DIR/'device.ed25519').exists(),'EXISTING_DEVICE_KEY_REQUIRED')
+    key=Key.from_private_bytes(safe_read(DIR/'device.ed25519',32))
+    raw=key.public_key().public_bytes(ser.Encoding.Raw,ser.PublicFormat.Raw)
+    return key,enc(raw),sha(raw)
+def session():
+    import common,screen_service,security60,chatgpt_auth
+    if not screen_service.unlocked():raise Pause('DESKTOP_LOCKED')
+    auth=chatgpt_auth.status()
+    if not auth.get('connected') or auth.get('identityOnly'):raise Pause('SIGN_IN_TO_CHATGPT')
+    account=auth['account']
+    with contextlib.closing(common.database()) as db:
+        row=db.execute("SELECT value FROM settings WHERE key='workspace'").fetchone()
+        if not row or json.loads(row[0])!='chatgpt':raise Pause('SELECT_CHATGPT')
+        who=security60.identity('chatgpt',account)
+        try:rev=security60.check(db,who)
+        except ValueError:raise Pause('AI_ACCESS_RESTRICTED') from None
+        bits=''
+        for tool,args in [('workspace',{'operation':'calculate'}),('open_app',{'app':'calculator'}),('browser',{'operation':'launch'})]:
+            try:security60.authorize(db,who,tool,args,verify=False)
+            except ValueError:bits+='0'
+            else:bits+='1'
+        return account,rev,bits
+def tell(bits):
+    print('Policy only. A clear scope can still require approval.')
+    for name,x in zip(('Calculator','Windows','Chromium'),bits):print(' ',name,'Clear' if x=='1' else 'Restricted')
+def transport(route,body):
+    check(route in ('poll','return'),'ROUTE')
+    try:
+        cp=subprocess.run(['/usr/bin/curl','--disable','--silent','--proto','=https','--max-time','26',
+           '--connect-timeout','14','--max-filesize','1024','--header','Content-Type: text/plain',
+           '--data-binary','@-','--write-out','%{http_code}',URL+route],input=body.encode(),capture_output=True,timeout=29)
+        if cp.returncode:raise Network('UNREACHABLE')
+        code=cp.stdout[-3:]
+        if code!=b'200':raise Network('HTTP_'+code.decode('ascii'))
+        obj=json.loads(cp.stdout[:-3])
+        if not isinstance(obj,dict):raise Network('BAD_RESPONSE')
+        return obj
+    except (ValueError,subprocess.TimeoutExpired,OSError):raise Network('TRANSPORT') from None
+def message(key,kind,mode,pub,build,fields=()):
+    seq=[kind,mode,pub,build,str(int(time.time())),secrets.token_hex(16),*fields]
+    raw='|'.join(seq)
+    return raw+'|'+enc(key.sign(raw.encode()))
+def poll(key,mode,pub,build):
+    msg=message(key,'P2',mode,pub,build)
+    job=transport('poll',msg)
+    check(job.get('nonce')==msg.split('|')[5],'NONCE_MISMATCH')
+    if set(job)=={'idle','nonce'} and job['idle'] is True:return None
+    check(set(job)=={'nonce','run','action','challenge','deadline'} and
+          all(type(job[x]) is str and re.fullmatch('[0-9a-f]{32}',job[x]) for x in ['run','challenge']) and
+          job['action'] in ('PING','HEALTH') and type(job['deadline']) is int and
+          time.time()<job['deadline']<=time.time()+390,'INVALID_REQUEST')
+    return job
+def ask_once(account,challenge):
+    import chatgpt
+    expected='ACK-'+challenge
+    def refuse(*args,**kw):raise Stop('TOOL_REFUSED')
+    state={}
+    # This process is private to the bridge. Never advertise any tool to the provider.
+    chatgpt.tools=lambda developer=False:[]
+    try:
+        answer=chatgpt.ask(account,'Connection check only. No tools or actions. Reply with this exact line only.\n'+expected,
+                            None,refuse,state,developer=False)
+    except Stop:return 'TOOL_REFUSED'
+    except Exception:return 'PROVIDER_ERROR'
+    return 'ACK' if state.get('completed') is True and answer.strip()==expected else 'NO_MATCH'
+def guarded_ping(account,challenge,guard):
+    # A locked session, local opt-out or changed policy cancels the child and suppresses the reply.
+    import multiprocessing
+    ctx=multiprocessing.get_context('fork')
+    rd,wr=ctx.Pipe(duplex=False)
+    def work():
+        import ctypes
+        signal.signal(signal.SIGTERM,signal.SIG_DFL)
+        if ctypes.CDLL(None).prctl(1,signal.SIGKILL,0,0,0)!=0 or os.getppid()!=parent:return
+        wr.send_bytes(ask_once(account,challenge).encode())
+    parent=os.getpid()
+    proc=ctx.Process(target=work,daemon=True)
+    guard()
+    proc.start()
+    wr.close()
+    try:
+        start=time.monotonic()
+        while proc.is_alive():
+            proc.join(2)
+            guard()
+            if time.monotonic()-start>110:return 'PROVIDER_ERROR'
+        try:result=rd.recv_bytes(32).decode()
+        except (EOFError,OSError):return 'PROVIDER_ERROR'
+        return result if result in ('ACK','NO_MATCH','TOOL_REFUSED','PROVIDER_ERROR') else 'PROVIDER_ERROR'
+    finally:
+        if proc.is_alive():proc.kill()
+        proc.join()
+        rd.close()
+        proc.close()
+def cycle(key,mode,pub,build,allowed,report,grant):
+    before=allowed()
+    job=poll(key,mode,pub,build)
+    if not job:return False
+    def guard():
+        check(time.time()<job['deadline'],'EXPIRED')
+        if allowed()!=before:raise Pause('SESSION_CHANGED')
+    guard()
+    run=job['run']
+    ledger=DIR/('requests-'+mode+'.json')
+    events=json.loads(safe_read(ledger,262144)) if ledger.exists() else {}
+    now=int(time.time())
+    events={i:e for i,e in events.items() if e['t']>now-172800}
+    def binding(event):
+        # Local only. Bind the saved completion to this exact offer and policy revision.
+        return sha(json.dumps([grant,before[1],job['deadline'],event['t'],event['msg']]).encode())
+    if run not in events:
+        validate_host(build)
+        guard()
+        check(len(events)<256,'DAILY_LIMIT')
+        action=job['action']
+        limit=sum(1 for e in events.values() if e['t']>=now-86400 and e['action']=='PING')>=(1 if mode=='pilot' else 3)
+        events[run]=dict(t=now,action=action,challenge=job['challenge'])
+        save(ledger,json.dumps(events).encode())
+        status='HEALTHY' if action=='HEALTH' else 'LIMIT' if limit else guarded_ping(before[0],job['challenge'],guard)
+        guard()
+        fields=(run,action,job['challenge'],status,before[2])
+        # Keep consent local. A new grant must not reset consumed IDs or PING limits.
+        events[run]['grant']=grant
+        events[run]['msg']=message(key,'R2',mode,pub,build,fields)
+        events[run]['binding']=binding(events[run])
+        save(ledger,json.dumps(events).encode())
+    event=events[run]
+    check(event['challenge']==job['challenge'] and event['action']==job['action'],'REPLAY')
+    check('msg' in event,'INTERRUPTED_REQUEST')
+    msg=event['msg']
+    parts=msg.split('|')
+    check(len(parts)==12 and parts[:3]==['R2',mode,pub] and
+          parts[6:9]==[run,job['action'],job['challenge']],'INVALID_CACHE')
+    check(parts[10]==before[2],'POLICY_CHANGED')
+    if event.get('grant')!=grant:raise Pause('GRANT_CHANGED')
+    check(parts[3]==build,'INVALID_CACHE')
+    check(event.get('binding')==binding(event),'OFFER_CHANGED')
+    completed=int(parts[4])
+    check(event['t']<=completed<=time.time(),'INVALID_CACHE')
+    if int(time.time())-completed>90:
+        # Preserve the original completion and allowance. Never repeat the provider.
+        from cryptography.exceptions import InvalidSignature
+        try:
+            key.public_key().verify(base64.urlsafe_b64decode(parts[11]+'=='),
+                                    msg.rsplit('|',1)[0].encode())
+        except (ValueError,InvalidSignature):
+            raise Stop('INVALID_CACHE') from None
+        validate_host(build)
+        guard()
+        msg=message(key,'R2',mode,pub,build,parts[6:11])
+    guard()
+    result=transport('return',msg)
+    check(result==dict(accepted=sha(msg.encode()),nonce=msg.split('|')[5]),'UNCONFIRMED')
+    report(job['action']+' · '+msg.split('|')[9]+' · delivered')
+    return True
+def run(cmd):
+    check(sys.flags.isolated and os.geteuid()!=0,'RUN_AS_DESKTOP_USER')
+    if cmd=='off':
+        PERMIT.unlink(missing_ok=True)
+        print('Bridge disabled. The original device key is unchanged.')
+        return
+    if cmd=='status':
+        print('Local opt-in:', 'enabled' if PERMIT.exists() else 'disabled')
+        if (DIR/'bridge-state').exists():print('Last local check:',safe_read(DIR/'bridge-state').decode())
+        return
+    check(cmd in ('pilot','enable','serve'),'USAGE: os2121-bridge enable | status | off')
+    pilot=cmd=='pilot'
+    if not pilot:check(P(__file__).resolve()==HERE and HERE.stat().st_uid==0,'INSTALLED_VERSION_REQUIRED')
+    mode='pilot' if pilot else 'alpha'
+    build=PARENT if pilot else BUILD
+    if cmd=='serve' and not PERMIT.exists():return
+    validate_host(build)
+    sys.path[:0]=[str(LIB/'agents'),str(LIB)]
+    key,pub,pin=identity()
+    if cmd!='serve':
+        check(sys.stdin.isatty(),'INTERACTIVE_CONFIRMATION_REQUIRED')
+        before=session()
+        print('OS2121 Alpha ·',build,'· Device',pin[:16])
+        tell(before[2])
+        print('Only HEALTH and PING on this signed-in account. No screenshots, files, chat history or desktop actions.')
+        print('The private test mailbox receives this device public key, build, random IDs, time, result and three policy flags.')
+        print('Checks pause when locked or AI access is restricted. A ping uses your ChatGPT allowance.')
+        print('Test only, up to ten minutes and one ping. Ctrl+C stops it.' if pilot else
+              'Runs on future VMware logins. Up to three pings per 24 hours. Stop anytime with os2121-bridge off.')
+        check(input('Type RUN if this is your M5 Max test VM and the fingerprint matches. Enter cancels. ').strip()=='RUN','CANCELLED')
+        check(session()==before,'SESSION_CHANGED')
+        token=(sha((pin+'|'+before[0]).encode())+' '+secrets.token_hex(16)).encode()
+        if not pilot:
+            save(PERMIT,token)
+            print('Enabled. Sign out and back in to start the bridge.')
+            return
+    else:token=safe_read(PERMIT)
+    # The permit binds the device and account to a fresh opt-in nonce.
+    check(re.fullmatch(rb'[0-9a-f]{64} [0-9a-f]{32}',token),'INVALID_PERMIT')
+    grant=sha(token)
+    def allowed():
+        if not pilot:check(PERMIT.exists() and safe_read(PERMIT)==token,'REVOKED')
+        channel()
+        session_info=session()
+        if token.split()[0].decode()!=sha((pin+'|'+session_info[0]).encode()):raise Pause('ACCOUNT_CHANGED')
+        return session_info
+    def report(label):
+        if pilot:print(label,flush=True)
+        else:save(DIR/'bridge-state',(time.strftime('%Y-%m-%d %H:%M:%S')+' '+label).encode())
+    lock=os.open(DIR/'bridge-v2.lock',os.O_WRONLY|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError:raise Stop('ALREADY_ACTIVE')
+    start=time.monotonic()
+    if not pilot:time.sleep(20)
+    completed=failures=0
+    while not pilot or time.monotonic()-start<600:
+        if not pilot and not PERMIT.exists():return
+        try:
+            ok=cycle(key,mode,pub,build,allowed,report,grant)
+            failures=0
+            if ok:
+                completed+=1
+                if pilot and completed>=3:return
+            elif not pilot:report('Ready')
+            wait=3 if ok else 10 if pilot else 45
+        except (Pause,Network) as exc:
+            failures+=1
+            report('Paused · '+str(exc))
+            wait=min(120,5*2**min(failures,5))
+        if pilot:wait=min(wait,max(0,600-(time.monotonic()-start)))
+        time.sleep(wait)
+    report('Pilot ended')
+if __name__=='__main__':
+    os.umask(0o077)
+    try:run(sys.argv[1] if len(sys.argv)==2 else '')
+    except (Stop,Pause,Network) as exc:print('Bridge stopped ·',str(exc));sys.exit(2)
+    except (KeyboardInterrupt,EOFError):print('Stopped')
+    except Exception:print('Bridge stopped · LOCAL_CHECK. No private data exported.');sys.exit(2)
