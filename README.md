@@ -2,9 +2,11 @@
 
 An installable Debian 13 desktop for using your own ChatGPT, Claude or Gemini account. This release targets a 64-bit ARM guest in VMware Fusion on Apple silicon. The desktop and applications are shared packages for future machine targets.
 
-## Development · 0.21.4-1
+## Development
 
-Use [development](development/) to build the current Alpha and Beta release. Stable remains at 0.21.3-1. See the [signed release inventory and check results](development/RELEASE.json). The [version](development/VERSION), verified parent, shell changes, theme source and test recipes live together there. See [the release notes](development/src/notes.txt). The public update service determines the version served by each channel.
+Read the [OS2121 Magnesium changelog](CHANGELOG.md) for Alpha, Beta and Stable, or browse [the individual release notes](release-notes/). Each version lists the changes and any remaining checks for which records are available.
+
+Use [development](development/) to build the latest development snapshot. See the [signed release inventory](development/RELEASE.json) for package verification and the [version](development/VERSION) for the build number. The update service determines the version served by each channel.
 
 The original top-level packages, build tools, feeds and release history below describe the legacy 0.7.6-1 checkout. They are preserved for older clients. Build this release from the development directory.
 
