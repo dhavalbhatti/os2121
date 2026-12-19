@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=O21 Installer
+Comment=Review and manage OS2121 app packages
+Exec=/usr/bin/os2121-o21 %f
+TryExec=/usr/bin/os2121-o21
+Icon=system-software-install
+Terminal=false
+Categories=System;PackageManager;
+MimeType=application/x-os2121-package;
+StartupNotify=false

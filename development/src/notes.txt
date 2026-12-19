@@ -1,1 +1,5 @@
-0.22.4-1 private microphone correction for release before capture and recovery desktop Stop. Unsigned.
+OS2121 Magnesium 0.23.12-1
+Review a trusted .o21 package in Files and install OS2121 Benchmark v1 from the Hub.
+• Open O21 Installer to review the app and its access before installing it for your account. This edition accepts only the bundled Benchmark v1 package or an identical copy.
+• Run the same Quick, Full, Browser and Guided checks as the portable edition. Results stay on this computer. Compare runs from the same installation under matching conditions.
+• Read the method and version history in O21 Installer. Removing the app keeps your test profile and saved reports.

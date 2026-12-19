@@ -4,7 +4,7 @@ os.chdir(Path(__file__).resolve().parents[1])
 D=Path('dist')
 def sha(d):return hashlib.sha256(d).hexdigest()
 stamp=dt.datetime.fromtimestamp(int(Path('src/epoch').read_text()),dt.timezone.utc)
-v='0.22.4-1'
+v='0.23.12-1'
 info={'version':v,'issued':{}}
 (D/'indexes').mkdir(exist_ok=True)
 new=sp.check_output(['dpkg-scanpackages','-m','pool/main','/dev/null'],cwd=D).decode().strip().split('\n\n')
@@ -20,7 +20,7 @@ for c in ['apps','agents','apt']:
  blocks+=[p for p in new if c=='apt' or (p.split()[1]=='os2121-agents')==(c=='agents')]
  packages=('\n\n'.join(sorted(blocks,key=lambda p:p.splitlines()[:2]))+'\n\n').encode()
  assert all(k in packages.decode() for k in old.strip().split('\n\n'))
- assert packages.count(b'Version: 0.22.4-1')==dict(apps=6,agents=1,apt=7)[c]
+ assert packages.count(b'Version: 0.23.12-1')==dict(apps=6,agents=1,apt=7)[c]
  r=D/c/'dists/alpha';s=prefix
  for arch in ['amd64','arm64']:
     folder=r/f'main/binary-{arch}'

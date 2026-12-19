@@ -1,5 +1,11 @@
-# Magnesium 0.22.4-1 · private manual repair
+# OS2121 Magnesium 0.23.12-1
 
-Signed parent 0.22.0-3. Preserves the two main desktop corrections from the parked 0.22.3-1. Cancels a pending Ask or Review request on release and protects recovery desktop voice setup. No installation, publication or prior review votes.
+The O21 Installer lets you review a local package before installation. This release supports OS2121 Benchmark 1.0.0 and identical copies of that package. It keeps comparison history on the device. VMware ARM64 and Intel Mac AMD64 field testing is pending.
 
-On Debian 13 amd64 use Debian Python 3.13 first on PATH, Node 24, sqv and dpkg. In a clean copy run `umask 022`, `python3 -IB src/base.py`, `bash build.sh` and `sha256sum -c qa/unsigned.sha256`. Run the validate, scope, recovery, channels, safety and bridge scripts under qa separately with Python -IB. See the manual evidence archive for the offline voice tests. Require independent T1 and T2 reviews of identical final bytes.
+## Reproduce the release
+
+Use a fresh directory on Debian 13 with dpkg, dpkg-dev, sqv, patch, gzip, xz and Python 3.12.16. Use the signed 0.22.4-1 distribution as the parent and the original Benchmark v1 setup as the upstream application input. Their expected hashes are in src/inputs.json. The application input is also supplied in the OS2121 platform package under usr/lib/os2121/o21/.
+
+Run bash build.sh PARENT_DIST OS2121-Benchmark-Setup.pyz with the public archive key in references/archive.gpg. The build creates unsigned outputs under dist and verifies them against qa/unsigned.sha256. It never installs packages or activates a channel. The comparison metadata for Beta is generated only for validation.
+
+The integration sources are in src/o21. The patch shows the full text changes to the previous packages. The included measurement guide and version history describe the limits of the tests. Each installation needs its own baseline.

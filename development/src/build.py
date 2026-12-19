@@ -1,40 +1,46 @@
-from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
-import shutil,os,subprocess
-os.chdir(Path(__file__).resolve().parents[1])
-new='0.22.4-1'
-old='0.22.0-3'
-b=Path('build')
-src=Path('src')
-def patch(f,a,z,n=1):
-    data=f.read_text()
-    assert data.count(a)==n,(f,a)
-    f.write_text(data.replace(a,z))
-def prepare():
-    if (Path('dist')/'live.json').exists() or any(Path('dist').glob('*/dists/*/InRelease')):
-        raise RuntimeError('Start in a fresh unsigned workspace')
-    for p in Path('base').glob('os2121-*'):
-        dest=b/p.name
-        if dest.exists():shutil.rmtree(dest)
-        shutil.copytree(p,dest,symlinks=True)
-        control=dest/'DEBIAN/control'
-        raw=control.read_text()
-        assert 'Version: '+old+'\n' in raw
-        control.write_text(raw.replace(old,new))
-    for f in sorted((src/'overlay').rglob('*')):
-        if not f.is_file():continue
-        dest=b/f.relative_to(src/'overlay')
-        dest.parent.mkdir(parents=True,exist_ok=True)
-        assert not dest.is_symlink(),dest
-        shutil.copyfile(f,dest)
-    patch(b/'os2121-updates/usr/lib/os2121/apt-update','"0.22.0-3") and Path','"0.22.0-3","0.22.4-1") and Path',2)
-def package(d):
-    epoch=int(os.environ['SOURCE_DATE_EPOCH'])
-    for f in [*d.rglob('*'),d]:os.utime(f,(epoch,epoch),follow_symlinks=False)
-    out=Path('dist/pool/main')/f'{d.name}_{new}_all.deb'
-    subprocess.run(['dpkg-deb','--root-owner-group','--threads-max=2','-Zxz','-z7','-b',str(d),str(out)],check=True)
-if __name__=='__main__':
-    os.environ['SOURCE_DATE_EPOCH']=Path('src/epoch').read_text().strip()
-    prepare()
-    Path('dist/pool/main').mkdir(parents=True,exist_ok=True)
-    with ThreadPoolExecutor(3) as pool:list(pool.map(package,b.glob('os2121-*')))
+"""Recreate the unsigned OS2121 integration from a verified parent and Benchmark input."""
+from pathlib import Path as P
+import sys,os,hashlib,subprocess,shutil,zipfile,json
+if not __debug__:raise RuntimeError('Python checks must be enabled')
+parent,setup=map(lambda f:P(f).resolve(),sys.argv[1:])
+inputs=json.loads(P('src/inputs.json').read_text())
+epoch=int(P('src/epoch').read_text())
+os.environ['SOURCE_DATE_EPOCH']=str(epoch)
+def run(*args):subprocess.run(args,check=True)
+def verified(n):
+ p=setup if n=='setup' else parent/n
+ assert hashlib.sha256(p.read_bytes()).hexdigest()==inputs[n],n
+ return p
+assert not P('dist').exists()
+P('build').mkdir()
+for area in ['apt','apps','agents']:
+ d=P('references')/('' if area=='apps' else area)
+ d.mkdir(parents=True,exist_ok=True)
+ prefix=area+'/dists/alpha/'
+ src=verified(prefix+'InRelease')
+ run('sqv','--keyring','references/archive.gpg','--cleartext',src,'--output',d/'verified-0.22.4-1')
+ packages=verified(prefix+'main/binary-amd64/Packages')
+ assert hashlib.sha256(packages.read_bytes()).hexdigest() in (d/'verified-0.22.4-1').read_text()
+ for dest,p in [('InRelease',src),('Packages',packages)]:
+  assert not (d/dest).is_symlink()
+  shutil.copyfile(p,d/dest)
+for n in inputs:
+ if n.endswith('.deb'):
+  assert inputs[n] in P('references/apt/Packages').read_text()
+  run('dpkg-deb','-R',verified(n),P('build')/P(n).name.split('_')[0])
+run('patch','-p1','-d','build','--fuzz=0','--batch','-i',P('src/o21.patch').resolve())
+shutil.copytree('src/o21','build',dirs_exist_ok=True)
+usr=P('build/os2121-platform/usr')
+for name in ('os2121-o21','os2121-benchmark'):(usr/'bin'/name).chmod(0o755)
+shutil.copyfile(verified('setup'),usr/'lib/os2121/o21/OS2121-Benchmark-Setup.pyz')
+out=usr/'share/os2121/packages/OS2121-Benchmark.o21'
+out.parent.mkdir(parents=True,exist_ok=True)
+out.write_bytes(zipfile.ZipFile(setup).read(out.name))
+assert hashlib.sha256(out.read_bytes()).hexdigest()=='07f381be3e2fba0e6b034fba38c961d2a526bef0f2bedc3a0ea40adfacafaaba'
+pool=P('dist/pool/main')
+pool.mkdir(parents=True)
+version=P('VERSION').read_text().strip()
+for root in sorted(P('build').iterdir()):
+ for p in [*root.rglob('*'),root]:os.utime(p,(epoch,epoch),follow_symlinks=False)
+ run('dpkg-deb','--root-owner-group','--threads-max=2','-Zxz','-z7','-b',root,pool/(root.name+'_'+version+'_all.deb'))
+run(sys.executable,'-IB','src/index.py')

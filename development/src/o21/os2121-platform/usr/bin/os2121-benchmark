@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/python3 -I -B /usr/lib/os2121/o21/main.py --benchmark
