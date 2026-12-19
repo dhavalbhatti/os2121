@@ -2,106 +2,106 @@
   "archive_fingerprint": "D4A176C4DD88E1F8DF4A1B59952317A0A3937E3A",
   "channel": "alpha",
   "checks": {
-    "independent_reviews": 2,
+    "independent_reviews": 1,
     "isolated_apt": [
       "alpha arm64 apt",
       "alpha arm64 apps+agents",
       "alpha amd64 apt",
       "alpha amd64 apps+agents"
     ],
-    "owner_vm": "Pending. Simulated microphone inputs only. No installed device or live provider result.",
+    "owner_vm": "Pending. Neither VMware ARM64 nor the Intel MacBook Pro has been tested with this update.",
     "reproduced_unsigned_outputs": 44,
     "signatures_verified": 6
   },
-  "descriptor_sha256": "c45dbe481944f8b7ebf842913a313af9f94b64ca9e72233ed882853d09b807da",
+  "descriptor_sha256": "4653583e69d6c95cd6d6cc4decda0b4be98bc636e4089aa5e79a43de8b2b4596",
   "distribution": "https://os2121-channels.os2121official.workers.dev/",
   "objects": {
-    "indexes/212b303113ba2095607b877fd585998ee1d8d54ab02b0715c0250cd94686b940": {
-      "sha": "212b303113ba2095607b877fd585998ee1d8d54ab02b0715c0250cd94686b940",
-      "size": 281237
+    "indexes/30e7bf44682940f08aee827015977f558b253698a65d9079412fb233c4ce308a": {
+      "sha": "30e7bf44682940f08aee827015977f558b253698a65d9079412fb233c4ce308a",
+      "size": 287173
     },
-    "indexes/4be00dfe4094ac11c954ec10d5fdce27a96d1069124e60c06fbab42490a33ee1": {
-      "sha": "4be00dfe4094ac11c954ec10d5fdce27a96d1069124e60c06fbab42490a33ee1",
-      "size": 30498
+    "indexes/36ec917c728d82b768f2ee7bf382810a4c0fabcb8bc197cd65f5b524f72056bd": {
+      "sha": "36ec917c728d82b768f2ee7bf382810a4c0fabcb8bc197cd65f5b524f72056bd",
+      "size": 5533
     },
-    "indexes/76b9cd4ac87b7ea3ff891aa100251ca934472922281d611dffc4a115d37b328f": {
-      "sha": "76b9cd4ac87b7ea3ff891aa100251ca934472922281d611dffc4a115d37b328f",
-      "size": 39823
+    "indexes/c33f7bed19ad818afaf711db4f721c7c5e66b24fb4938da392a0636d9f163d78": {
+      "sha": "c33f7bed19ad818afaf711db4f721c7c5e66b24fb4938da392a0636d9f163d78",
+      "size": 31304
     },
-    "indexes/996da33a82418b3460ab2175e1ed313ba2be88a53149675e20e1dc72e25f4f0c": {
-      "sha": "996da33a82418b3460ab2175e1ed313ba2be88a53149675e20e1dc72e25f4f0c",
-      "size": 41060
+    "indexes/e90ba7e7dd6804aa4896ec2d5576ee74e1b700a318f1d6227da749ab944414b1": {
+      "sha": "e90ba7e7dd6804aa4896ec2d5576ee74e1b700a318f1d6227da749ab944414b1",
+      "size": 216238
     },
-    "indexes/b41d79d9d58662b97c4fad5667e1a1e6bdcb86055f9e3871020beebcd8cda0d2": {
-      "sha": "b41d79d9d58662b97c4fad5667e1a1e6bdcb86055f9e3871020beebcd8cda0d2",
-      "size": 211283
+    "indexes/f4164c407ad52f4281aeef73d25c81f76eb75d29ff2798486795da7e0e895963": {
+      "sha": "f4164c407ad52f4281aeef73d25c81f76eb75d29ff2798486795da7e0e895963",
+      "size": 42041
     },
-    "indexes/db5baeaff5d8d63917e90482ded4d67eba11b5ee1913e606688909b2952917bf": {
-      "sha": "db5baeaff5d8d63917e90482ded4d67eba11b5ee1913e606688909b2952917bf",
-      "size": 5413
+    "indexes/fccfb61556e31de520121d92ebbe9b4af8b96f74ff603e901d96e16ba2781485": {
+      "sha": "fccfb61556e31de520121d92ebbe9b4af8b96f74ff603e901d96e16ba2781485",
+      "size": 40771
     },
-    "pool/main/os2121-agents_0.22.4-1_all.deb": {
-      "sha": "f9d76c4c72a328f0eaf180360075902b725cfc0dfd9ce9b2b2c3acf3530bab6f",
-      "size": 88256
+    "pool/main/os2121-agents_0.23.12-1_all.deb": {
+      "sha": "5ee600b4cbdf12242a2444d2706e0ecbafb25d8d2f6c8b6a24584b9cfac8e8c2",
+      "size": 88248
     },
-    "pool/main/os2121-browser_0.22.4-1_all.deb": {
-      "sha": "f4f48c4d365fd4645a1f0dbc685500ede2996a6e865cb395ddf0c2390110a93a",
-      "size": 37748
+    "pool/main/os2121-browser_0.23.12-1_all.deb": {
+      "sha": "42e1fe7dce989932b2f6982ce43fa08d48ad1a8b287602c7a0e95554b4bf40df",
+      "size": 37752
     },
-    "pool/main/os2121-desktop_0.22.4-1_all.deb": {
-      "sha": "1fe63ffd88376cd7177ad327f15679a7a1d10c20977975bab95e033839ee6efb",
-      "size": 18260
+    "pool/main/os2121-desktop_0.23.12-1_all.deb": {
+      "sha": "a81288a2bcc573dd5d933de33ce3bb18a42a2ca97a8e95ecb588e3333763b776",
+      "size": 18624
     },
-    "pool/main/os2121-platform_0.22.4-1_all.deb": {
-      "sha": "3e839e80fe66abd7e9ddc445b06ce23864f5bb5819a30dcfb945281c0ab18779",
-      "size": 1659528
+    "pool/main/os2121-platform_0.23.12-1_all.deb": {
+      "sha": "9e64787110f8dab13717062183195d36287b799d8f2997bb60d7f7cded4c53e4",
+      "size": 2900568
     },
-    "pool/main/os2121-security_0.22.4-1_all.deb": {
-      "sha": "7a15a8ec313d2f765f0c6976ecede166fcbb22989cd02a31219274ee9bd87b4f",
+    "pool/main/os2121-security_0.23.12-1_all.deb": {
+      "sha": "805ca30996b2d6aa80332be603df4ba6a34c6a63886dbee130de2e42e1682e46",
       "size": 7340
     },
-    "pool/main/os2121-shell_0.22.4-1_all.deb": {
-      "sha": "3a02040a0bbe3928a848537debd43a028d443266876eb4d957dc1f675125eb66",
-      "size": 1384956
+    "pool/main/os2121-shell_0.23.12-1_all.deb": {
+      "sha": "c398bfe66643dc953d53419331b13e987439447e6f162358d1009e464a568576",
+      "size": 1385260
     },
-    "pool/main/os2121-updates_0.22.4-1_all.deb": {
-      "sha": "ac8dc86865242a9a91b4917004ee21d6c27ce75c8a351b8548c739553da69c5a",
-      "size": 25824
+    "pool/main/os2121-updates_0.23.12-1_all.deb": {
+      "sha": "bef49196a970918927ff779eb18af3810076ea45da5ad91e1b03e1a45b1ce631",
+      "size": 25832
     },
-    "releases/c45dbe481944f8b7ebf842913a313af9f94b64ca9e72233ed882853d09b807da.json": {
-      "sha": "c45dbe481944f8b7ebf842913a313af9f94b64ca9e72233ed882853d09b807da",
-      "size": 10444
+    "releases/4653583e69d6c95cd6d6cc4decda0b4be98bc636e4089aa5e79a43de8b2b4596.json": {
+      "sha": "4653583e69d6c95cd6d6cc4decda0b4be98bc636e4089aa5e79a43de8b2b4596",
+      "size": 10445
     }
   },
-  "parent": "0.22.0-3",
+  "parent": "0.22.4-1",
   "product": "OS2121 Magnesium",
-  "scope": "Cancels pending voice capture on early Stop, shortcut cancellation or early release in Quick Voice, Chat Dictate, Ask and Review. Includes recovery desktop handling.",
+  "scope": "O21 Installer and OS2121 Benchmark v1. This edition accepts the bundled package and identical copies. Comparison reports remain on the device.",
   "signed_files": {
-    "agents/dists/alpha/InRelease": "aed1a5e82fe2815204f1e372fd587e97c185fc1b857e10cbd43485dbc1a5b3d4",
-    "agents/dists/alpha/Release": "7179af79a5de8e82932b5e467e204f449770f9e1713332ce4be08d0f9df67460",
-    "agents/dists/alpha/Release.gpg": "3e7851cf6dbbf3f7afb2ca8bd2093bab32a288466396a1e53beb6b6f3f33021c",
-    "agents/dists/alpha/main/binary-amd64/Packages": "996da33a82418b3460ab2175e1ed313ba2be88a53149675e20e1dc72e25f4f0c",
-    "agents/dists/alpha/main/binary-amd64/Packages.gz": "db5baeaff5d8d63917e90482ded4d67eba11b5ee1913e606688909b2952917bf",
-    "agents/dists/alpha/main/binary-arm64/Packages": "996da33a82418b3460ab2175e1ed313ba2be88a53149675e20e1dc72e25f4f0c",
-    "agents/dists/alpha/main/binary-arm64/Packages.gz": "db5baeaff5d8d63917e90482ded4d67eba11b5ee1913e606688909b2952917bf",
-    "apps/dists/alpha/InRelease": "d183de661fd614f01f1fd705153f271fc90c04083ef9bd22daf543a1f3fd894d",
-    "apps/dists/alpha/Release": "b4e48fd73a7ebab64498301a160c76d0cb5270f5f1bcccf3f09622baa75b9532",
-    "apps/dists/alpha/Release.gpg": "963279e8552370f9b5f9e777dc4c813070cbbba80a5599edda551cb7438b29e9",
-    "apps/dists/alpha/main/binary-amd64/Packages": "b41d79d9d58662b97c4fad5667e1a1e6bdcb86055f9e3871020beebcd8cda0d2",
-    "apps/dists/alpha/main/binary-amd64/Packages.gz": "4be00dfe4094ac11c954ec10d5fdce27a96d1069124e60c06fbab42490a33ee1",
-    "apps/dists/alpha/main/binary-arm64/Packages": "b41d79d9d58662b97c4fad5667e1a1e6bdcb86055f9e3871020beebcd8cda0d2",
-    "apps/dists/alpha/main/binary-arm64/Packages.gz": "4be00dfe4094ac11c954ec10d5fdce27a96d1069124e60c06fbab42490a33ee1",
-    "apt/dists/alpha/InRelease": "fa05cd19b924298e4df6b5b3fc2e8bf9b54cd539cae58a51d0038dce418bc393",
-    "apt/dists/alpha/Release": "88110f4d93c20549fb1a407d5730dc47745d4ad8147736755486b7a2a8eaff0c",
-    "apt/dists/alpha/Release.gpg": "862bd1637ad58f8d506618ee9a425e87716e05dda0d8810b1ca7e64128e4eb81",
-    "apt/dists/alpha/main/binary-amd64/Packages": "212b303113ba2095607b877fd585998ee1d8d54ab02b0715c0250cd94686b940",
-    "apt/dists/alpha/main/binary-amd64/Packages.gz": "76b9cd4ac87b7ea3ff891aa100251ca934472922281d611dffc4a115d37b328f",
-    "apt/dists/alpha/main/binary-arm64/Packages": "212b303113ba2095607b877fd585998ee1d8d54ab02b0715c0250cd94686b940",
-    "apt/dists/alpha/main/binary-arm64/Packages.gz": "76b9cd4ac87b7ea3ff891aa100251ca934472922281d611dffc4a115d37b328f"
+    "agents/dists/alpha/InRelease": "71090e7c588b7976c1a6c7cb7a5e781f730e85f9032f31d8cbc3dec6c9e7984a",
+    "agents/dists/alpha/Release": "e03322882a91331913bc87811b5901f94426523e385f13315fbc3e0a13124efd",
+    "agents/dists/alpha/Release.gpg": "c3b1a60d4915708d2464fd05968e3c9c6bf7d8e0ac9e02763ec57b5f026c01f5",
+    "agents/dists/alpha/main/binary-amd64/Packages": "f4164c407ad52f4281aeef73d25c81f76eb75d29ff2798486795da7e0e895963",
+    "agents/dists/alpha/main/binary-amd64/Packages.gz": "36ec917c728d82b768f2ee7bf382810a4c0fabcb8bc197cd65f5b524f72056bd",
+    "agents/dists/alpha/main/binary-arm64/Packages": "f4164c407ad52f4281aeef73d25c81f76eb75d29ff2798486795da7e0e895963",
+    "agents/dists/alpha/main/binary-arm64/Packages.gz": "36ec917c728d82b768f2ee7bf382810a4c0fabcb8bc197cd65f5b524f72056bd",
+    "apps/dists/alpha/InRelease": "bb63761b269cddd320448ba1ab8fd6e48557cfb44a074a52263c0c1a5acdef52",
+    "apps/dists/alpha/Release": "02b2328923e54305d2083c9dc2fc2395f0410889c53ac9843b768c701c098b2a",
+    "apps/dists/alpha/Release.gpg": "b27a16a14710a4564bb54bbb89f7aff8295af906ea40b13955b3a4681a5f2035",
+    "apps/dists/alpha/main/binary-amd64/Packages": "e90ba7e7dd6804aa4896ec2d5576ee74e1b700a318f1d6227da749ab944414b1",
+    "apps/dists/alpha/main/binary-amd64/Packages.gz": "c33f7bed19ad818afaf711db4f721c7c5e66b24fb4938da392a0636d9f163d78",
+    "apps/dists/alpha/main/binary-arm64/Packages": "e90ba7e7dd6804aa4896ec2d5576ee74e1b700a318f1d6227da749ab944414b1",
+    "apps/dists/alpha/main/binary-arm64/Packages.gz": "c33f7bed19ad818afaf711db4f721c7c5e66b24fb4938da392a0636d9f163d78",
+    "apt/dists/alpha/InRelease": "24d6954203291db8239a89d7aba39985a95096cf9f66ae9290a514cc72e6cbe4",
+    "apt/dists/alpha/Release": "fabd03a40702ab3209ea8d4ddbb88d3c82aee9bf0df8ee50f44f237f95d34499",
+    "apt/dists/alpha/Release.gpg": "7aad85374a3acf57e5c83ae2b8c35f17106884404ae4698e9afd68be797a8017",
+    "apt/dists/alpha/main/binary-amd64/Packages": "30e7bf44682940f08aee827015977f558b253698a65d9079412fb233c4ce308a",
+    "apt/dists/alpha/main/binary-amd64/Packages.gz": "fccfb61556e31de520121d92ebbe9b4af8b96f74ff603e901d96e16ba2781485",
+    "apt/dists/alpha/main/binary-arm64/Packages": "30e7bf44682940f08aee827015977f558b253698a65d9079412fb233c4ce308a",
+    "apt/dists/alpha/main/binary-arm64/Packages.gz": "fccfb61556e31de520121d92ebbe9b4af8b96f74ff603e901d96e16ba2781485"
   },
-  "source_archive_sha256": "283fba96234b0cfa45f1d2af9cec0a329cd7328f9dac4bc4897229c974ef489c",
-  "source_commit": "5ad983136db7f09a97fe0dc8a1e4c00c209243c9",
+  "source_archive_sha256": "09d0843ae2dfb55e61be7b357a5a98208641a8ac3f0af5d45abf03e5225926f1",
+  "source_commit": "545c1aeefa58bf832113fb430c331af9c1c8c3fc",
   "source_directory": "development",
-  "unsigned_manifest_sha256": "0b45abbae172dc2306392cf64e072c55ab8216c51bb139953ffafbd25af33dbb",
-  "version": "0.22.4-1"
+  "unsigned_manifest_sha256": "7eb99443e0af9968a60361473accdc4dccb93336cd446bcd1cd586a006ef2167",
+  "version": "0.23.12-1"
 }
