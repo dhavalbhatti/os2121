@@ -6,6 +6,7 @@ Choose a version for its release notes. The channel history records where each b
 
 | Version | Released | What changed |
 | --- | --- | --- |
+| [0.29.2-1](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.29.2-1-Release-Notes.md) | 20 December 2026 | Fix the Touch Bar retry check on the 2019 16-inch Intel MacBook Pro. |
 | [0.29.1-1](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.29.1-1-Release-Notes.md) | 20 December 2026 | Try Touch Bar recovery and built-in audio repairs in Settings on the 2019 16-inch Intel MacBook Pro. |
 | [0.29.0-1](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.29.0-1-Release-Notes.md) | 20 December 2026 | Review task access, manage sound and connections in Settings and organize local downloads with preview and undo. |
 | [0.28.0-1](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.28.0-1-Release-Notes.md) | 20 December 2026 | Back up selected chats to a removable drive and read a separate, encrypted recovery copy offline. |
