@@ -6,6 +6,7 @@ Choose a version for its release notes. The channel history records where each b
 
 | Version | Released | What changed |
 | --- | --- | --- |
+| [0.25.0-2](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.25.0-2-Release-Notes.md) | 20 December 2026 | Review AI activity, choose app summaries, switch accounts and check connection or display options. |
 | [0.24.0-1](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.24.0-1-Release-Notes.md) | 20 December 2026 | Keep apps open while changing the desktop finish and reach controls in split view. |
 | [0.23.12-1](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.23.12-1-Release-Notes.md) | 19 December 2026 | Review a trusted .o21 package in Files and install OS2121 Benchmark v1 from the Hub. |
 | [0.22.4-1](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.22.4-1-Release-Notes.md) | 18 December 2026 | Stopping or releasing a voice shortcut before the microphone is ready now cancels the pending recording. |
