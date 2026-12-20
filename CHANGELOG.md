@@ -6,6 +6,7 @@ Choose a version for its release notes. The channel history records where each b
 
 | Version | Released | What changed |
 | --- | --- | --- |
+| [0.29.0-1](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.29.0-1-Release-Notes.md) | 20 December 2026 | Review task access, manage sound and connections in Settings and organize local downloads with preview and undo. |
 | [0.28.0-1](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.28.0-1-Release-Notes.md) | 20 December 2026 | Back up selected chats to a removable drive and read a separate, encrypted recovery copy offline. |
 | [0.27.0-1](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.27.0-1-Release-Notes.md) | 20 December 2026 | Browse and search local chats, review an excerpt before sending, export a conversation, check network status and compare duplicate downloads. |
 | [0.26.0-2](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.26.0-2-Release-Notes.md) | 20 December 2026 | Check battery charge and health, manage saved connections and stop spoken replies from the voice bar. |
