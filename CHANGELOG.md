@@ -6,6 +6,7 @@ Choose a version for its release notes. The channel history records where each b
 
 | Version | Released | What changed |
 | --- | --- | --- |
+| [0.27.0-1](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.27.0-1-Release-Notes.md) | 20 December 2026 | Browse and search local chats, review an excerpt before sending, export a conversation, check network status and compare duplicate downloads. |
 | [0.26.0-2](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.26.0-2-Release-Notes.md) | 20 December 2026 | Check battery charge and health, manage saved connections and stop spoken replies from the voice bar. |
 | [0.25.0-2](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.25.0-2-Release-Notes.md) | 20 December 2026 | Review AI activity, choose app summaries, switch accounts and check connection or display options. |
 | [0.24.0-1](https://github.com/dhavalbhatti/os2121/blob/development/release-notes/OS2121-0.24.0-1-Release-Notes.md) | 20 December 2026 | Keep apps open while changing the desktop finish and reach controls in split view. |
