@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-os2121-package">
+    <comment>OS2121 application package</comment>
+    <glob pattern="*.o21" weight="75"/>
+    <generic-icon name="package-x-generic"/>
+    <sub-class-of type="application/zip"/>
+  </mime-type>
+</mime-info>

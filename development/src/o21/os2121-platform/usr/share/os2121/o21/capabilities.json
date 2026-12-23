@@ -1,0 +1,46 @@
+{
+  "schema": "org.os2121.o21/1",
+  "id": "org.os2121.benchmark",
+  "version": "1.0.0",
+  "provider": null,
+  "network_required": false,
+  "external_disclosure": [],
+  "agent_mutations": [],
+  "local_session_only": true,
+  "observations": [
+    "package identity",
+    "setup state"
+  ],
+  "actions": {
+    "review": {
+      "input": "absolute local .o21 path or bundled copy",
+      "result": "available | partial | installed | refused",
+      "permission": "human file selection or app launch"
+    },
+    "install": {
+      "input": "approved original digest",
+      "permission": "Install for me or Repair",
+      "result": "installed | refused | incomplete"
+    },
+    "remove": {
+      "input": "installed app and shortcut",
+      "permission": "Remove app",
+      "result": "available | refused | incomplete"
+    },
+    "run": {
+      "input": "verified v1",
+      "permission": "explicit local launch",
+      "result": "open the dashboard, no automatic workload"
+    }
+  },
+  "events": [
+    "local status displayed",
+    "user-initiated test progress",
+    "report saved locally"
+  ],
+  "cancel": "Escape or Cancel before commit. Local Stop discards incomplete system tests.",
+  "failure": "Refuse unknown bytes or paths. Check installation again before retry.",
+  "recovery": "Repair missing known files. Remove keeps history. Use Updates for missing system files.",
+  "offline": "All installer actions and local tests. External service observations remain unavailable.",
+  "hardware": "User-selected device checks in the original instrument. Never apply hardware settings."
+}

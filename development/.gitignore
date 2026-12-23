@@ -1,0 +1,13 @@
+/base/
+/build/
+/dist/
+/reports/
+/references/*.deb
+/references/Packages
+/references/InRelease
+/references/checked
+/references/apt/
+/references/agents/
+/qa/apt/
+/manifest.json
+__pycache__/
